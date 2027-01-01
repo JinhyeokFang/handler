@@ -2,10 +2,16 @@ import { execFile } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { promisify } from "node:util";
-import { os } from "@handler/shared";
-import type { ActiveContext } from "../host.js";
+import { os } from "../index.js";
 import { quoted, type RanFar } from "./link.js";
 import { namePath, ownAll, ownPath, type Place } from "./names.js";
+
+export interface ActivePlace {
+  workspace_id: string | null;
+  tab_id: string | null;
+  pane_id: string | null;
+  pane_cwd: string | null;
+}
 
 const MOST_SHOWN = 20 * 1024 * 1024;
 export const MOST_SENT = 100 * 1024 * 1024;
@@ -80,7 +86,7 @@ export async function sendFar(far: FarShell, name: string, bytes: Buffer): Promi
   return namePath(far.info, out.trim());
 }
 
-export async function runFar(far: FarShell, command: string, active: ActiveContext, options: { input?: string; timeout?: number } = {}): Promise<RanFar> {
+export async function runFar(far: FarShell, command: string, active: ActivePlace, options: { input?: string; timeout?: number } = {}): Promise<RanFar> {
   const own = ownAll(far.info, { ...active });
   const env = { HANDLER_ACTIVE_WORKSPACE_ID: own.workspace_id, HANDLER_ACTIVE_TAB_ID: own.tab_id, HANDLER_ACTIVE_PANE_ID: own.pane_id, HANDLER_ACTIVE_PANE_CWD: own.pane_cwd };
   const lines = [...Object.entries(env).flatMap(([name, value]) => (value ? [`export ${name}=${quoted(value)}`] : [])), ...(own.pane_cwd ? [`cd ${quoted(own.pane_cwd)} 2>/dev/null`] : []), ownAll(far.info, command)];

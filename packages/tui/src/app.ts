@@ -2,10 +2,16 @@ import { execFile, spawn } from "node:child_process";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { tr, type MessageKey } from "@handler/shared/i18n";
-import { ClientConnection, configPath, DEFAULT_KEYS, ensureDaemon, loadConfig, os, sessionDataDir, setEnv, useLanguage, userConfiguredKeyFields, type AgentStatus, type AgentUiProvidersResult, type EventEnvelope, type PaneDirection, type PaneInfo, type PopupInfo } from "@handler/shared";
-import { comboId, formatCombo, resolveKeymap, type Binding, type Combo, type ResolvedKeymap } from "@handler/shared/keymap";
+import { ClientConnection, configPath, DEFAULT_KEYS, ensureDaemon, loadConfig, os, sessionDataDir, setEnv, sshTools, useLanguage, userConfiguredKeyFields, type AgentStatus, type AgentUiProvidersResult, type EventEnvelope, type PaneDirection, type PaneInfo, type PopupInfo } from "@handler/shared";
+import type { FarSeat } from "@handler/shared/joined/connection";
+import { gitFar, runFar } from "@handler/shared/joined/files";
+import { placeOfId } from "@handler/shared/joined/names";
+import type { Peer } from "@handler/shared/joined/peer";
+import { JoinedMachines } from "@handler/shared/joined/saved";
+import { comboId, formatCombo, parseCombo, resolveKeymap, type Binding, type Combo, type ResolvedKeymap } from "@handler/shared/keymap";
 import { noticeOf } from "@handler/shared/notice";
 import { workTab } from "@handler/shared/work-tab";
+import { clipboardImage, droppedImage, droppedPath, type PastedImage } from "./clipboard.js";
 import { Drafts } from "./drafts.js";
 import { Grid, inside, type Rect } from "./grid.js";
 import { Host, type HostStreams } from "./host.js";
@@ -14,18 +20,20 @@ import { McpDesk } from "@handler/shared/mcp";
 import { McpLayer } from "./talk/mcp.js";
 import { drawLine, lineWidth, wrapText } from "./lines.js";
 import { ConfirmLayer, ListLayer, PromptLayer, type Layer, type Row } from "./layers.js";
-import { panesOf, Store } from "./store.js";
+import { KeptView } from "./kept.js";
+import { isFar, panesOf, Store } from "./store.js";
 import { Talk } from "./talk/talk.js";
 import { oneLine } from "./talk/markdown.js";
 import { TalkView } from "./talk/view.js";
 import { Theme } from "./theme.js";
 import { isWebAddress } from "./urls.js";
-import { placePanes, type Divider, type PanePlace } from "./view/layout.js";
+import { drawBorders, offsetAt, placePanes, thumbOf, wholePlace, withBar, type Divider, type PanePlace } from "./view/layout.js";
 import { paneGist, statusColor, statusMark, statusText } from "./view/marks.js";
 import { drawKeyBar, drawMobileHeader, MobileList, mobileRows, type BarKey } from "./view/mobile.js";
 import { PageView } from "./view/page.js";
-import { drawSidebar, drawThinSidebar, type SidebarHit, type SidebarState } from "./view/sidebar.js";
+import { drawSidebar, drawThinSidebar, machineText, type SidebarHit, type SidebarState } from "./view/sidebar.js";
 import { PaneScreen, type TerminalColors } from "./view/terminal.js";
+import { addAttrs, DIM } from "./style.js";
 import { cut, textWidth } from "./width.js";
 
 type Json = Record<string, any>;
@@ -41,6 +49,8 @@ const BRANCH_MS = 15_000;
 const WINDOW_ONLY = new Set(["dashboard", "toggle_side", "side_files", "side_folder", "side_changes", "side_console", "side_tasks", "side_next_view", "side_previous_view"]);
 const DIRECTIONS: Record<string, PaneDirection> = { left: "left", down: "down", up: "up", right: "right", h: "left", j: "down", k: "up", l: "right" };
 const READ_MS = 60;
+const OPENED_MS = 5_000;
+const TWICE_MS = 400;
 
 export class App {
   private readonly store: Store;
@@ -48,7 +58,10 @@ export class App {
   private readonly drafts = new Drafts(join(sessionDataDir(), "tui-drafts.json"));
   private theme: Theme;
   private keymap!: ResolvedKeymap;
-  private conn: ClientConnection | null = null;
+  private conn: Peer | null = null;
+  private readonly kept = new KeptView(join(sessionDataDir(), "tui-view.json"));
+  private readonly machines: JoinedMachines;
+  private readonly seat: FarSeat;
   private mode: Mode = "terminal";
   private listed: boolean;
   private readonly list = new MobileList();
@@ -60,7 +73,7 @@ export class App {
   private readonly limits = new Map<string, { cols: number; rows: number }>();
   private readonly wanted = new Map<string, string>();
   private readonly statuses = new Map<string, AgentStatus>();
-  private readonly sidebar: SidebarState = { chosen: null, scroll: { spaces: 0, agents: 0 }, git: new Map() };
+  private readonly sidebar: SidebarState = { chosen: null, scroll: { spaces: 0, agents: 0 }, git: new Map(), machines: [], folded: new Set(this.kept.view.folded) };
   private readonly branchAt = new Map<string, number>();
   private readonly statusTexts = new Map<number, string>();
   private readonly statusDue = new Map<number, number>();
@@ -71,14 +84,18 @@ export class App {
   private hits: { rect: Rect; tabId?: string; run(mouse: MousePress): void; menu?(mouse: MousePress): void; wheel?(up: boolean): void }[] = [];
   private places: PanePlace[] = [];
   private dividers: Divider[] = [];
-  private dragging: { kind: "divider"; divider: Divider } | { kind: "text"; place: PanePlace; from: { x: number; y: number }; to: { x: number; y: number }; moved: boolean } | { kind: "program"; paneId: string } | { kind: "tab"; tabId: string } | null = null;
+  private dragging: { kind: "divider"; divider: Divider } | { kind: "text"; place: PanePlace; from: { x: number; y: number }; to: { x: number; y: number }; moved: boolean } | { kind: "program"; paneId: string } | { kind: "tab"; tabId: string } | { kind: "sidebar" } | { kind: "bar"; place: PanePlace; grab: number } | null = null;
   private lastClick = { at: 0, x: -1, y: -1 };
+  private sideWidth: number | null = this.kept.view.sidebar_width ?? null;
+  private sideAt = 0;
+  private sideEdge: number | null = null;
   private lastGrid: Grid | null = null;
   private collapsed: boolean | null = null;
   private hasFocus = true;
   private lastInputAt = Date.now();
   private shownPanes = "";
   private barCtrl = false;
+  private readonly pasting = new Map<string, string[]>();
   private title: string | null = null;
   private lastNotified: string | null = null;
   private refreshing: NodeJS.Timeout | null = null;
@@ -91,14 +108,33 @@ export class App {
   private finish: (code: number) => void = () => undefined;
   private message: string | null = null;
 
-  constructor(private readonly options: HostStreams) {
+  constructor(private readonly options: HostStreams & { only?: string; clipboard?: () => Promise<PastedImage | null> }) {
     const { config } = loadConfig();
     useLanguage(config.ui.language);
     this.store = new Store(config);
     this.theme = new Theme(config);
     this.setKeys();
-    this.host = new Host(options, () => this.paint(), (input) => this.take(input), () => this.host.setMouse(this.wantsMouse()));
-    this.listed = this.narrow;
+    this.host = new Host(options, () => this.paint(), (input) => this.take(input), () => this.host.setMouse(this.wantsMouse()), () => this.looked());
+    this.listed = this.narrow && !this.only;
+    const { store } = this;
+    this.seat = {
+      get active() {
+        return placeOfId(store.view?.workspaceId ?? "");
+      },
+      set active(_place) {},
+      states: new Map(),
+      labels: new Map(),
+    };
+    this.machines = new JoinedMachines(sshTools(async () => Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))));
+    this.machines.on("changed", (states) => {
+      this.sidebar.machines = states;
+      this.host.draw();
+    });
+    this.machines.on("problem", (said) => this.toast(said, "red"));
+  }
+
+  private get only(): string | null {
+    return this.options.only ?? null;
   }
 
   private setKeys(): void {
@@ -111,15 +147,20 @@ export class App {
   }
 
   async run(): Promise<{ code: number; message: string | null }> {
-    await ensureDaemon();
+    if (!this.only) await ensureDaemon();
     await this.connect();
+    if (this.finished) {
+      this.conn?.close();
+      return { code: 0, message: this.message };
+    }
     const ended = new Promise<number>((resolve) => (this.finish = resolve));
     const quit = () => this.quit(0);
-    for (const signal of ["SIGHUP", "SIGTERM", "SIGINT"] as const) process.on(signal, quit);
+    if (!this.only) for (const signal of ["SIGHUP", "SIGTERM", "SIGINT"] as const) process.on(signal, quit);
     this.options.output.on("error", quit);
     this.options.input.on("end", quit);
     this.options.input.on("error", quit);
-    this.host.start(this.wantsMouse());
+    this.host.start(this.wantsMouse(), !this.only && this.picturesOn);
+    if (!this.only) this.machines.start();
     this.ticker = setInterval(() => this.tick(), this.host.far ? 500 : 200);
     const code = await ended;
     if (this.ticker) clearInterval(this.ticker);
@@ -127,6 +168,7 @@ export class App {
     for (const view of this.talks.values()) view.leave();
     this.drafts.write();
     this.conn?.close();
+    this.machines.stop();
     await left;
     for (const signal of ["SIGHUP", "SIGTERM", "SIGINT"] as const) process.off(signal, quit);
     return { code, message: this.message };
@@ -139,12 +181,26 @@ export class App {
     this.finish(code);
   }
 
+  private get picturesOn(): boolean {
+    const { terminal, experimental } = this.store.config;
+    return terminal.kitty_graphics ?? experimental.kitty_graphics ?? true;
+  }
+
+  private readonly drawing = { draws: () => this.host.draws, cell: () => this.host.cell ?? { width: 10, height: 20 } };
+
+  private looked(): void {
+    this.wanted.clear();
+    for (const view of this.talks.values()) view.forget();
+    this.host.draw();
+  }
+
   private wantsMouse(): boolean {
-    return this.store.config.ui.mouse_capture || this.narrow;
+    return this.store.config.ui.mouse_capture || this.narrow || this.only !== null;
   }
 
   private async connect(): Promise<void> {
-    const conn = await ClientConnection.open();
+    const own = await ClientConnection.open();
+    const conn: Peer = this.only ? own : this.machines.join(own, this.seat);
     let attached = false;
     this.conn = conn;
     conn.on("event", (event) => {
@@ -156,7 +212,7 @@ export class App {
       if (attached && !this.finished) this.lost();
     });
     try {
-      this.store.take((await conn.request("client.attach")) as unknown as Parameters<Store["take"]>[0]);
+      this.takeState(await conn.request("client.attach", this.only ? { guest: true } : {}));
     } catch (error) {
       if (this.conn === conn) this.conn = null;
       conn.close();
@@ -171,7 +227,16 @@ export class App {
     this.host.draw();
   }
 
+  private takeState(state: unknown): void {
+    const { only, store } = this;
+    store.take({ ...(state as Parameters<Store["take"]>[0]), ...(only ? { clients: 0 } : {}) });
+    if (!only) return;
+    if (store.pane(only)) store.show(only);
+    else this.quit(0);
+  }
+
   private lost(): void {
+    if (this.only) return this.quit(1);
     this.lostAt = Date.now();
     this.popup = null;
     this.wanted.clear();
@@ -242,7 +307,7 @@ export class App {
       }
       case "popup_opened": {
         const info = (data as unknown as { popup: PopupInfo }).popup;
-        if (!this.store.alone && Date.now() > this.ownPopupUntil) return;
+        if (this.only || (!this.store.leads(info.pane_id) && Date.now() > this.ownPopupUntil)) return;
         if (info.plugin || !info.pane_id) this.toast(tr("tui.window_only"), "yellow");
         else this.popup = { info, rect: null };
         this.host.draw();
@@ -253,6 +318,7 @@ export class App {
         this.host.draw();
         return;
       case "notification":
+        if (this.only) return;
         this.announce(String(data.title), (data.body as string | null) ?? "", paneId ?? null, "teal", data.sound === "done" || data.sound === "request");
         return;
       case "window_title":
@@ -262,10 +328,23 @@ export class App {
       case "config_reloaded":
         this.reloadConfig();
         return;
+      case "machine_reconnected":
+        this.returned(String(data.machine));
+        break;
     }
-    if (event === "agent_draft" && (this.store.alone || (this.looking && this.visible().includes(paneId)))) this.talkOf(paneId).draft(String(data.text ?? ""), data.mode === "append");
+    if (event === "agent_draft" && (this.store.leads(paneId) || (this.looking && this.visible().includes(paneId)))) this.talkOf(paneId).draft(String(data.text ?? ""), data.mode === "append");
     if (event.startsWith("agent_") && typeof paneId === "string") this.talks.get(paneId)?.talk.event({ event, data });
     if (!["agent_message", "agent_draft", "agent_todos", "agent_typing"].includes(event)) this.refreshSoon();
+  }
+
+  private returned(place: string): void {
+    for (const paneId of [...this.screens.keys()].filter((id) => placeOfId(id) === place)) {
+      this.limits.delete(paneId);
+      this.wanted.delete(paneId);
+      void this.request("pane.redraw", { pane_id: paneId }).catch(() => undefined);
+    }
+    for (const [paneId, view] of this.talks) if (placeOfId(paneId) === place) void view.talk.load();
+    this.shownPanes = "";
   }
 
   private refreshSoon(): void {
@@ -279,10 +358,11 @@ export class App {
   private async refresh(): Promise<void> {
     this.refreshAgain = false;
     try {
-      this.store.take((await this.request("client.state")) as unknown as Parameters<Store["take"]>[0]);
+      this.takeState(await this.request("client.state"));
       this.checkStatuses(true);
       const alive = new Map((this.store.snapshot?.panes ?? []).map((pane) => [pane.pane_id, pane.kind]));
       for (const [paneId, screen] of this.screens) if (alive.get(paneId) !== "terminal" && paneId !== this.popup?.info.pane_id) this.dropScreen(paneId, screen);
+      if (this.store.offline(this.popup?.info.pane_id)) this.popup = null;
       for (const paneId of this.pages.keys()) if (alive.get(paneId) !== "plugin") this.pages.delete(paneId);
       for (const [paneId, view] of this.talks) {
         if (alive.get(paneId) === "agent") continue;
@@ -326,7 +406,7 @@ export class App {
       const before = this.statuses.get(pane.pane_id);
       const expected = pane.agent_status;
       this.statuses.set(pane.pane_id, expected);
-      if (!tell || before === undefined || before === expected || !(pane.agent || pane.kind === "agent")) continue;
+      if (!tell || this.only || before === undefined || before === expected || !(pane.agent || pane.kind === "agent")) continue;
       const notice = noticeOf(snapshot, pane, before, config.ui.toast.child_finished);
       if (!notice) continue;
       const said = pane.agent_gist ?? null;
@@ -365,6 +445,7 @@ export class App {
   }
 
   private visible(): string[] {
+    if (this.only) return [this.only];
     if (this.narrow && this.listed) return [];
     const { tab } = this.store.here;
     const focused = this.store.focusedPaneId();
@@ -378,7 +459,7 @@ export class App {
     const said = JSON.stringify(panes);
     if (said === this.shownPanes || !this.conn) return;
     this.shownPanes = said;
-    void this.request("client.shown_panes.set", { pane_ids: panes }).catch(() => undefined);
+    this.conn.notify("client.shown_panes.set", { pane_ids: panes });
   }
 
   private screenOf(paneId: string, cols: number, rows: number): PaneScreen {
@@ -388,7 +469,7 @@ export class App {
       this.screens.set(paneId, old);
       return old;
     }
-    const screen = new PaneScreen(paneId, cols, rows, this.store.config.advanced.scrollback_limit_bytes, () => this.host.draw(), (text) => this.host.copy(text));
+    const screen = new PaneScreen(paneId, cols, rows, this.store.config.advanced.scrollback_limit_bytes, () => this.host.draw(), (text) => this.host.copy(text), this.drawing, () => void this.request("pane.redraw", { pane_id: paneId }).catch(() => undefined));
     this.screens.set(paneId, screen);
     void this.request("pane.redraw", { pane_id: paneId }).catch(() => undefined);
     const shown = new Set([...this.visible(), this.popup?.info.pane_id]);
@@ -416,7 +497,10 @@ export class App {
   private talkOf(paneId: string): TalkView {
     const old = this.talks.get(paneId);
     if (old) return old;
-    const talk = new Talk(paneId, (method, params) => this.request(method, params), () => this.host.draw(), { opens: this.opens, open: (url) => this.visit(url) });
+    const talk = new Talk(paneId, (method, params) => this.request(method, params), () => this.host.draw(), { opens: this.opens, open: (url) => this.visit(url) }, {
+      keeps: () => this.host.draws,
+      look: () => (this.host.cell ? { cell: this.host.cell, light: this.host.far } : null),
+    });
     const view: TalkView = new TalkView(talk, {
       narrow: () => this.narrow,
       back: () => this.showList(),
@@ -439,7 +523,7 @@ export class App {
     const said = size ? `${size.cols}x${size.rows}` : "";
     if ((this.wanted.get(paneId) ?? "") === said || !this.conn) return;
     this.wanted.set(paneId, said);
-    this.conn.notify("pane.set_size", { pane_id: paneId, cols: size?.cols ?? 0, rows: size?.rows ?? 0 });
+    this.conn.notify("pane.set_size", { pane_id: paneId, cols: size?.cols ?? 0, rows: size?.rows ?? 0, ...(size && this.host.cell ? { cell_width: this.host.cell.width, cell_height: this.host.cell.height } : {}) });
     if (!size) void this.request("pane.redraw", { pane_id: paneId }).catch(() => undefined);
   }
 
@@ -477,9 +561,11 @@ export class App {
     this.hits = [];
     this.places = [];
     this.dividers = [];
+    this.sideEdge = null;
     host.setTitle(this.title ?? store.title());
     if (grid.cols < 10 || grid.rows < 4) return grid;
-    if (this.narrow) this.paintNarrow(grid);
+    if (this.only) this.paintOnly(grid, this.only);
+    else if (this.narrow) this.paintNarrow(grid);
     else this.paintWide(grid);
     this.fitPanes([...this.places, ...(this.popup?.rect && this.popup.info.pane_id ? [{ paneId: this.popup.info.pane_id, inner: this.popup.rect }] : [])]);
     if (this.dragging?.kind === "text" && this.dragging.moved && this.store.pane(this.dragging.place.paneId)?.kind === "agent") this.markText(grid);
@@ -525,6 +611,13 @@ export class App {
     });
   }
 
+  private paintOnly(grid: Grid, paneId: string): void {
+    const area = { x: 0, y: 0, width: grid.cols, height: grid.rows };
+    const place = wholePlace(paneId, area);
+    this.places = [place];
+    this.paintPane(grid, place, true);
+  }
+
   private paintNarrow(grid: Grid): void {
     const { store, theme } = this;
     const header = grid.rows < 24 ? 1 : 2;
@@ -537,7 +630,7 @@ export class App {
       this.list.draw(grid, body, this.mobileRows(), theme);
       this.hits.push({ rect: body, run: ({ x, y }) => this.list.click(x, y), wheel: (up) => this.list.move(up ? -2 : 2) });
     } else if (paneId) {
-      const place = { paneId, outer: body, inner: body };
+      const place = wholePlace(paneId, body);
       this.places = [place];
       this.paintPane(grid, place, true);
     }
@@ -546,7 +639,7 @@ export class App {
   }
 
   private mobileRows() {
-    return mobileRows(this.store, { open: (paneId) => this.open(paneId), newTab: () => this.newPane("tab"), newWorkspace: () => this.newPane("workspace"), menu: () => this.openMenu() });
+    return mobileRows(this.store, { open: (paneId) => this.open(paneId), newTab: () => this.newPane("tab"), newWorkspace: () => this.newPane("workspace"), menu: () => this.openMenu() }, this.sidebar.machines);
   }
 
   private barKeys(): BarKey[] {
@@ -575,14 +668,15 @@ export class App {
     const { store, theme } = this;
     const { ui } = store.config;
     const collapsed = this.collapsed ?? ui.sidebar_start_collapsed;
-    const side = collapsed ? (ui.sidebar_collapsed_mode === "hidden" ? 0 : 5) : Math.max(ui.sidebar_min_width, Math.min(ui.sidebar_max_width, ui.sidebar_width, Math.floor(grid.cols / 2)));
+    const side = collapsed ? (ui.sidebar_collapsed_mode === "hidden" ? 0 : 5) : Math.max(ui.sidebar_min_width, Math.min(ui.sidebar_max_width, this.sideWidth ?? ui.sidebar_width, Math.floor(grid.cols / 2)));
     if (side > 0) {
       const area = { x: 0, y: 0, width: side, height: grid.rows };
       if (!collapsed) this.loadBranches();
-      const hits = collapsed ? drawThinSidebar(grid, area, store, theme) : drawSidebar(grid, area, store, theme, this.sidebar);
+      const hits = collapsed ? drawThinSidebar(grid, area, store, theme, this.sidebar) : drawSidebar(grid, area, store, theme, this.sidebar);
       this.hits.push({ rect: area, run: () => undefined, wheel: (up) => this.scrollSidebar(up) });
       for (const { rect, hit } of hits) this.hits.push({ rect, run: () => this.sideClick(hit), menu: (mouse) => this.sideMenu(hit, mouse), wheel: (up) => this.scrollSidebar(up, hit.kind) });
     }
+    this.sideEdge = side > 0 && !collapsed ? side - 1 : null;
     const right = { x: side, y: 0, width: grid.cols - side, height: grid.rows };
     const { workspace, tab } = store.here;
     const tabs = store.tabsOf(workspace?.workspace_id);
@@ -596,25 +690,26 @@ export class App {
       grid.put(area.x + 2, area.y + 1, tr("window.new_workspace"), theme.accent);
       this.hits.push({ rect: { x: area.x, y: area.y, width: area.width, height: 3 }, run: () => this.newPane("workspace") });
     } else {
-      const root = layout.zoomed ? { type: "pane" as const, pane_id: focused } : layout.root;
-      const many = root.type === "split";
-      const boxed = ui.pane_borders === "always" || (ui.pane_borders === "auto" && many);
-      const { panes, dividers } = placePanes(root, area, boxed);
-      this.places = panes;
+      const chrome = { borders: ui.pane_borders, gaps: ui.pane_gaps, outer: ui.pane_outer_borders };
+      const { panes, dividers } = placePanes(layout.zoomed ? { type: "pane", pane_id: focused } : layout.root, area, chrome, layout.root.type === "split");
+      this.places = panes.map((place) => (ui.pane_scrollbars && store.pane(place.paneId)?.kind === "terminal" && !this.screens.get(place.paneId)?.alternate ? withBar(place) : place));
       this.dividers = dividers;
-      for (const place of panes) this.paintPane(grid, place, place.paneId === focused, boxed);
-      if (!boxed) for (const { rect, direction } of dividers) grid.fill(rect, theme.on("surface1"), direction === "right" ? "│" : "─");
+      drawBorders(grid, this.places, focused, ui.pane_gaps, { focused: theme.on("accent"), other: theme.on("surface1") });
+      for (const place of this.places) this.paintPane(grid, place, place.paneId === focused);
     }
     this.paintPopup(grid, area);
     this.paintMode(grid, area);
   }
 
-  private paintTabs(grid: Grid, area: Rect): void {
+  private paintTabs(grid: Grid, whole: Rect): void {
     const { store, theme } = this;
     const { ui } = store.config;
     const bg = theme.color("panel_bg");
-    grid.fill(area, theme.on("text", bg));
+    grid.fill(whole, theme.on("text", bg));
     const { workspace, tab: here } = store.here;
+    const machine = workspace?.machine ? ` ${cut(workspace.machine.label, 16)} ` : "";
+    grid.put(whole.x, whole.y, machine, theme.on(workspace?.machine?.online ? "teal" : "overlay0", bg, 1));
+    const area = { ...whole, x: whole.x + textWidth(machine), width: whole.width - textWidth(machine) };
     const tabs = store.tabsOf(workspace?.workspace_id);
     const status = this.statusEntries().join(ui.tab_bar_right_separator);
     this.statusShown = status;
@@ -697,21 +792,13 @@ export class App {
     });
   }
 
-  private paintPane(grid: Grid, place: PanePlace, focused: boolean, boxed = false): void {
+  private paintPane(grid: Grid, place: PanePlace, focused: boolean): void {
     const { store, theme } = this;
     const { paneId, outer, inner } = place;
     const pane = store.pane(paneId);
     if (!pane) return;
     const active = focused && this.layers.length === 0 && !this.popup && this.mode !== "navigate";
-    if (boxed) {
-      const edge = theme.on(focused ? "accent" : "surface1");
-      const line = "─".repeat(Math.max(0, outer.width - 2));
-      grid.put(outer.x, outer.y, `┌${line}┐`, edge);
-      grid.put(outer.x, outer.y + outer.height - 1, `└${line}┘`, edge);
-      for (let y = outer.y + 1; y < outer.y + outer.height - 1; y += 1) {
-        grid.put(outer.x, y, "│", edge);
-        grid.put(outer.x + outer.width - 1, y, "│", edge);
-      }
+    if (place.edges.top) {
       const name = pane.label ?? (pane.kind === "agent" || store.config.ui.show_agent_labels_on_pane_borders ? paneGist(pane) : "");
       if (name && outer.width > 8) grid.put(outer.x + 2, outer.y, ` ${cut(name, outer.width - 6)} `, theme.on(focused ? "text" : "overlay1"));
     }
@@ -723,19 +810,47 @@ export class App {
     }
     if (pane.kind === "agent") {
       this.talkOf(paneId).draw(grid, inner, theme, active);
+      this.paintAway(grid, place);
       return;
     }
     if (pane.kind === "plugin") {
       this.pageOf(pane).draw(grid, inner, theme, pane);
+      this.paintAway(grid, place);
       return;
     }
     const screen = this.screenOf(paneId, inner.width, inner.height);
     screen.draw(grid, inner, active, this.colors);
+    if (place.bar) this.paintBar(grid, place.bar, screen, focused);
     if (screen.copy) this.paintCopyBar(grid, inner, screen);
-    else if (screen.offset > 0) {
+    else if (screen.offset > 0 && !place.bar) {
       const text = ` ↑ ${screen.offset} `;
       grid.put(inner.x + inner.width - text.length, inner.y, text, theme.filled);
     }
+    this.paintAway(grid, place);
+  }
+
+  private awayText(paneId: string | null): string {
+    return tr("app.far_offline", { label: this.store.machineOf(paneId)?.label ?? "" });
+  }
+
+  private paintAway(grid: Grid, { paneId, inner }: PanePlace): void {
+    if (!this.store.offline(paneId)) return;
+    const machine = this.sidebar.machines.find(({ place }) => place === placeOfId(paneId));
+    grid.restyle(inner, (look) => addAttrs(look, DIM));
+    const blank = (y: number) => grid.text.slice(y * grid.cols + inner.x, y * grid.cols + inner.x + inner.width).every((char) => char === " ") && !grid.marks?.subarray(y * grid.cols + inner.x, y * grid.cols + inner.x + inner.width).some((mark) => mark > 0);
+    let y = inner.y + inner.height - 1;
+    while (y > inner.y && !blank(y)) y -= 1;
+    if (!blank(y)) y = inner.y + inner.height - 1;
+    while (y > inner.y && blank(y) && blank(y - 1)) y -= 1;
+    grid.put(inner.x, y, cut(` ${[this.awayText(paneId), machine ? machineText(machine) : ""].filter(Boolean).join(" · ")} `, inner.width), this.theme.filled);
+    grid.cursor = null;
+  }
+
+  private paintBar(grid: Grid, bar: Rect, screen: PaneScreen, focused: boolean): void {
+    const thumb = thumbOf(screen.scrolled(bar.height), bar.height);
+    if (!thumb) return;
+    grid.fill(bar, this.theme.on(focused ? "overlay0" : "surface1"), "▕");
+    grid.fill({ ...bar, y: bar.y + thumb.top, height: thumb.length }, this.theme.on(focused ? "overlay1" : "overlay0"), focused ? "▐" : "▕");
   }
 
   private paintCopyBar(grid: Grid, area: Rect, screen: PaneScreen): void {
@@ -796,14 +911,21 @@ export class App {
       this.branchAt.set(id, now);
       const cwd = this.store.cwdOf(this.store.paneOfWorkspace(id));
       if (!cwd) continue;
-      execFile("git", ["-C", cwd, "status", "--porcelain=v2", "--branch", "--untracked-files=no", "--ignore-submodules", "--", ":(top,literal).git"], { timeout: 3_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }, (_error, stdout) => {
+      const take = (stdout: string) => {
         const head = /^# branch\.head (.+)$/m.exec(stdout)?.[1] ?? null;
         const [, ahead = "0", behind = "0"] = /^# branch\.ab \+(\d+) -(\d+)$/m.exec(stdout) ?? [];
         const git = { branch: head === "(detached)" ? null : head, status: [ahead === "0" ? "" : `↑${ahead}`, behind === "0" ? "" : `↓${behind}`].filter(Boolean).join(" ") || null };
         if (JSON.stringify(this.sidebar.git.get(id)) === JSON.stringify(git)) return;
         this.sidebar.git.set(id, git);
         this.host.draw();
-      });
+      };
+      if (isFar(id)) {
+        if (this.store.offline(id)) continue;
+        const link = this.machines.at(cwd);
+        if (link) void gitFar(link, cwd).then((said) => take(said ?? ""));
+        continue;
+      }
+      execFile("git", ["-C", cwd, "status", "--porcelain=v2", "--branch", "--untracked-files=no", "--ignore-submodules", "--", ":(top,literal).git"], { timeout: 3_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }, (_error, stdout) => take(stdout));
     }
   }
 
@@ -816,8 +938,19 @@ export class App {
   private sideClick(hit: SidebarHit): void {
     if (hit.kind === "agent") this.open(hit.id);
     else if (hit.kind === "workspace") this.openWorkspace(hit.id);
+    else if (hit.kind === "machine") this.foldMachine(hit.id);
     else if (hit.kind === "new") this.newPane("workspace");
     else this.openMenu();
+  }
+
+  private foldMachine(place: string): void {
+    const machine = this.sidebar.machines.find((each) => each.place === place);
+    if (!machine) return;
+    if (machine.status !== "reachable") this.machines.hurry(machine.id);
+    if (machine.error) this.toast(`${tr("window.couldnt_connect_to", { label: machine.label })} · ${machine.error}`, "red");
+    const { folded } = this.sidebar;
+    if (!folded.delete(place)) folded.add(place);
+    this.kept.save({ folded: [...folded] });
   }
 
   private sideMenu(hit: SidebarHit, _mouse: MousePress): void {
@@ -861,6 +994,7 @@ export class App {
   }
 
   private showList(): void {
+    if (this.only) return;
     this.listed = true;
     this.mode = "terminal";
     this.list.index = 1;
@@ -919,7 +1053,7 @@ export class App {
     this.store.show(paneId);
     this.listed = false;
     this.sidebar.chosen = null;
-    if (this.store.alone) void this.request("pane.focus", { pane_id: paneId }).catch(() => undefined);
+    if (this.store.leads(paneId)) void this.request("pane.focus", { pane_id: paneId }).catch(() => undefined);
     this.host.draw();
   }
 
@@ -938,6 +1072,7 @@ export class App {
       const result = await answer;
       const paneId = (result.pane ?? result.root_pane)?.pane_id as string | undefined;
       await this.refresh();
+      for (const until = Date.now() + OPENED_MS; paneId && isFar(paneId) && !this.store.pane(paneId) && Date.now() < until; await this.refresh()) await new Promise((resolve) => setTimeout(resolve, REFRESH_MS));
       if (paneId) this.open(paneId);
     } catch (error) {
       this.toast((error as Error).message, "red");
@@ -977,18 +1112,18 @@ export class App {
     const focused = store.focusedPaneId();
     const cwd = workspace?.settings?.cwd ?? store.cwdOf(focused);
     const place = where === "tab" ? { placement: "tab", workspace_id: workspace?.workspace_id } : where === "workspace" ? { placement: "workspace" } : { placement: "split", target_pane_id: focused, direction: where };
-    void this.opened(this.request("agent.ui.open", { ...place, ...(agent === "claude" ? {} : { agent }), cwd, focus: store.alone }));
+    void this.opened(this.request("agent.ui.open", { ...place, ...(agent === "claude" ? {} : { agent }), cwd, focus: store.leads(store.focusedPaneId()) }));
   }
 
   private newTerminal(where: "tab" | "workspace" | "right" | "down"): void {
     const { store } = this;
     const { workspace } = store.here;
-    if (where === "right" || where === "down") return void this.opened(this.request("pane.split", { target_pane_id: store.focusedPaneId(), direction: where, focus: store.alone }));
+    if (where === "right" || where === "down") return void this.opened(this.request("pane.split", { target_pane_id: store.focusedPaneId(), direction: where, focus: store.leads(store.focusedPaneId()) }));
     if (where === "workspace") {
-      const create = (label: string | null) => void this.opened(this.request("workspace.create", { focus: store.alone, label, source_workspace_id: workspace?.workspace_id ?? null }));
+      const create = (label: string | null) => void this.opened(this.request("workspace.create", { focus: store.leads(store.focusedPaneId()), label, source_workspace_id: workspace?.workspace_id ?? null }));
       return store.config.ui.prompt_new_workspace_name ? this.ask(tr("window.new_workspace"), "", (text) => create(text.trim() || null)) : create(null);
     }
-    const create = (label: string | null) => void this.opened(this.request("tab.create", { workspace_id: workspace?.workspace_id, focus: store.alone, label }));
+    const create = (label: string | null) => void this.opened(this.request("tab.create", { workspace_id: workspace?.workspace_id, focus: store.leads(store.focusedPaneId()), label }));
     if (store.config.ui.prompt_new_tab_name) this.ask(tr("window.new_tab"), "", (text) => create(text.trim() || null));
     else create(null);
   }
@@ -1038,7 +1173,7 @@ export class App {
 
   private clone(paneId: string, where?: "right" | "down" | "tab"): void {
     if (this.store.pane(paneId)?.kind !== "agent") return this.toast(tr("window.this_conversation_cant_be_duplicated"), "yellow");
-    const fork = (placement: string) => () => void this.opened(this.request("agent.ui.fork", { pane_id: paneId, placement, focus: this.store.alone }));
+    const fork = (placement: string) => () => void this.opened(this.request("agent.ui.fork", { pane_id: paneId, placement, focus: this.store.leads(this.store.focusedPaneId()) }));
     if (where) return fork(where)();
     this.pick(tr("window.duplicate_session"), [
       { label: tr("window.right"), run: fork("right") },
@@ -1060,10 +1195,10 @@ export class App {
         },
         (error: Error) => this.toast(error.message, "red"),
       );
-    if (kind === "new") return this.ask(tr("window.branch_name_automatic_if_empty"), "", (branch) => done(this.request("worktree.create", { workspace_id, focus: this.store.alone, ...(branch.trim() ? { branch: branch.trim() } : {}) })));
+    if (kind === "new") return this.ask(tr("window.branch_name_automatic_if_empty"), "", (branch) => done(this.request("worktree.create", { workspace_id, focus: this.store.leads(this.store.focusedPaneId()), ...(branch.trim() ? { branch: branch.trim() } : {}) })));
     if (kind === "remove") return this.confirm(tr("window.delete_worktree_folder"), `${space.label} — ${space.worktree?.checkout_path ?? ""}`, () => done(this.request("worktree.remove", { workspace_id })));
     void this.request("worktree.list", { workspace_id }).then(
-      ({ worktrees }) => this.pick(tr("window.open_worktree"), (worktrees as { path: string; branch?: string | null }[]).map(({ path, branch }) => ({ label: branch ?? path, detail: path, run: () => done(this.request("worktree.open", { workspace_id, path, focus: this.store.alone })) })), true),
+      ({ worktrees }) => this.pick(tr("window.open_worktree"), (worktrees as { path: string; branch?: string | null }[]).map(({ path, branch }) => ({ label: branch ?? path, detail: path, run: () => done(this.request("worktree.open", { workspace_id, path, focus: this.store.leads(this.store.focusedPaneId()) })) })), true),
       (error: Error) => this.toast(error.message, "red"),
     );
   }
@@ -1090,7 +1225,7 @@ export class App {
     const add = (bindings: Binding[], action: string, run: () => void) => {
       if (bindings.length > 0) rows.push({ label: bindings.map(({ label }) => label.replace("prefix", this.keymap.prefixLabel)).join(" / "), detail: tr(`tui.do_${action}` as MessageKey), run });
     };
-    for (const [action, bindings] of this.keymap.actions) if (!WINDOW_ONLY.has(action) && action !== "settings") add(bindings, action, () => this.act(action));
+    for (const [action, bindings] of this.keymap.actions) if (!WINDOW_ONLY.has(action) && action !== "settings" && action !== "remote_image_paste") add(bindings, action, () => this.act(action));
     for (const { label, command } of this.keymap.commands) rows.push({ label: label.replace("prefix", this.keymap.prefixLabel), detail: command.description ?? command.command, run: () => this.runCommand(command) });
     this.pick(tr("window.shortcuts"), rows, true);
   }
@@ -1185,7 +1320,7 @@ export class App {
       }
       case "previous_workspace":
       case "next_workspace": {
-        const spaces = store.workspaces();
+        const spaces = store.workspaces().filter(({ workspace_id: id }) => id === workspace?.workspace_id || !store.offline(id));
         const at = spaces.findIndex(({ workspace_id: id }) => id === workspace?.workspace_id);
         return spaces.length > 0 ? this.openWorkspace(spaces[(at + (action === "next_workspace" ? 1 : spaces.length - 1)) % spaces.length]!.workspace_id) : undefined;
       }
@@ -1293,6 +1428,15 @@ export class App {
     for (const [name, value] of Object.entries(active)) if (value) setEnv(env, name, value);
     switch (command.type) {
       case "shell": {
+        if (isFar(paneId)) {
+          const link = this.machines.at(cwd);
+          if (!link) return this.toast(this.awayText(paneId), "yellow");
+          const active = { workspace_id: store.view?.workspaceId ?? null, tab_id: store.view?.tabId ?? null, pane_id: paneId, pane_cwd: cwd };
+          void runFar(link, command.command, active).then(({ code, said }) => {
+            if (code !== 0 && said) this.toast(said, "red");
+          });
+          return;
+        }
         const { file, args, options } = os.commandLine(command.command, { login: true });
         const child = spawn(file, args, { ...options, cwd: cwd ?? homedir(), env: { ...process.env, ...env }, detached: true, stdio: "ignore" });
         child.on("error", (error) => this.toast(error.message, "red"));
@@ -1300,7 +1444,7 @@ export class App {
         return;
       }
       case "pane":
-        return void this.opened(this.request("pane.split", { target_pane_id: paneId, direction: "right", focus: store.alone, cwd, command: command.command, overlay: true }));
+        return void this.opened(this.request("pane.split", { target_pane_id: paneId, direction: "right", focus: store.leads(store.focusedPaneId()), cwd, command: command.command, overlay: true }));
       case "popup":
         this.ownPopupUntil = Date.now() + 5_000;
         return this.call("popup.open", { command: command.command, cwd, width: command.width, height: command.height, env });
@@ -1332,7 +1476,7 @@ export class App {
     const ids = new Set(combos.map(comboId));
     const hits = (binding: Binding) => binding.prefix === prefixed && ids.has(comboId(binding.combo));
     for (const [action, bindings] of this.keymap.actions) {
-      if (!bindings.some(hits)) continue;
+      if (action === "remote_image_paste" || !bindings.some(hits)) continue;
       this.act(action);
       return true;
     }
@@ -1368,12 +1512,59 @@ export class App {
     if (layer) return layer.paste?.(text);
     const paneId = this.popup?.info.pane_id ?? (this.narrow && this.listed ? null : this.store.focusedPaneId());
     if (!paneId) return;
+    if (!this.takesImage(paneId)) return this.pasteText(paneId, text);
+    const path = text === "" ? null : droppedPath(text, this.screens.has(paneId));
+    if (text === "") this.pasteImage(paneId, this.readClipboard(), () => undefined);
+    else if (path) this.pasteImage(paneId, droppedImage(path), () => this.pasteText(paneId, text), text);
+    else this.pasteText(paneId, text);
+  }
+
+  private pasteText(paneId: string, text: string): void {
     const screen = this.screens.get(paneId);
+    if (screen && this.store.offline(paneId)) return;
     if (screen) this.write(paneId, screen.paste(text));
     else this.talks.get(paneId)?.paste(text);
   }
 
+  private readClipboard(): Promise<PastedImage | null> {
+    return (this.options.clipboard ?? clipboardImage)();
+  }
+
+  private takesImage(paneId: string): boolean {
+    if (this.host.far || this.only || this.screens.get(paneId)?.copy) return false;
+    const kind = paneId === this.popup?.info.pane_id ? "terminal" : this.store.pane(paneId)?.kind;
+    return kind === "agent" || (kind === "terminal" && isFar(paneId));
+  }
+
+  private imageKey(combos: Combo[]): boolean {
+    const given = parseCombo(String(this.store.config.keys.remote_image_paste ?? "").trim());
+    return given !== null && combos.some((combo) => comboId(combo) === comboId(given));
+  }
+
+  private pasteImage(paneId: string, reading: Promise<PastedImage | null>, otherwise: () => void, text = ""): void {
+    if (!this.screens.has(paneId)) return this.talkOf(paneId).attachWhen(reading, text);
+    const waiting: string[] = [];
+    this.pasting.set(paneId, waiting);
+    void (async () => {
+      const image = await reading.catch(() => null);
+      if (image) await this.request("client.paste_image", { pane_id: paneId, extension: image.extension, data: image.data });
+      return image !== null;
+    })()
+      .catch((error: Error) => {
+        this.toast(error.message, "red");
+        return true;
+      })
+      .then((done) => {
+        if (this.pasting.get(paneId) === waiting) this.pasting.delete(paneId);
+        if (!done) otherwise();
+        for (const data of waiting) this.write(paneId, data);
+        this.host.draw();
+      });
+  }
+
   private write(paneId: string, data: string): void {
+    const waiting = this.pasting.get(paneId);
+    if (waiting) return void waiting.push(data);
     const screen = this.screens.get(paneId);
     if (screen) {
       screen.offset = 0;
@@ -1393,6 +1584,7 @@ export class App {
     const combos = combosOf(key);
     const isPrefix = this.keymap.prefixes.some((prefix) => combos.some((combo) => comboId(combo) === comboId(prefix)));
     const paneId = this.popup?.info.pane_id ?? this.store.focusedPaneId();
+    if (this.only) return this.keyToPane(this.only, key);
     if (this.mode === "prefix") {
       this.mode = "terminal";
       if (key.key === "esc") return;
@@ -1420,7 +1612,11 @@ export class App {
     }
     if (!this.popup && this.bound(combos, false)) return;
     if (this.narrow && this.listed && !this.popup) return this.listKey(key);
-    if (!paneId) return;
+    if (paneId && this.takesImage(paneId) && this.imageKey(combos)) return this.pasteImage(paneId, this.readClipboard(), () => this.keyToPane(paneId, key));
+    if (paneId) this.keyToPane(paneId, key);
+  }
+
+  private keyToPane(paneId: string, key: KeyPress): void {
     const pane = this.store.pane(paneId);
     if (pane?.restore_error) {
       if (key.key === "enter") this.call("pane.restart", { pane_id: paneId });
@@ -1428,6 +1624,7 @@ export class App {
     }
     const screen = this.screens.get(paneId);
     if (screen?.copy) return this.copyKey(screen, key);
+    if (screen && this.store.offline(paneId)) return;
     if (screen) {
       if (key.key === "pageup" && key.mods.shift) return void screen.scroll(this.pageRows(paneId));
       if (key.key === "pagedown" && key.mods.shift) return void screen.scroll(-this.pageRows(paneId));
@@ -1456,7 +1653,7 @@ export class App {
   }
 
   private navigate(key: KeyPress, combos: Combo[]): void {
-    const spaces = this.store.workspaces();
+    const spaces = this.store.workspaces().filter(({ workspace_id: id }) => !this.store.offline(id));
     const at = spaces.findIndex(({ workspace_id: id }) => id === this.sidebar.chosen);
     const hits = (field: string) => this.keymap.navigate.get(field)?.some(({ combo }) => combos.some((each) => comboId(each) === comboId(combo)));
     const move = (delta: number) => (this.sidebar.chosen = spaces[(at + delta + spaces.length) % spaces.length]?.workspace_id ?? null);
@@ -1587,11 +1784,12 @@ export class App {
     if (this.dragging && action !== "down" && action !== "wheel") return this.drag(mouse);
     const layer = this.layers.at(-1);
     if (layer) {
-      const bar = this.narrow && y === this.host.rows - 1 && action === "up" ? this.hits.findLast(({ rect }) => inside(rect, x, y)) : undefined;
+      const bar = this.narrow && !this.only && y === this.host.rows - 1 && action === "up" ? this.hits.findLast(({ rect }) => inside(rect, x, y)) : undefined;
       return bar ? bar.run(mouse) : layer.mouse(mouse);
     }
     const popup = this.popup;
-    if (popup?.rect && popup.info.pane_id && inside(popup.rect, x, y)) return this.terminalMouse({ paneId: popup.info.pane_id, outer: popup.rect, inner: popup.rect }, mouse);
+    if (popup?.rect && popup.info.pane_id && inside(popup.rect, x, y)) return this.terminalMouse(wholePlace(popup.info.pane_id, popup.rect), mouse);
+    if (this.sideEdge === x && action === "down" && button === "left" && !popup) return this.grabSidebar();
     const hit = this.hits.findLast(({ rect }) => inside(rect, x, y));
     if (hit) {
       if (action === "wheel") return hit.wheel?.(mouse.direction === "up");
@@ -1612,6 +1810,7 @@ export class App {
     const place = this.places.find(({ outer }) => inside(outer, x, y));
     if (!place) return;
     if (action === "down" && place.paneId !== this.store.focusedPaneId()) this.open(place.paneId);
+    if (place.bar && inside(place.bar, x, y)) return this.grabBar(place, mouse);
     if (!inside(place.inner, x, y)) return;
     const pane = this.store.pane(place.paneId);
     if (button === "right" && pane?.kind === "agent") return action === "up" ? this.paneMenu(place.paneId) : undefined;
@@ -1626,6 +1825,37 @@ export class App {
     }
     if (action === "down" && view && inside(view.talkArea, x, y)) this.dragging = { kind: "text", place, from: { x, y }, to: { x, y }, moved: false };
     else if (action === "up") view?.mouse(mouse, 1);
+  }
+
+  private grabSidebar(): void {
+    const now = Date.now();
+    if (now - this.sideAt < TWICE_MS) {
+      this.sideWidth = null;
+      this.kept.save({ sidebar_width: undefined });
+      this.sideAt = 0;
+      return;
+    }
+    this.sideAt = now;
+    this.dragging = { kind: "sidebar" };
+  }
+
+  private grabBar(place: PanePlace, { action, button, y, direction }: MousePress): void {
+    const screen = this.screens.get(place.paneId);
+    if (!screen) return;
+    if (action === "wheel") return void screen.scroll(direction === "up" ? this.store.config.ui.mouse_scroll_lines : -this.store.config.ui.mouse_scroll_lines);
+    const thumb = thumbOf(screen.scrolled(place.bar!.height), place.bar!.height);
+    if (action !== "down" || button !== "left" || !thumb) return;
+    const at = y - place.bar!.y - thumb.top;
+    const held = at >= 0 && at < thumb.length;
+    this.dragging = { kind: "bar", place, grab: held ? at : Math.floor(thumb.length / 2) };
+    if (!held) this.dragBar(y);
+  }
+
+  private dragBar(y: number): void {
+    if (this.dragging?.kind !== "bar") return;
+    const { place, grab } = this.dragging;
+    const screen = this.screens.get(place.paneId);
+    if (screen) screen.offset = offsetAt(screen.scrolled(place.bar!.height), place.bar!.height, y - place.bar!.y - grab);
   }
 
   private terminalMouse(place: PanePlace, mouse: MousePress): void {
@@ -1659,7 +1889,7 @@ export class App {
     if (button === "right") return action === "up" ? this.paneMenu(place.paneId) : undefined;
     if (action !== "down" || button !== "left") return;
     const now = Date.now();
-    const twice = now - this.lastClick.at < 400 && this.lastClick.x === x && this.lastClick.y === y;
+    const twice = now - this.lastClick.at < TWICE_MS && this.lastClick.x === x && this.lastClick.y === y;
     this.lastClick = { at: now, x, y };
     screen.selection = null;
     if (twice) {
@@ -1702,7 +1932,16 @@ export class App {
   private drag(mouse: MousePress): void {
     const { action, x, y } = mouse;
     const dragging = this.dragging!;
+    if (dragging.kind === "bar") this.dragBar(y);
     if (action === "up") this.dragging = null;
+    if (dragging.kind === "bar") return;
+    if (dragging.kind === "sidebar") {
+      const { sidebar_min_width: least, sidebar_max_width: most } = this.store.config.ui;
+      const width = Math.max(least, Math.min(most, x + 1));
+      if (action !== "up") this.sideWidth = width;
+      else if (this.sideWidth !== null) this.kept.save({ sidebar_width: this.sideWidth });
+      return;
+    }
     if (dragging.kind === "divider") {
       const { area, direction, path } = dragging.divider;
       const ratio = Math.max(0.05, Math.min(0.95, direction === "right" ? (x - area.x + 0.5) / area.width : (y - area.y + 0.5) / area.height));

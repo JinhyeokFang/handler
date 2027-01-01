@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { hasTool, missingTool } from "@handler/shared";
 import { ApiFailure } from "../state.js";
+import type { PaneTalk } from "./pane-talk.js";
 
 export interface ExtAgentSession {
   kind: "id" | "path";
@@ -25,6 +26,7 @@ export interface ExtHost {
   pane(paneId: string): ExtPane | null;
   paneActivity(): Record<string, ExtPaneActivity>;
   sessionPanes(): Map<string, string>;
+  talk(paneId: string): PaneTalk | null;
 }
 
 export type Params = Record<string, unknown>;

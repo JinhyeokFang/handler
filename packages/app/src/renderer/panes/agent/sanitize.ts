@@ -43,7 +43,13 @@ function clean(node: Node, links: Record<string, string> | null): void {
     const element = child as Element;
     const tag = element.tagName.toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) {
-      if (tag === "script" || tag === "style" || tag === "iframe" || tag === "object" || tag === "embed") element.remove();
+      const picture = tag === "img" && links ? decoded(element.getAttribute("src") ?? "") : "";
+      if (picture && !/^(?:[a-z][a-z+.-]*:|\/\/)/i.test(picture)) {
+        const spot = document.createElement("span");
+        spot.dataset.picture = picture;
+        spot.dataset.caption = element.getAttribute("alt") ?? "";
+        element.replaceWith(spot);
+      } else if (tag === "script" || tag === "style" || tag === "iframe" || tag === "object" || tag === "embed") element.remove();
       else {
         clean(element, links);
         element.replaceWith(...element.childNodes);

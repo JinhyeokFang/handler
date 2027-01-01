@@ -3,6 +3,7 @@ import type { Item, ShellItem, ToolItem } from "@handler/shared/talk/transcript"
 import { lastPart } from "@handler/shared/talk/home";
 import { relativePath, toolDisplayName } from "@handler/shared/talk/names";
 import { areHunks, changedFiles, fileChanges, givenEdits, type FileChange } from "@handler/shared/talk/request";
+import type { Frame } from "../pictures/album.js";
 import { tidy, wrap, wrapText, type Line } from "../lines.js";
 import { onBackground, type Color } from "../style.js";
 import type { Theme } from "../theme.js";
@@ -71,6 +72,7 @@ export interface Drawn {
   lines: Line[];
   folds: Map<number, string>;
   bg: Color | null;
+  pictures?: { line: number; indent: number; frame: Frame }[];
 }
 
 export interface ItemView {
@@ -81,6 +83,8 @@ export interface ItemView {
   asked(toolUseId: string): boolean;
   shellRuns(command: string): boolean;
   spin: string;
+  beside?(tool: ToolItem): boolean;
+  frame?(url: string, indent: number): Frame | null;
 }
 
 type State = "running" | "done" | "error" | "rejected" | "asked";
@@ -176,17 +180,31 @@ export function timeText(timestamp: string | null | undefined): string {
   return formatDate(at, { ...(today ? {} : { month: "numeric", day: "numeric" }), hour: "numeric", minute: "2-digit" });
 }
 
+function framed(drawn: Drawn, view: ItemView, urls: string[], indent: number, after = drawn.lines.length): Drawn {
+  const pictures: NonNullable<Drawn["pictures"]> = [];
+  const lines = drawn.lines.slice(0, after);
+  for (const url of urls) {
+    const frame = view.frame?.(url, indent);
+    if (!frame) continue;
+    pictures.push({ line: lines.length, indent, frame });
+    for (let row = 0; row < frame.rows; row += 1) lines.push([]);
+  }
+  return pictures.length === 0 ? drawn : { ...drawn, lines: [...lines, ...drawn.lines.slice(after)], pictures };
+}
+
 export function itemLines(item: Item, view: ItemView): Drawn {
   const { theme, width } = view;
   const plain = (lines: Line[], bg: Color | null = null): Drawn => ({ lines, folds: new Map(), bg });
   switch (item.kind) {
     case "user": {
+      if (/^\[Request interrupted by user/.test(item.text)) return plain(wrap([{ text: "□ ", style: theme.faint }, { text: tr(item.text.includes("tool use") ? "chat.stopped_tell_claude_what_to_do" : "chat.stopped"), style: theme.faint }], width, 2));
       const bg = theme.color("surface0");
       const lines = wrapText(item.text || " ", width - 2, theme.text).map((line, y) => [{ text: y === 0 ? "› " : "  ", style: theme.on("accent") }, ...line]);
       if (item.images) lines.push([{ text: `  ▣ ${tr("chat.image_3", { images: item.images })}`, style: theme.faint }]);
+      const before = lines.length;
       const time = timeText(item.timestamp);
       if (time) lines.push([{ text: `  ${time}`, style: theme.faint }]);
-      return plain(lines, bg);
+      return framed(plain(lines, bg), view, item.imageUrls, 2, before);
     }
     case "text":
       return plain(item.text.trim() ? markdownLines(item.text, width, theme) : []);
@@ -203,7 +221,7 @@ export function itemLines(item: Item, view: ItemView): Drawn {
       const room = Math.max(6, width - 2 - name.length - 1 - (right ? right.length * 2 + 2 : 0));
       const head: Line = [mark(state, view), { text: name, style: theme.soft }, { text: ` ${oneLine(gist, room)}`, style: theme.faint }, ...(right ? [{ text: `  ${right}`, style: state === "error" || state === "asked" ? theme.on("red") : theme.faint }] : [])];
       const body = view.open(item.id) ? toolBody(item, { ...view, width: width - 2 }).map((line) => [{ text: "  ", style: 0 }, ...line]) : [];
-      return { lines: [head, ...body], folds: new Map([[0, item.id]]), bg: null };
+      return framed({ lines: [head, ...body], folds: new Map([[0, item.id]]), bg: null }, view, view.beside?.(item) ? [] : (item.result?.imageUrls ?? []), 2);
     }
     case "shell":
       return shellLines(item, view);
@@ -218,7 +236,7 @@ export function itemLines(item: Item, view: ItemView): Drawn {
     case "compact":
       return plain([[{ text: `── ${item.text} ──`, style: theme.faint }]]);
     case "image":
-      return plain([[{ text: `▣ ${(item.path ? lastPart(item.path) : null) ?? item.caption ?? tr("chat.image_3", { images: 1 })}`, style: theme.on("teal") }]]);
+      return framed(plain([[{ text: `▣ ${(item.path ? lastPart(item.path) : null) ?? item.caption ?? tr("chat.image_3", { images: 1 })}`, style: theme.on("teal") }]]), view, item.url || item.uuid ? [item.url || `picture:${item.uuid}`] : [], 2);
     case "incoming": {
       const open = view.open(item.id);
       const head = wrap([{ text: "↘ ", style: theme.on(item.failed ? "red" : "teal") }, { text: item.label, style: theme.on(item.failed ? "red" : "teal") }, { text: ` ${oneLine(item.line, Math.max(8, width - item.label.length * 2 - 4))}`, style: theme.faint }], width, 2);

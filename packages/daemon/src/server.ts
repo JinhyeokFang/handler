@@ -200,7 +200,7 @@ function handleClientNotification(daemon: Daemon, request: Request, clientId: st
 }
 
 const MAIN_LANE = "main";
-const UNORDERED = new Set<string>(["ext.conversation.search", "ext.fs.find", "events.wait", "agent.wait", "agent.wait_children", "pane.wait_for_output"]);
+const UNORDERED = new Set<string>(["ext.conversation.search", "ext.fs.find", "ext.fs.search", "events.wait", "agent.wait", "agent.wait_children", "pane.wait_for_output"]);
 const AGENT_IN_MAIN_LANE = new Set<string>([AGENT_UI_METHODS.open, AGENT_UI_METHODS.convert, AGENT_UI_METHODS.writeSettings, AGENT_UI_METHODS.writeFile]);
 const AGENT_IN_PANE_LANE = new Set<string>([
   AGENT_UI_METHODS.send,
@@ -262,9 +262,12 @@ export async function startClientServer(daemon: Daemon, path: string): Promise<S
   const server = createServer((socket) => {
     socket.on("error", () => undefined);
     const outbox = new Outbox(socket);
-    const feed = new PaneFeed(outbox, (paneId) => daemon.paneScreen(paneId));
+    const watched = new Map<string, number>();
+    const feed = new PaneFeed(outbox, (paneId) => daemon.paneScreen(paneId, watched.get(paneId)));
     const clientId = `client-${++clientCounter}`;
     let attached = false;
+    let guest = false;
+    const guestSizes = new Set<string>();
     let steered = false;
     let proving: Proving | null = null;
     let proven = false;
@@ -294,7 +297,7 @@ export async function startClientServer(daemon: Daemon, path: string): Promise<S
     const onEvent = (event: EventEnvelope, audience?: EventAudience) => {
       if (!attached || audience === "api") return;
       outbox.send(event);
-      if (event.event === "pane_created") void feed.sync((event.data.pane as { pane_id: string }).pane_id);
+      if (event.event === "pane_created" && !guest) void feed.sync((event.data.pane as { pane_id: string }).pane_id);
       if (event.event === "pane_closed") feed.drop(event.data.pane_id as string);
       if (event.event === "pane_cleared") feed.refresh(event.data.pane_id as string);
     };
@@ -305,14 +308,25 @@ export async function startClientServer(daemon: Daemon, path: string): Promise<S
       daemon.off("event", onEvent);
       daemon.off("output", onOutput);
       removeClientImages(clientId);
-      if (attached) attachedClients -= 1;
+      if (attached && !guest) attachedClients -= 1;
       daemon.attachedClients = attachedClients;
       windows.delete(clientId);
+      for (const paneId of guestSizes) daemon.wantPaneSize(clientId, paneId, null);
       sizes.leave(clientId);
       daemon.emit("window_gone", clientId);
     });
 
+    const attachGuest = async (request: Request) => {
+      guest = true;
+      attached = true;
+      windows.set(clientId, outbox);
+      daemon.emit("window_attached", clientId);
+      await run(daemon, { id: "", method: "client.shown_panes.set", params: { pane_ids: [] } }, clientId);
+      outbox.send({ id: request.id, result: { type: "client_attached", snapshot: daemon.snapshot(), tab_layouts: daemon.tabLayouts(), ui_state: daemon.state.uiState(), clients: daemon.attachedClients, pane_sizes: daemon.paneSizes(), stamp: daemon.stateStamp(), redraws: true } });
+    };
+
     const attach = async (request: Request) => {
+      if (!attached && request.params.guest === true) return attachGuest(request);
       if (!attached) attachedClients += 1;
       attached = true;
       windows.set(clientId, outbox);
@@ -361,6 +375,23 @@ export async function startClientServer(daemon: Daemon, path: string): Promise<S
         steered = true;
         return;
       }
+      if (request.method === "pane.watch") {
+        const paneId = String(request.params.pane_id ?? "");
+        const off = request.params.on === false;
+        if (!guest || (!off && !daemon.terminals.has(paneId))) {
+          outbox.send({ id: request.id, error: { code: "pane_not_found", message: `pane ${paneId} not found` } });
+          return;
+        }
+        if (off) {
+          feed.drop(paneId);
+          watched.delete(paneId);
+        } else {
+          watched.set(paneId, Math.max(0, Math.floor(Number(request.params.history) || 0)));
+          void feed.sync(paneId);
+        }
+        outbox.send({ id: request.id, result: { type: "ok" } });
+        return;
+      }
       if (request.method === "pane.redraw") {
         const paneId = String(request.params.pane_id ?? "");
         outbox.send(feed.refresh(paneId) ? { id: request.id, result: { type: "ok" } } : { id: request.id, error: { code: "pane_not_found", message: `pane ${paneId} not found` } });
@@ -369,7 +400,17 @@ export async function startClientServer(daemon: Daemon, path: string): Promise<S
       if (request.method === "pane.set_size") {
         const { cell_width: width, cell_height: height } = request.params;
         if (typeof width === "number" && typeof height === "number") daemon.setCellPixels({ width, height });
-        sizes.want(clientId, String(request.params.pane_id ?? ""), { cols: Number(request.params.cols), rows: Number(request.params.rows) });
+        const paneId = String(request.params.pane_id ?? "");
+        const size = { cols: Number(request.params.cols), rows: Number(request.params.rows) };
+        if (guest) {
+          const wants = size.cols > 0 && size.rows > 0;
+          if (!wants && !guestSizes.has(paneId)) return;
+          if (wants) guestSizes.add(paneId);
+          else guestSizes.delete(paneId);
+          daemon.wantPaneSize(clientId, paneId, wants ? size : null);
+          return;
+        }
+        sizes.want(clientId, paneId, size);
         return;
       }
       if (request.method === "pane.write") {

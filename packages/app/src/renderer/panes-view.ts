@@ -207,7 +207,7 @@ function buildNode(node: LayoutNode, layout: TabLayoutEvent, path: string, mount
     if (pressed || paneId !== store.focusedPaneId()) requestFocus(paneId);
   });
   pane.addEventListener("contextmenu", (event) => {
-    if (!store.config.ui.mouse_capture) return;
+    if (event.defaultPrevented || !store.config.ui.mouse_capture) return;
     event.preventDefault();
     const target = event.target as HTMLElement;
     paneMenu(paneId, event.clientX, event.clientY, target.closest<HTMLElement>("[data-fork-uuid]")?.dataset.forkUuid ?? null, target.closest<HTMLElement>(".side-console")?.dataset.paneId ?? paneId, target.closest<HTMLElement>("[data-path]"));

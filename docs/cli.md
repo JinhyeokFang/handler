@@ -4,7 +4,7 @@
 
 Every command of `handler`, with the text that `--help` prints. Commands that list or create things print one line of JSON, so you can pass the output to a program such as `jq`. `handler api schema` describes the socket API behind them.
 
-[completion](#completion) · [update](#update) · [status](#status) · [config](#config) · [channel](#channel) · [machine](#machine) · [server](#server) · [api](#api) · [workspace](#workspace) · [worktree](#worktree) · [tab](#tab) · [notification](#notification) · [agent](#agent) · [pane](#pane) · [terminal](#terminal) · [session](#session) · [integration](#integration) · [plugin](#plugin) · [app](#app) · [browser](#browser) · [import](#import)
+[completion](#completion) · [update](#update) · [status](#status) · [config](#config) · [channel](#channel) · [machine](#machine) · [server](#server) · [api](#api) · [workspace](#workspace) · [worktree](#worktree) · [tab](#tab) · [notification](#notification) · [agent](#agent) · [pane](#pane) · [terminal](#terminal) · [session](#session) · [integration](#integration) · [plugin](#plugin) · [app](#app) · [browser](#browser) · [import](#import) · [phone](#phone)
 
 ## completion
 
@@ -2162,4 +2162,20 @@ Options:
       --dry-run         Print the list and import nothing
 
 herdr's files and running sessions are only read.
+```
+
+## phone
+
+### `handler phone`
+
+```text
+Let the herdr phone app use Handler over ssh
+
+Usage: handler phone <COMMAND>
+
+Commands:
+  on       Add the command herdr-core, which the app runs on this computer
+  off      Remove it
+  status   Show whether it is on
+  connect  Answer the app on standard input and output
 ```

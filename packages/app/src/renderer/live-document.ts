@@ -219,7 +219,7 @@ export function createLiveDocument(options: LiveOptions): LiveDocument {
           if (target && !code.closest("[data-doc]")) code.dataset.doc = target;
         }
       }
-      if (block.body && !drawn.textContent?.trim() && !drawn.querySelector("hr, input, pre, table")) block.node.replaceChildren(h("pre", { class: "live-source" }, body));
+      if (block.body && !drawn.textContent?.trim() && !drawn.querySelector("hr, input, pre, table, li [data-picture], blockquote [data-picture]")) block.node.replaceChildren(h("pre", { class: "live-source" }, body));
       else block.node.replaceChildren(drawn);
     }
     if (block.marks) dress(block.node, block.marks);

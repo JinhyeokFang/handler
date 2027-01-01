@@ -1789,6 +1789,7 @@ body.pane-dragging * {
 
 .peek-header {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
   height: 40px;
@@ -1806,28 +1807,11 @@ body.pane-dragging * {
   white-space: nowrap;
 }
 
-.peek-open {
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 4px 12px;
-  border: 0.5px solid var(--hd-separator);
-  border-radius: 6px;
-  background: var(--hd-bg-control);
-  color: var(--hd-text);
-  cursor: default;
-}
-
 .peek-body {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
-}
-
-.peek-body > * {
-  position: absolute;
-  inset: 0;
+  overflow-y: auto;
 }
 
 #panes.dim-inactive .pane:not(.focused) .pane-body::after {

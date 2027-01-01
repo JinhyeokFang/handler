@@ -1,10 +1,21 @@
 import type { InvocationContext } from "@handler/shared/plugin-api";
 import { bridge } from "./bridge.js";
+import { bridgeOf } from "./far-panes.js";
 import { isHere } from "./origin.js";
 
 interface Actions {
   has(actionId: string): boolean;
   run(actionId: string, context: Partial<InvocationContext>): Promise<unknown>;
+}
+
+let windowActions: Actions;
+
+export function setLinkActions(actions: Actions): void {
+  windowActions = actions;
+}
+
+export function openLink(paneId: string, url: string): void {
+  void activateLink(paneId, url, windowActions, () => bridgeOf(paneId).openExternal(url));
 }
 
 export async function activateLink(paneId: string, url: string, actions: Actions, open: () => void): Promise<void> {

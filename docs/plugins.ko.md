@@ -326,13 +326,13 @@ api.host.bridge.onEvent(({ event, data }) => {
 | `toast(title, body)` | 창 안 알림 |
 | `confirm(title, detail, label)` | 확인 창. `true` 나 `false` 를 준다 |
 | `prompt(title, initial, { placeholder, submitLabel })` | 한 줄 입력 창. 닫으면 `null` |
-| `menu(x, y, items)` | 오른쪽 클릭 메뉴 |
+| `menu(x, y, items)` | 오른쪽 클릭 메뉴. 탭 안에서는 `event.preventDefault()` 를 함께 불러야 칸의 메뉴가 겹쳐 뜨지 않는다 |
 | `layer({ element, focus, handleKey, closed })` | 겹창. Esc 로 닫힌다 |
 | `openScreen(id, params)`, `toggleScreen(id)`, `closeScreen()` | 화면을 열고, 열려 있으면 닫고, 지금 화면을 닫는다. 다른 플러그인의 화면은 `"플러그인 ID/화면"` 으로 적는다 |
 | `openDashboard(section)` | 대시보드를 연다. 이 플러그인이 넣은 칸의 `id` 를 주면 그 칸까지 내려간다 |
 | `openFile(path, line)` | 사이드 칸에 파일을 연다 |
 | `openSideView(id)` | 지금 탭의 사이드에 이 플러그인의 화면을 연다 |
-| `openTab(entrypoint, params, workspaceId)` | 이 플러그인의 `[[panes]]` 화면을 새 탭으로 연다. `workspaceId` 를 주지 않으면 지금 워크스페이스에 연다 |
+| `openTab(entrypoint, params, workspaceId)` | 이 플러그인의 `[[panes]]` 화면을 새 탭으로 연다. `workspaceId` 를 주지 않으면 지금 워크스페이스에 연다. `replyTab` 이 있는 종류의 워크스페이스를 보고 있으면 그 탭의 워크스페이스에 연다 |
 | `openConversation(sessionId, cwd)` | Claude 대화를 연다 |
 | `openSettings()` | 설정의 이 플러그인 자리를 연다 |
 | `visible()`, `onVisible(fn)` | 창이 보이는지. 안 보일 때 주기 작업을 쉬게 한다 |
@@ -407,13 +407,13 @@ api.host.bridge.onEvent(({ event, data }) => {
 
 | 키 | 뜻 |
 |---|---|
-| `kind`, `screen` | 종류 이름과, 이 종류를 보여 주는 이 플러그인의 화면 `id` |
+| `kind`, `screen` | 종류 이름과, 이 종류를 보여 주는 이 플러그인의 화면 `id`. 화면이 없으면 `screen` 을 적지 않는다 |
 | `title`, `words` | 검색에서 보일 종류 이름과 함께 찾을 말 |
 | `texts` | `rename`(이름 바꾸기 창 제목), `close`(닫기 확인 제목), `newTab`(메뉴의 새 탭 글), 없어도 되는 `message`(대화 입력 칸이 비었을 때의 글) |
 | `bar(workspace, tab)` | 이 종류의 터미널을 볼 때 탭 줄 자리에 놓을 요소들 |
 | `open(workspaceId)` | 검색에서 골랐을 때 |
 | `restored()` | 앱을 켰을 때 이 종류를 보고 있었으면 부른다 |
-| `replyTab()` | 이 종류의 터미널에서 「대화에 보내기」를 누르면 보낼 탭. 없으면 `null` |
+| `replyTab()` | 이 종류의 터미널에서 「대화에 보내기」를 누르면 보낼 탭. 없으면 `null`. 이것을 주면 그 종류의 새 탭 목록에는 터미널과 에이전트만 나온다 |
 
 ### 사이드 「작업」의 묶음
 
@@ -570,7 +570,7 @@ api.registerAction("new", () => api.ui.openTab("notes", { text: "오늘 할 일"
 |---|---|
 | `title` | 탭 이름. 사용자가 이름을 바꾸면 그 이름이 보인다 |
 | `badge` | `{ text, tone }`. `tone` 은 `"plain"`, `"warning"`, `"danger"`. 운영 환경처럼 탭 줄에서도 알아야 하는 것에 쓴다 |
-| `kept` | 앱을 다시 켜거나 닫은 탭을 다시 열 때 `context.saved` 로 받을 값. 세션 파일에 적히므로 비밀번호와 받은 자료를 넣지 않는다. JSON 으로 512KB 까지다 |
+| `kept` | 앱을 다시 켜거나 닫은 탭을 다시 열 때 `context.saved` 로 받을 값. 세션 파일에 적히므로 비밀번호와 받은 자료를 넣지 않는다. JSON 으로 512KB 까지다. 넘으면 전에 남긴 값을 두고 창에 알린다 |
 
 `save()` 를 함께 주면 앱을 업데이트할 때는 그 값이 온다. 디스크에 적지 않으므로 받아 둔 결과처럼 `kept` 에 넣지 않은 것을 넘길 때 쓴다. `shown(visible)` 은 탭이 보이거나 가려질 때 부른다. 쓰던 글을 `kept` 나 `save()` 로 모두 넘기면 맨 위 요소에 `data-carried` 를 붙인다. 붙이지 않으면 입력칸에 글이 있는 동안 업데이트가 기다린다.
 
@@ -725,7 +725,7 @@ export function activate(api) {
 | `handler plugin update [<ID>]`, `uninstall <ID>` | 받은 것을 새로 받거나 지운다 |
 | `handler plugin enable <ID>`, `disable <ID>` | 켜고 끈다. 설정의 「플러그인」에서도 된다 |
 | `handler plugin list`, `settings <ID>`, `config-dir <ID>` | 목록, 지금 설정값, 설정 폴더 |
-| `handler plugin action invoke <ID>.<명령>` | 명령을 실행한다. `command` 가 없는 명령은 앱 안에서만 된다 |
+| `handler plugin action invoke <ID>.<명령>` | 명령을 실행한다. `command` 가 없는 명령은 열려 있는 Handler 창에서 실행하고, 창이 없으면 `plugin_action_needs_app` 으로 끝난다 |
 
 ## 권한
 

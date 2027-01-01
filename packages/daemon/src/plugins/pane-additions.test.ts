@@ -12,10 +12,10 @@ test("a plugin adds variables made from the ones a pane already has", () => {
   assert.deepEqual(withPaneAdditions({ HANDLER_PANE_ID: "w1:p1" }), { HANDLER_PANE_ID: "w1:p1", TEAM_PANE: "w1:p1", TEAM: "blue" });
 });
 
-test("a plugin that is off adds nothing", () => {
+test("a plugin that is off adds no variables, and a saved flag it renamed is still understood", () => {
   setPaneAdditions([plugin({ env: { TEAM: "blue" }, claude_flags: { "--handler-old": "--handler-new" } }, false)]);
   assert.deepEqual(withPaneAdditions({ A: "1" }), { A: "1" });
-  assert.equal(claudeFlag("--handler-old"), "--handler-old");
+  assert.equal(claudeFlag("--handler-old"), "--handler-new");
 });
 
 test("names Handler needs for itself and Claude's own flags are refused", () => {

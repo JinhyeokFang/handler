@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { EventEnvelope, ResponseResult } from "@handler/shared";
+import type { EventEnvelope, ResponseResult } from "../index.js";
 import { farSeat, JoinedConnection } from "./connection.js";
 import { MachineLinks } from "./link.js";
 import type { FarPlace, FarPlaces, FarPlacesEvents, Peer, PeerEvents } from "./peer.js";
@@ -102,7 +102,7 @@ test("the computer last chosen gets what names no place, and choosing this Mac e
 test("another computer cannot make this Mac act", async () => {
   const { there, events } = await joined();
   events.length = 0;
-  for (const kind of ["app_shot_requested", "config_reloaded", "command_invoked", "window_title", "stay_awake_changed", "browser_open", "plugins_changed", "app_quitting", "ui_state_changed", "agent_accounts_changed"]) there.say(kind, { path: "/tmp/x", command_id: "x" });
+  for (const kind of ["app_shot_requested", "config_reloaded", "command_invoked", "plugin_action_requested", "window_title", "stay_awake_changed", "browser_open", "plugins_changed", "app_quitting", "ui_state_changed", "agent_accounts_changed"]) there.say(kind, { path: "/tmp/x", command_id: "x" });
   await sleep(5);
   assert.deepEqual(events, []);
   there.say("pane_output", { pane_id: "w1:p1", data: "hi" });

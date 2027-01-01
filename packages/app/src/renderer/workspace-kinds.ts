@@ -26,12 +26,19 @@ export function kindOf(workspace: WorkspaceInfo | null | undefined): PluginWorks
 }
 
 export function kindScreen(workspace: WorkspaceInfo | null | undefined): string | null {
-  const kind = kindOf(workspace);
-  return kind ? `plugin:${kind.screen}` : null;
+  const screen = kindOf(workspace)?.screen;
+  return screen ? `plugin:${screen}` : null;
 }
 
 export function isTeam(workspace: WorkspaceInfo): boolean {
   return kindOf(workspace) === undefined;
+}
+
+export function teamInView(): WorkspaceInfo | undefined {
+  const workspace = store.focusedWorkspace();
+  const kind = kindOf(workspace);
+  if (!kind?.replyTab) return workspace;
+  return store.workspace(store.tab(kind.replyTab())?.workspace_id) ?? store.teamWorkspaces()[0] ?? workspace;
 }
 
 export function renderKindBar(view: HTMLElement): void {

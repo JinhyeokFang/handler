@@ -1,5 +1,5 @@
 import type { EventEmitter } from "node:events";
-import type { EventEnvelope, ResponseResult } from "@handler/shared";
+import type { EventEnvelope, ResponseResult } from "../index.js";
 import type { PlaceInfo } from "./state.js";
 
 export interface PeerEvents {

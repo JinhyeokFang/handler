@@ -28,7 +28,7 @@ import { initPlugins, pluginConfigChanged, pluginEvent, syncPlugins } from "./pl
 import { initPluginScreens, openPluginScreen, togglePluginScreen } from "./plugin-screens.js";
 import { errorText } from "./kit/call.js";
 import { stayAwakeChanged } from "./dashboard-awake.js";
-import { asksOf, buildWorking, helpersWork, starterHears } from "./dashboard-model.js";
+import { asksOf, buildWorking, helpersWork, sameAskSkip, starterHears } from "./dashboard-model.js";
 import { reasonFirst } from "./panes/agent/consent.js";
 import { waitingText } from "./panes/agent/limits.js";
 import { stopOf } from "./panes/agent/stops.js";
@@ -38,7 +38,7 @@ import { closeScreen, currentScreen, initScreens, openScreen, renderScreens } fr
 import { initSeen, isSeen, onSeen } from "./seen.js";
 import { initSidebar, renderSidebar, workspaceMenu } from "./sidebar.js";
 import { bridgeOf, isFar } from "./far-panes.js";
-import { activateLink } from "./link-click.js";
+import { activateLink, openLink, setLinkActions } from "./link-click.js";
 import { learnFrom } from "./origin.js";
 import { initNewVersion } from "./new-version.js";
 import { teamName } from "./team-name.js";
@@ -51,7 +51,7 @@ import { osName } from "@handler/shared/os-name";
 import { readAsCommand, type KeyPlace } from "./command-keys.js";
 import { focusedEditor } from "./side/editor.js";
 import { drawTitleBar } from "./title-bar.js";
-import { isHeld, unblocked } from "./holds.js";
+import { isHeld, isSkipped, unblocked } from "./holds.js";
 import { initSearch, isSearchCommand, openConversation, openSearch, rememberPlace } from "./search.js";
 import { openSchedules, schedulesChanged } from "./schedules-view.js";
 import { createHandover } from "./handover.js";
@@ -417,7 +417,9 @@ function checkStatusChanges(): void {
     const previous = lastStatus.get(pane.pane_id);
     lastStatus.set(pane.pane_id, pane.agent_status);
     const asks = asksOf(store.snapshot, pane, pluginWaitings());
-    const ask = asks.findLast((item) => knownAsks.get(pane.pane_id)?.has(item.uuid) === false) ?? null;
+    const fresh = asks.filter((item) => knownAsks.get(pane.pane_id)?.has(item.uuid) === false);
+    const open = fresh.findLast((item) => !isSkipped(sameAskSkip(pane.pane_id, item))) ?? null;
+    const ask = open ?? fresh.at(-1) ?? null;
     if (pane.agent_status !== "working" || previous === undefined) knownAsks.set(pane.pane_id, new Set(asks.map((item) => item.uuid)));
     if (previous === undefined || previous === pane.agent_status) continue;
     if (!pane.agent && pane.kind !== "agent") continue;
@@ -438,6 +440,10 @@ function checkStatusChanges(): void {
     const skip = (reason: string) => noteSkipped(title, context, reason);
     if (same || (kind === "finished" && askedByPlugin(pane.pane_id))) {
       skip(same ? "nothing_new" : "decision_told");
+      continue;
+    }
+    if (ask && !open && !limit && !failed && pane.agent_status !== "blocked") {
+      skip("dismissed");
       continue;
     }
     if (activeTab) skip("visible");
@@ -541,6 +547,10 @@ function handleEvent(event: EventEnvelope): void {
     renderers.get(data.pane_id as string)?.limit?.(data.size as { cols: number; rows: number } | null);
     return;
   }
+  if (event.event === "plugin_action_requested") {
+    if (leads()) void runAskedAction(String(data.log_id), String(data.action_id), data.context as Partial<InvocationContext>);
+    return;
+  }
   if (event.event === "popup_opened") {
     if (leads()) showPopup((data as unknown as { popup: PopupInfo }).popup);
     return;
@@ -611,12 +621,30 @@ function registerCommands(): void {
   });
 }
 
+function tellActionFailed(actionId: string, error: unknown): void {
+  console.warn(`plugin action ${actionId}`, error);
+  showToast({ title: tr("window.couldnt_run_the_plugin_action"), body: errorText(error), position: store.config.ui.toast.handler.position });
+}
+
 async function runPluginAction(actionId: string, context: InvocationContext): Promise<void> {
   try {
     if (!(await runAppAction(actionId, context))) await bridge.request("plugin.action.invoke", { action_id: actionId, context });
   } catch (error) {
-    console.warn(`plugin action ${actionId}`, error);
-    showToast({ title: tr("window.couldnt_run_the_plugin_action"), body: errorText(error), position: store.config.ui.toast.handler.position });
+    tellActionFailed(actionId, error);
+  }
+}
+
+async function runAskedAction(logId: string, actionId: string, context: Partial<InvocationContext>): Promise<void> {
+  const report = (status: "running" | "succeeded" | "failed", error: string | null = null) => void bridge.request("client.action_report", { log_id: logId, status, error }).catch(() => undefined);
+  if (!hasAppAction(actionId)) return report("failed", tr("window.action_isnt_in_this_window", { action: actionId }));
+  report("running");
+  if (!isSearchCommand(actionId) && !isScreenAction(actionId)) closeScreen();
+  try {
+    await runAppAction(actionId, { ...invocationContext("api"), ...context });
+    report("succeeded");
+  } catch (error) {
+    report("failed", errorText(error));
+    tellActionFailed(actionId, error);
   }
 }
 
@@ -1157,6 +1185,7 @@ function tellNotOpened(error: string): void {
 }
 
 const linkActions = { has: hasAppAction, run: (actionId: string, context: Partial<InvocationContext>) => runAppAction(actionId, { ...invocationContext("link_click"), ...context }) };
+setLinkActions(linkActions);
 
 function clipboardToast(): void {
   if (store.config.ui.toast.clipboard.enabled) showToast({ title: tr("window.copied"), position: store.config.ui.toast.clipboard.position, kind: "copy", durationMs: 1500 });
@@ -1185,8 +1214,7 @@ setTerminalHooks({
     bridge.writeClipboard(text);
     clipboardToast();
   },
-  onLinkClick: (paneId, uri) =>
-    void activateLink(paneId, uri, linkActions, () => bridgeOf(paneId).openExternal(uri)),
+  onLinkClick: openLink,
   onFileClick: (paneId, { path, line, column }) => {
     const uri = `${fileUrl(path)}${line ? `#L${line}${column ? `C${column}` : ""}` : ""}`;
     void activateLink(paneId, uri, linkActions, () => void bridgeOf(paneId).openPath(path, line, column).then(tellNotOpened, (error: Error) => tellNotOpened(error.message)));
@@ -1303,7 +1331,6 @@ window.addEventListener("keyup", (event) => event.key === TEAM_NUMBER_KEY && rel
 window.addEventListener("blur", releaseCommand);
 window.addEventListener("mousedown", () => (shiftDownAt = shiftTappedAt = 0), true);
 bridge.onWebviewKey(onWebviewKey);
-window.addEventListener("handler:peek-closed", () => renderPanes(true));
 window.addEventListener("handler:run-command", (event) => runCommand((event as CustomEvent<number>).detail));
 window.addEventListener(
   "paste",

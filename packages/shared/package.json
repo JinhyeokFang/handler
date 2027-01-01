@@ -16,6 +16,7 @@
     "./file-names": "./dist/file-names.js",
     "./herdr-import": "./dist/herdr-import.js",
     "./i18n": "./dist/i18n.js",
+    "./joined/*": "./dist/joined/*.js",
     "./keymap": "./dist/keymap.js",
     "./kitty": "./dist/kitty.js",
     "./kitty-animation": "./dist/kitty-animation.js",

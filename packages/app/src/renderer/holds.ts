@@ -49,12 +49,14 @@ export function isSkipped(key: string): boolean {
   return (store.ui.collapsed_space_keys ?? []).includes(SKIP + key);
 }
 
-export function skip(key: string): void {
-  save((keys) => [...keys.filter((item) => item !== SKIP + key), SKIP + key]);
+export function skip(...skipped: string[]): void {
+  const added = skipped.map((key) => SKIP + key);
+  save((keys) => [...keys.filter((item) => !added.includes(item)), ...added]);
 }
 
-export function unskip(key: string): void {
-  if (isSkipped(key)) save((keys) => keys.filter((item) => item !== SKIP + key));
+export function unskip(...skipped: string[]): void {
+  const removed = skipped.filter(isSkipped).map((key) => SKIP + key);
+  if (removed.length > 0) save((keys) => keys.filter((item) => !removed.includes(item)));
 }
 
 export function unblocked(paneId: string): void {

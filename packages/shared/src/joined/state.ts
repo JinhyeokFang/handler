@@ -1,4 +1,4 @@
-import type { SessionSnapshot, TabLayoutEvent, WorkspaceInfo } from "@handler/shared";
+import type { SessionSnapshot, TabLayoutEvent, WorkspaceInfo } from "../index.js";
 import { nameAll, type Place } from "./names.js";
 
 export type PlaceStatus = "connecting" | "online" | "reconnecting" | "attention";

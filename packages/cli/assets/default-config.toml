@@ -108,7 +108,7 @@
 # next_agent = ""         # optional, unset by default
 # next_waiting = "cmd+shift+j" # next pane waiting for an answer; "ctrl+shift+j" on Windows and Linux
 # focus_agent = ""        # optional indexed binding, e.g. "prefix+alt+1..9"
-# remote_image_paste = "ctrl+v" # only active in handler --remote; empty disables raw-key image paste
+# remote_image_paste = "ctrl+v" # in panes of another computer, and in conversations of handler --tui; empty disables raw-key image paste
 # new_tab = "prefix+c"
 # rename_tab = "prefix+shift+t"
 # previous_tab = "prefix+p"
@@ -216,6 +216,8 @@
 [folders]
 # Folder with screenshots and recordings shown in the dashboard library.
 # screenshots = ""
+# Folders with your own rules as Markdown files. Settings shows and edits the files in them.
+# rules = []
 
 [ui]
 # Language of the app, the daemon, and command output.

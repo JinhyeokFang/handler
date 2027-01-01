@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { sshArgs } from "@handler/shared";
+import { sshArgs } from "../index.js";
 import { copyFar, findApart, readFar, type FarShell } from "./files.js";
 import { MachineLink, MachineLinks, clientSocketOf, isPlainSocketPath, lookCommand, quoted, readLook, sshEnvironment } from "./link.js";
 

@@ -1,12 +1,15 @@
 import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { basename } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { conversationText, hitSnippet, matchPattern, type ConversationHit } from "./conversation-text.js";
+import { hitSnippet, matchPattern, type ConversationHit } from "./conversation-text.js";
 import { expression, inodeOf, openToRead } from "./index-file.js";
 import { CHAT, MESSAGES_PER_FILE } from "./store.js";
+import { formatOf, type TalkAbout, type TalkFormat } from "./talk-formats.js";
 
 const SPARE_HITS = 5;
 const SPOKEN_WITHIN = 200;
 const HEAD_BYTES = 1024;
+const TOOL_ANSWER = /"tool_use_id"|_call_output"|"toolResult"|"tool_result"|"tool\.result"|"role":"tool"/;
 
 export interface ChatQuery {
   query: string;
@@ -16,6 +19,8 @@ export interface ChatQuery {
 }
 
 export interface ChatFound {
+  agent: string;
+  id: string;
   path: string;
   title: string;
   cwd: string | null;
@@ -25,6 +30,7 @@ export interface ChatFound {
 }
 
 interface Place {
+  at: string;
   start: number;
   length: number;
 }
@@ -37,6 +43,7 @@ export interface ChatAnswer {
 export class Searcher {
   private db: DatabaseSync | null = null;
   private inode: number | null = null;
+  private readonly talkIds = new Map<string, string>();
 
   constructor(private readonly path: string) {}
 
@@ -53,6 +60,18 @@ export class Searcher {
   close(): void {
     this.db?.close();
     this.db = null;
+  }
+
+  private talkId(path: string, format: TalkFormat): string {
+    const known = format.agent === "claude" ? basename(path, ".jsonl") : this.talkIds.get(path);
+    if (known) return known;
+    try {
+      const { id } = format.about(path) as TalkAbout;
+      this.talkIds.set(path, id);
+      return id;
+    } catch {
+      return basename(path);
+    }
   }
 
   private ids(db: DatabaseSync, query: string, from = 0, to = Number.MAX_SAFE_INTEGER): number[] {
@@ -81,7 +100,7 @@ export class Searcher {
       else files.set(file, [id]);
     }
     const message = db.prepare("select at, start, length from message where id = ?");
-    const place = (id: number) => message.get(id) as { at: string; start: number; length: number } | undefined;
+    const place = (id: number) => message.get(id) as unknown as Place | undefined;
     const about = db.prepare("select path, title, cwd from file where id = ?");
     const pattern = matchPattern(query);
     const sessions = [...files]
@@ -92,7 +111,9 @@ export class Searcher {
         const known = about.get(file) as { path: string; title: string; cwd: string | null } | undefined;
         if (!known) return [];
         const places = ids.slice(-SPOKEN_WITHIN).reverse().flatMap((id) => place(id) ?? []);
-        return [{ ...known, last_at, count: ids.length, hits: hitsIn(known.path, places, pattern, perSession, path === null) }];
+        const format = formatOf(known.path);
+        if (!format) return [];
+        return [{ ...known, agent: format.agent, id: this.talkId(known.path, format), last_at, count: ids.length, hits: hitsIn(known.path, places, pattern, perSession, path === null) }];
       });
     return { total: files.size, sessions };
   }
@@ -105,13 +126,32 @@ function spokenFirst(handle: number, places: Place[], count: number): Place[] {
   for (const place of places) {
     if (spoken.length >= count) break;
     const read = readSync(handle, head, 0, Math.min(HEAD_BYTES, place.length), place.start);
-    (head.subarray(0, read).includes('"tool_use_id"') ? tools : spoken).push(place);
+    (TOOL_ANSWER.test(head.toString("utf8", 0, read)) ? tools : spoken).push(place);
   }
   return [...spoken, ...tools.slice(0, count)];
 }
 
+function wholeHits(read: () => ConversationHit[] | null, places: Place[]): ConversationHit[] | null {
+  try {
+    const messages = read();
+    return messages && places.flatMap(({ at, start }) => (messages[start] ? [{ ...messages[start], at }] : []));
+  } catch {
+    return [];
+  }
+}
+
 function hitsIn(path: string, places: Place[], pattern: RegExp, count: number, spoken: boolean): ConversationHit[] {
+  const format = formatOf(path);
   const hits: ConversationHit[] = [];
+  const add = (entry: ConversationHit | null) => {
+    const text = entry && hitSnippet(entry.text, pattern);
+    if (entry && text && !hits.some((hit) => hit.at === entry.at && hit.text === text)) hits.push({ ...entry, text });
+  };
+  const whole = format?.whole ? wholeHits(() => format.whole!(path), places) : null;
+  if (whole) {
+    whole.forEach(add);
+    return sorted(hits, spoken).slice(0, count);
+  }
   let handle: number;
   try {
     handle = openSync(path, "r");
@@ -119,15 +159,18 @@ function hitsIn(path: string, places: Place[], pattern: RegExp, count: number, s
     return hits;
   }
   try {
-    for (const { start, length } of spoken ? spokenFirst(handle, places, count + SPARE_HITS) : places.slice(0, count + SPARE_HITS)) {
+    for (const { at, start, length } of spoken ? spokenFirst(handle, places, count + SPARE_HITS) : places.slice(0, count + SPARE_HITS)) {
       if (hits.length >= count) break;
       const bytes = Buffer.alloc(length);
-      const entry = conversationText(bytes.toString("utf8", 0, readSync(handle, bytes, 0, length, start)));
-      const text = entry && hitSnippet(entry.text, pattern);
-      if (entry && text) hits.push({ ...entry, text });
+      const entry = format?.line(bytes.toString("utf8", 0, readSync(handle, bytes, 0, length, start)));
+      if (entry) add({ ...entry, at });
     }
   } finally {
     closeSync(handle);
   }
+  return sorted(hits, spoken);
+}
+
+function sorted(hits: ConversationHit[], spoken: boolean): ConversationHit[] {
   return hits.sort((a, b) => (spoken ? Number(a.who === "tool") - Number(b.who === "tool") : 0) || b.at.localeCompare(a.at));
 }

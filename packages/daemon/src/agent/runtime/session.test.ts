@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadClaudeSdk } from "../claude-sdk.js";
 import { emptyLaunch } from "./claude-args.js";
-import { AgentPaneSession, holdsConversation, recentDownloads } from "./session.js";
+import { setClaudeProfiles } from "./profiles.js";
+import { AgentPaneSession, type AgentSessionConfig, holdsConversation, recentDownloads } from "./session.js";
 
-function session(team = false): AgentPaneSession {
-  return new AgentPaneSession("w1:p1", { cwd: tmpdir(), env: {}, launch: emptyLaunch(), teamRules: () => ({ prompt: null, rules: null, covered: true }), claudeExecutable: () => null, forkOrigin: () => null, interrupted: null, limit: null, continueInterrupted: true, continuesAfterLimit: () => team, noticesLimit: () => team, pluginsReady: async () => undefined, keepAlive: false, holder: null, held: false, remoteName: () => "team / tab", remoteByDefault: () => false, workspaceId: () => "w1", pace: async () => undefined });
+function session(team = false, given: Partial<AgentSessionConfig> = {}): AgentPaneSession {
+  return new AgentPaneSession("w1:p1", { cwd: tmpdir(), env: {}, launch: emptyLaunch(), chooseProfile: null, teamRules: () => ({ prompt: null, rules: null, covered: true }), claudeExecutable: () => null, forkOrigin: () => null, interrupted: null, limit: null, continueInterrupted: true, continuesAfterLimit: () => team, noticesLimit: () => team, pluginsReady: async () => undefined, keepAlive: false, holder: null, held: false, remoteName: () => "team / tab", remoteByDefault: () => false, workspaceId: () => "w1", pace: async () => undefined, ...given });
 }
 
 function askRefusal(s: AgentPaneSession): Promise<unknown> {
@@ -34,6 +35,49 @@ test("without the claude command it says what to do and ends", async () => {
   await assert.rejects(s.start(), /claude 명령이 없습니다/);
   assert.equal(s.state().status, "exited");
   assert.match(s.state().error ?? "", /claude 명령이 없습니다/);
+});
+
+const work = { ...emptyLaunch(), profile: "work", profileFixed: true };
+const folders = { has: (name: string) => name === "work", environment: (name: string, env: Record<string, string>) => ({ ...env, CLAUDE_CONFIG_DIR: name }), prepare: () => undefined };
+
+test("a pane whose config folder is not there says so, keeps its folder, and can start once the folder comes", async () => {
+  await loadClaudeSdk();
+  const s = session(false, { launch: work });
+  await s.start();
+  assert.equal(s.state().status, "exited");
+  assert.match(s.state().error ?? "", /「work」/);
+  assert.equal(s.state().profile, "work");
+  assert.equal(s.profileArrived, false);
+  assert.throws(() => s.send("hello", []), /「work」/);
+  const forget = setClaudeProfiles(folders);
+  assert.equal(s.profileArrived, true);
+  await assert.rejects(s.start(), /claude 명령이 없습니다/);
+  assert.equal(s.profileArrived, false);
+  forget();
+});
+
+test("a message sent while the config folder is being looked for goes back to the input box", async () => {
+  await loadClaudeSdk();
+  const s = session(false, { launch: work });
+  const started = s.start();
+  s.send("hello", []);
+  await started;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(s.draft, "hello");
+});
+
+test("a pane opened before the plugins are up takes the folder they choose, not the default one", async () => {
+  await loadClaudeSdk();
+  let up = () => undefined as void;
+  const ready = new Promise<void>((resolve) => (up = resolve));
+  const s = session(false, { pluginsReady: () => ready, chooseProfile: () => ({ profile: "work", fixed: false, note: null }) });
+  const started = s.start();
+  const forget = setClaudeProfiles(folders);
+  up();
+  await assert.rejects(started, /claude 명령이 없습니다/);
+  assert.equal(s.launch.profile, "work");
+  assert.equal(s.env.CLAUDE_CONFIG_DIR, "work");
+  forget();
 });
 
 test("refusal fallback dialog: enter switches to the fallback model", async () => {

@@ -37,6 +37,8 @@ export * from "./tools.js";
 export * from "./file-names.js";
 export * from "./machines.js";
 export * from "./ssh.js";
+export * from "./ssh-relay.js";
+export * from "./ssh-problem.js";
 export * from "./made.js";
 export * from "./pulls.js";
 export * from "./herdr-import.js";

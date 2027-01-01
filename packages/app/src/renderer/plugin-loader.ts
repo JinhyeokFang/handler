@@ -21,7 +21,7 @@ import { openConversation } from "./search.js";
 import { isSeen, onSeen } from "./seen.js";
 import { openSettingsPage } from "./settings/index.js";
 import { store } from "./store.js";
-import { registerWorkspaceKind } from "./workspace-kinds.js";
+import { registerWorkspaceKind, teamInView } from "./workspace-kinds.js";
 
 interface Active {
   entry: PluginAppEntry;
@@ -140,7 +140,7 @@ function uiOf(plugin: Active): PluginUi {
       await openSide(host(), tabId, { view: `${id}/${view}`, focus: true });
     },
     openTab: async (entrypoint, params = {}, workspaceId = null) => {
-      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspaceId ?? store.focusedWorkspace()?.workspace_id, focus: true, params });
+      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspaceId ?? teamInView()?.workspace_id, focus: true, params });
     },
     openConversation: (sessionId, cwd = null) => openConversation(sessionId, cwd),
     openSettings: () => openSettingsPage("plugins", undefined, plugin.entry.name),
@@ -206,7 +206,7 @@ function apiOf(plugin: Active): PluginApi {
     },
     setScreenBadge: (screen, badge) => plugin.ended || setPluginBadge(`${id}/${screen}`, badge),
     registerSection: (slot, section) => track(plugin, registerPluginSection(id, slot, section)),
-    registerWorkspaceKind: (kind) => track(plugin, registerWorkspaceKind({ ...kind, screen: `${id}/${kind.screen}` })),
+    registerWorkspaceKind: (kind) => track(plugin, registerWorkspaceKind({ ...kind, screen: kind.screen && `${id}/${kind.screen}` })),
     registerDashboardPage: (page) => track(plugin, registerPluginDashboardPage(id, page)),
     registerTaskSection: (section) => track(plugin, registerPluginTaskSection(id, section)),
     registerSideView: (side) => track(plugin, registerPluginSide(id, side)),

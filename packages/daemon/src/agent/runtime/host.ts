@@ -16,7 +16,7 @@ import { openerNames, openWith, rulesFor } from "../talks.js";
 import type { AgentPaneRuntime, AgentRuntimeProvider, AgentRuntimeSink, AgentStartOptions, RuntimeStatus } from "../runtime-port.js";
 import type { LiveSession } from "../../settings/live.js";
 import { withPaneAdditions } from "../../plugins/pane-additions.js";
-import { claudeProfiles, DEFAULT_PROFILE, profileNamed } from "./profiles.js";
+import { claudeProfiles, DEFAULT_PROFILE, profileNamed, profileUsable } from "./profiles.js";
 import { acceptFolderTrust, folderTrusted } from "./trust.js";
 import { ClaudeArgsError, emptyLaunch, isClaudeSubcommand, parseClaudeArgs, parseClaudeCommandLine, type ClaudeLaunch } from "./claude-args.js";
 import { ProviderPanes, chatName } from "../providers/panes.js";
@@ -109,7 +109,7 @@ function runtimeStatus(session: AgentPaneSession): RuntimeStatus {
 }
 
 function terminalTitle(session: AgentPaneSession): string | null {
-  if (["1", "true", "yes", "on"].includes((session.env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE ?? "").toLowerCase())) return null;
+  if (["1", "true", "yes", "on"].includes((session.paneEnv.CLAUDE_CODE_DISABLE_TERMINAL_TITLE ?? "").toLowerCase())) return null;
   return `${session.status === "working" || session.worksBehind ? "◐" : "✳"} ${session.title}`;
 }
 
@@ -233,7 +233,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
 
   liveSessions(): LiveSession[] {
     return [...this.sessions.values()]
-      .filter((session) => session.status !== "starting" && session.status !== "exited" && !session.stopped)
+      .filter((session) => session.status !== "starting" && session.status !== "exited" && !session.stopped && profileUsable(session.launch.profile))
       .map((session) => ({ paneId: session.paneId, cwd: session.cwd, profile: session.launch.profile, env: session.env, skills: session.skills, control: (op, args) => session.control(op, args) }));
   }
 
@@ -402,13 +402,17 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     }
     const team = this.daemon.state.workspace(pane.workspaceId).settings;
     if (prepared) launch = { ...withNewPaneDefaults(launch, team, this.daemon.newAgentPermissionMode), remote: launch.remote || this.remoteByDefault(pane.cwd) };
-    const chosen = prepared ? (claudeProfiles()?.forNewPane?.({ workspaceId: pane.workspaceId, env: prepared.env, fresh: !launch.resume && !launch.continueLast, profile: launch.profile, fixed: launch.profileFixed }) ?? null) : null;
+    const asked = launch;
+    const choose = prepared ? () => claudeProfiles()?.forNewPane?.({ workspaceId: pane.workspaceId, env: prepared.env, fresh: !asked.resume && !asked.continueLast, profile: asked.profile, fixed: asked.profileFixed }) ?? null : null;
+    const later = choose !== null && this.daemon.pluginCode?.settling === true;
+    const chosen = later ? null : (choose?.() ?? null);
     if (chosen) launch = { ...launch, profile: chosen.profile, profileFixed: chosen.fixed };
     const env = this.environment(pane, prepared?.env ?? this.daemon.paneEnv.get(pane.id) ?? {});
     const session: AgentPaneSession = new AgentPaneSession(pane.id, {
       cwd: pane.cwd,
       env,
       launch,
+      chooseProfile: later ? choose : null,
       teamRules: () => {
         const { instructions } = this.daemon.state.workspace(pane.workspaceId).settings;
         const added = rulesFor(pane.id, pane.workspaceId);
@@ -535,7 +539,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
         this.daemon.publish("pane_updated", { pane: this.daemon.paneInfo(pane) });
         this.daemon.scheduleSave();
       }
-      this.syncActivity(pane, session);
+      this.daemon.contain(`agent ${pane.id}`, () => this.syncActivity(pane, session));
       this.report(session);
       this.remember(pane, session);
     });
@@ -842,18 +846,22 @@ export class AgentPaneHost implements AgentRuntimeProvider {
       ticked = Date.now();
       for (const session of this.sessions.values()) {
         session.refreshTitle().catch((err: Error) => console.error(`agent ${session.paneId}: title: ${err.message}`));
-        if (slept) session.touch();
-        const pane = this.daemon.state.panes.get(session.paneId);
-        if (pane) this.syncActivity(pane, session);
+        this.daemon.contain(`agent ${session.paneId}`, () => {
+          if (session.profileArrived) this.begin(session);
+        });
       }
-      for (const session of this.providers.all()) {
-        if (slept) session.touch();
-        const pane = this.daemon.state.panes.get(session.paneId);
-        if (pane) this.syncActivity(pane, session);
+      for (const session of [...this.sessions.values(), ...this.providers.all()]) {
+        this.daemon.contain(`agent ${session.paneId}`, () => {
+          if (slept) session.touch();
+          const pane = this.daemon.state.panes.get(session.paneId);
+          if (pane) this.syncActivity(pane, session);
+        });
       }
       for (const workspace of options().session.summarize_workspaces ? this.daemon.state.workspaces : []) {
-        const lead = this.leadOf(workspace);
-        if (lead) this.workLines.check(lead);
+        this.daemon.contain(`work line ${workspace.id}`, () => {
+          const lead = this.leadOf(workspace);
+          if (lead) this.workLines.check(lead);
+        });
       }
     }, TITLE_REFRESH_MS);
     this.titleTimer.unref();

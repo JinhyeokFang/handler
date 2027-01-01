@@ -1,7 +1,7 @@
-import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { connect, type Socket } from "node:net";
-import { LineReader, readLines, recordError, requestOnce, type EventEnvelope, type LayoutNode, type PaneInfo, type ResponseResult, type SessionSnapshot, type TabInfo, type TabLayoutEvent, type WorkspaceInfo } from "@handler/shared";
+import { connect } from "node:net";
+import type { Duplex } from "node:stream";
+import { type Dial, type FarProcess, LineReader, readLines, recordError, requestOnce, type EventEnvelope, type LayoutNode, type PaneInfo, type ResponseResult, type SessionSnapshot, type TabInfo, type TabLayoutEvent, type WorkspaceInfo } from "../index.js";
 import type { Peer, PeerEvents } from "./peer.js";
 import type { JoinedState } from "./state.js";
 
@@ -34,14 +34,14 @@ const LOOK_MS = 2_000;
 const REOPEN_MS = 3_000;
 
 type Params = Record<string, unknown>;
-type OpenScreen = (paneId: string, cols: number, rows: number, takeover: boolean) => Promise<ChildProcess>;
+type OpenScreen = (paneId: string, cols: number, rows: number, takeover: boolean) => Promise<FarProcess>;
 type Rect = { x: number; y: number; width: number; height: number };
 type HerdrLayout = SessionSnapshot["layouts"][number];
 
 interface Screen {
   cols: number;
   rows: number;
-  child: ChildProcess | null;
+  child: FarProcess | null;
   waiting: Params[];
   drawn: boolean;
   shown: string;
@@ -91,8 +91,9 @@ export class HerdrPeer extends EventEmitter<PeerEvents> implements Peer {
 
   private constructor(
     private readonly path: string,
-    private readonly events: Socket,
+    private readonly events: Duplex,
     private readonly openScreen: OpenScreen,
+    private readonly dial: Dial,
   ) {
     super();
     readLines(events, "herdr events", (line) => {
@@ -106,14 +107,14 @@ export class HerdrPeer extends EventEmitter<PeerEvents> implements Peer {
     this.timer.unref();
   }
 
-  static open(path: string, openScreen: OpenScreen): Promise<HerdrPeer> {
+  static open(path: string, openScreen: OpenScreen, dial: Dial = (each) => connect(each)): Promise<HerdrPeer> {
     return new Promise((resolve, reject) => {
-      const socket = connect(path);
+      const socket = dial(path);
       socket.once("error", reject);
       socket.once("connect", () => {
         socket.off("error", reject);
         socket.write(`${JSON.stringify({ id: "joined:events", method: "events.subscribe", params: { subscriptions: FOLLOWED.map((type) => ({ type })) } })}\n`);
-        resolve(new HerdrPeer(path, socket, openScreen));
+        resolve(new HerdrPeer(path, socket, openScreen, dial));
       });
     });
   }
@@ -124,7 +125,7 @@ export class HerdrPeer extends EventEmitter<PeerEvents> implements Peer {
       this.screens.get(String(params.pane_id))?.child?.kill();
       return { type: "ok" };
     }
-    return requestOnce(method, params, this.path);
+    return requestOnce(method, params, this.path, this.dial);
   }
 
   notify(method: string, params: Params): void {
@@ -143,7 +144,7 @@ export class HerdrPeer extends EventEmitter<PeerEvents> implements Peer {
   }
 
   private async snapshot(): Promise<SessionSnapshot> {
-    const answer = (await requestOnce("session.snapshot", {}, this.path)) as unknown as { snapshot: SessionSnapshot };
+    const answer = (await requestOnce("session.snapshot", {}, this.path, this.dial)) as unknown as { snapshot: SessionSnapshot };
     return answer.snapshot;
   }
 
@@ -154,7 +155,7 @@ export class HerdrPeer extends EventEmitter<PeerEvents> implements Peer {
     const exported = await Promise.all(
       snapshot.layouts
         .filter(({ zoomed }) => zoomed)
-        .map(async ({ tab_id: tab }) => ({ tab, answer: (await requestOnce("layout.export", { tab_id: tab }, this.path).catch(() => null)) as unknown as { layout?: { root: LayoutNode } } | null })),
+        .map(async ({ tab_id: tab }) => ({ tab, answer: (await requestOnce("layout.export", { tab_id: tab }, this.path, this.dial).catch(() => null)) as unknown as { layout?: { root: LayoutNode } } | null })),
     );
     for (const { tab, answer } of exported) {
       const root = answer?.layout?.root;
@@ -248,7 +249,7 @@ export class HerdrPeer extends EventEmitter<PeerEvents> implements Peer {
   }
 
   private async past(paneId: string, { rows }: Screen): Promise<string> {
-    const read = (await requestOnce("pane.read", { pane_id: paneId, source: "recent", lines: HISTORY_LINES, format: "ansi", strip_ansi: false }, this.path).catch(() => null)) as unknown as { read?: { text?: string } } | null;
+    const read = (await requestOnce("pane.read", { pane_id: paneId, source: "recent", lines: HISTORY_LINES, format: "ansi", strip_ansi: false }, this.path, this.dial).catch(() => null)) as unknown as { read?: { text?: string } } | null;
     const history = (read?.read?.text ?? "").split(/\r?\n/).slice(0, -rows);
     return history.length > 0 ? `${history.join("\r\n")}\x1b[0m${"\r\n".repeat(rows)}` : "";
   }

@@ -406,9 +406,9 @@ export class PaneTerminal extends EventEmitter<TerminalEvents> {
     return (this.screen as unknown as { _core: { coreService: { isCursorHidden: boolean } } })._core.coreService.isCursorHidden;
   }
 
-  serialize(): string {
+  serialize(history?: number): string {
     const encoding = this.mouseEncoding !== null && this.screen.modes.mouseTrackingMode !== "none" ? `\x1b[?${this.mouseEncoding}h` : "";
-    return this.past.serialize() + encoding + this.images() + this.cursorModes();
+    return (history === undefined ? this.past.serialize() : this.past.latest(history)) + encoding + this.images() + this.cursorModes();
   }
 
   private images(): string {

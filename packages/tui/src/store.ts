@@ -1,7 +1,8 @@
 import { hostname } from "node:os";
 import { compareInAgentView, inAgentView, type AgentViewEntry } from "@handler/shared/agent-view";
+import { placeOfId } from "@handler/shared/joined/names";
 import { groupStatus, holdKeyOf, shownStatus, type ShownStatus } from "@handler/shared/status";
-import type { AgentStatus, HandlerConfig, LayoutNode, PaneInfo, SessionSnapshot, TabInfo, TabLayoutEvent, WorkspaceInfo } from "@handler/shared";
+import type { AgentStatus, HandlerConfig, LayoutNode, PaneInfo, SessionSnapshot, TabInfo, TabLayoutEvent, WorkspaceInfo, WorkspaceMachine } from "@handler/shared";
 
 export interface AgentEntry {
   pane: PaneInfo;
@@ -14,6 +15,10 @@ const URGENCY: Record<ShownStatus, number> = { blocked: 5, done: 4, working: 3, 
 export function panesOf(node: LayoutNode | undefined): string[] {
   if (!node) return [];
   return node.type === "pane" ? (node.pane_id ? [node.pane_id] : []) : [...panesOf(node.first), ...panesOf(node.second)];
+}
+
+export function isFar(id: string | null | undefined): boolean {
+  return !!id && placeOfId(id) !== null;
 }
 
 export class Store {
@@ -38,7 +43,8 @@ export class Store {
     if (state.ui_state) this.ui = state.ui_state;
     this.alone = state.clients === 1;
     for (const pane of snapshot.panes) if (this.changedAt.get(pane.pane_id)?.status !== pane.agent_status) this.changedAt.set(pane.pane_id, { status: pane.agent_status, seq: ++this.seq });
-    const focus = `${snapshot.focused_workspace_id} ${snapshot.focused_tab_id} ${snapshot.focused_pane_id}`;
+    const elsewhere = isFar(snapshot.focused_workspace_id);
+    const focus = elsewhere ? this.daemonFocus : `${snapshot.focused_workspace_id} ${snapshot.focused_tab_id} ${snapshot.focused_pane_id}`;
     const moved = focus !== this.daemonFocus;
     this.daemonFocus = focus;
     const shown = this.view && snapshot.tabs.some(({ tab_id: id }) => id === this.view!.tabId);
@@ -68,7 +74,21 @@ export class Store {
 
   workspaces(): WorkspaceInfo[] {
     const all = this.snapshot?.workspaces ?? [];
-    return [...all.filter(({ kind }) => (kind ?? "team") === "team"), ...all.filter(({ kind }) => (kind ?? "team") !== "team")];
+    const rank = ({ kind, machine }: WorkspaceInfo) => (machine ? 2 : (kind ?? "team") === "team" ? 0 : 1);
+    return [0, 1, 2].flatMap((each) => all.filter((space) => rank(space) === each));
+  }
+
+  machineOf(id: string | null | undefined): WorkspaceMachine | null {
+    const place = id ? placeOfId(id) : null;
+    return place ? (this.snapshot?.workspaces.find(({ machine }) => machine?.id === place)?.machine ?? null) : null;
+  }
+
+  offline(id: string | null | undefined): boolean {
+    return isFar(id) && !this.machineOf(id)?.online;
+  }
+
+  leads(id: string | null | undefined): boolean {
+    return this.alone && !isFar(id);
   }
 
   tab(id: string | null | undefined): TabInfo | undefined {

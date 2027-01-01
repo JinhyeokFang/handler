@@ -1,4 +1,5 @@
 import { accessSync, constants, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Os } from "./types.js";
 
@@ -12,6 +13,8 @@ export function isProgram(path: string): boolean {
   }
 }
 
+const SSH_NEEDS = new Set(["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "KRB5CCNAME"]);
+
 const unix: Omit<Os, "name" | "opener"> = {
   commandFile: "handler",
   program: (file, args = []) => ({ file, args, options: {} }),
@@ -24,6 +27,11 @@ const unix: Omit<Os, "name" | "opener"> = {
   },
   socketAddress: (path) => path,
   socketInUse: (path) => path,
+  ssh: {
+    sharesOneConnection: true,
+    settings: () => [join(homedir(), ".ssh", "config"), "/etc/ssh/ssh_config"],
+    needs: (name) => SSH_NEEDS.has(name) || name.startsWith("LC_"),
+  },
   treeAlive(pid) {
     try {
       process.kill(-pid, 0);

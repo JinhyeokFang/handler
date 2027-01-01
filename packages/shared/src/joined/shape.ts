@@ -1,4 +1,4 @@
-import type { AgentUiAsk, AgentUiBackground, AgentUiEnd, AgentUiHelper, AgentUiLimit, AgentUiStuck, AgentSessionInfo, LayoutNode, PaneInfo, PaneLayoutSnapshot, PaneRequest, PluginPaneBadge, PluginPaneInfo, PopupInfo, TabInfo, TabLayoutEvent, TabRole, TabSideInfo, TeamSettings, WorkspaceInfo, WorkspaceWorktreeInfo } from "@handler/shared";
+import type { AgentUiAsk, AgentUiBackground, AgentUiEnd, AgentUiHelper, AgentUiLimit, AgentUiStuck, AgentSessionInfo, LayoutNode, PaneInfo, PaneLayoutSnapshot, PaneRequest, PluginPaneBadge, PluginPaneInfo, PopupInfo, TabInfo, TabLayoutEvent, TabRole, TabSideInfo, TeamSettings, WorkspaceInfo, WorkspaceWorktreeInfo } from "../index.js";
 import type { JoinedState } from "./state.js";
 
 type Params = Record<string, unknown>;
@@ -309,7 +309,10 @@ export function shapeEvent(kind: string, data: unknown): Params | null {
 }
 
 const hit = shaped<{ at: string; who: string; text: string; uuid?: string; tool?: string }>({ at: or(label, ""), who: oneOf("user", "claude", "tool", "notice"), text: line, uuid: orNone(label), tool: orNone(label) });
-const chat = shaped<{ session_id: string; project: string; cwd: string | null; title: string; pane_id: string | null; last_at: string; count: number | null; hits: unknown[] }>({
+const chat = shaped<{ agent?: string; opens?: boolean; path?: string; session_id: string; project: string; cwd: string | null; title: string; pane_id: string | null; last_at: string; count: number | null; hits: unknown[] }>({
+  agent: orNone(label),
+  opens: orNone(flag),
+  path: orNone(path),
   session_id: id,
   project: or(label, ""),
   cwd: or(path, null),

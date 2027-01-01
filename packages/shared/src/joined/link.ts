@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { ClientConnection, PROTOCOL_VERSION, REMOTE_PATH, sshFolder, sshForwardArgs, type SavedMachine } from "@handler/shared";
+import { ClientConnection, PROTOCOL_VERSION, REMOTE_PATH, SshRelay, cutProblem, farQuoted as quoted, openSshRelay, relayProblem, spokenBySsh, sshEnvironment, sshFolder, sshForwardArgs, type FarProcess, type SavedMachine, type SshTools } from "../index.js";
 import { HerdrPeer } from "./herdr.js";
 import { placeId, placeName } from "./names.js";
 import type { FarPlace, FarPlaces, FarPlacesEvents, Peer } from "./peer.js";
@@ -16,13 +16,8 @@ const START_MS = 10_000;
 const PROBE_MS = 60_000;
 const MOST_ANSWER = 16 * 1024 * 1024;
 const REFUSED = /permission denied|host key verification failed|too many authentication failures|no supported authentication|identification has changed/i;
-const SSH_NEEDS = new Set(["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "KRB5CCNAME"]);
 
-export interface SshTools {
-  readonly program: string;
-  args(target: string, options: { control?: string }): string[];
-  env(): Promise<Record<string, string>>;
-}
+export { farQuoted as quoted, sshEnvironment, type SshTools } from "../index.js";
 
 export interface LinkWords {
   missing(): string;
@@ -48,10 +43,6 @@ type Forwards = [here: string, there: string][];
 type Dug = { ended: Promise<string> } | { said: string };
 
 class NeedsAttention extends Error {}
-
-export function quoted(value: string): string {
-  return /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
-}
 
 export function lookCommand(session: string): string {
   const own = quoted(session);
@@ -80,20 +71,8 @@ export function isPlainSocketPath(path: string): boolean {
   return /^\/[\p{L}\p{M}\p{N}/._@+=, -]+$/u.test(path);
 }
 
-export function sshEnvironment(env: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => SSH_NEEDS.has(name) || name.startsWith("LC_")));
-}
-
 export function clientSocketOf(path: string): string {
   return path.endsWith(".sock") ? `${path.slice(0, -".sock".length)}-client.sock` : `${path}-client`;
-}
-
-export function spokenBySsh(text: string): string {
-  return text
-    .split("\n")
-    .filter((line) => !line.startsWith("** "))
-    .join("\n")
-    .trim();
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -115,7 +94,7 @@ interface RunOptions {
   most?: number;
 }
 
-function finished(child: ChildProcess, options: RunOptions): Promise<RanFar> {
+function finished(child: FarProcess, options: RunOptions): Promise<RanFar> {
   return new Promise((resolve) => {
     let out = "";
     let said = "";
@@ -142,6 +121,7 @@ export class MachineLink extends EventEmitter<{ changed: [] }> implements FarPla
   info: PlaceInfo;
   private found: Found | null = null;
   private tunnel: ChildProcess | null = null;
+  private relay: SshRelay | null = null;
   private cancel: (() => void) | null = null;
   private folder: string | null = null;
   private stopped = false;
@@ -180,15 +160,17 @@ export class MachineLink extends EventEmitter<{ changed: [] }> implements FarPla
   }
 
   async open(): Promise<Peer> {
-    const { found, folder } = this;
-    if (!found || !folder) throw new Error(this.words.noAnswer());
-    if (found.program === "handler") return ClientConnection.open(join(folder, "c.sock"));
-    return HerdrPeer.open(join(folder, "a.sock"), async (pane, cols, rows, takeover) =>
-      this.launch(`exec ${quoted(found.command)} --session ${quoted(this.machine.session)} terminal session control ${quoted(pane)}${takeover ? " --takeover" : ""} --cols ${cols} --rows ${rows}`, await this.ssh.env()),
-    );
+    const { found, folder, relay } = this;
+    if (!found || !(folder || relay)) throw new Error(this.words.noAnswer());
+    const dial = relay ? (path: string) => relay.dial(path) : undefined;
+    if (found.program === "handler") return ClientConnection.open(folder ? join(folder, "c.sock") : clientSocketOf(found.socket), dial);
+    const openScreen = async (pane: string, cols: number, rows: number, takeover: boolean) =>
+      this.launch(`exec ${quoted(found.command)} --session ${quoted(this.machine.session)} terminal session control ${quoted(pane)}${takeover ? " --takeover" : ""} --cols ${cols} --rows ${rows}`, await this.ssh.env());
+    return HerdrPeer.open(folder ? join(folder, "a.sock") : found.socket, openScreen, dial);
   }
 
   async run(command: string, options: RunOptions = {}): Promise<RanFar> {
+    if (this.ssh.alone && !this.relay) return { code: 255, out: "", said: this.words.noAnswer() };
     return finished(this.launch(command, await this.ssh.env()), options);
   }
 
@@ -196,7 +178,8 @@ export class MachineLink extends EventEmitter<{ changed: [] }> implements FarPla
     return finished(spawn(this.ssh.program, args, { env: sshEnvironment(await this.ssh.env()), stdio: ["pipe", "pipe", "pipe"] }), { timeout: START_MS });
   }
 
-  private launch(command: string, env: Record<string, string>): ChildProcess {
+  private launch(command: string, env: Record<string, string>): FarProcess {
+    if (this.relay) return this.relay.run(command);
     const { target } = this.machine;
     return spawn(this.ssh.program, [...this.ssh.args(target, {}), "-T", target, "--", "sh", "-lc", quoted(command)], { env: sshEnvironment(env), stdio: ["pipe", "pipe", "pipe"] });
   }
@@ -251,7 +234,19 @@ export class MachineLink extends EventEmitter<{ changed: [] }> implements FarPla
     return look;
   }
 
+  private async relayed(): Promise<void> {
+    const { target } = this.machine;
+    const opened = await openSshRelay({ program: this.ssh.program, args: this.ssh.args(target, {}), target, env: sshEnvironment(await this.ssh.env()), timeout: PROBE_MS });
+    if (!(opened instanceof SshRelay)) {
+      const said = relayProblem(opened);
+      throw opened.failed === "perl" || REFUSED.test(opened.said) ? new NeedsAttention(said) : new Error(said);
+    }
+    this.relay = opened;
+    if (this.stopped) this.drop();
+  }
+
   private async reach(): Promise<{ ended: Promise<string> }> {
+    if (this.ssh.alone) await this.relayed();
     let look = await this.look();
     if (!look.running) {
       if (look.program === "herdr") throw new NeedsAttention(this.words.stopped(look.program));
@@ -268,6 +263,7 @@ export class MachineLink extends EventEmitter<{ changed: [] }> implements FarPla
     if (this.stopped) throw new Error("");
     this.info = { ...this.info, home: look.home };
     this.found = { program: look.program, command: look.command, socket: look.socket };
+    if (this.relay) return { ended: this.relay.ended.then((said) => cutProblem(said)) };
     this.folder = mkdtempSync(join(sshFolder(), "m-"));
     const api = join(this.folder, "a.sock");
     const client = join(this.folder, "c.sock");
@@ -319,6 +315,8 @@ export class MachineLink extends EventEmitter<{ changed: [] }> implements FarPla
   }
 
   private drop(): void {
+    this.relay?.close();
+    this.relay = null;
     this.tunnel?.kill("SIGTERM");
     this.tunnel = null;
     this.cancel?.();

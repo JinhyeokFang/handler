@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { win32 } from "node:path";
 import type { Os } from "./types.js";
 import { claudeCommand } from "./windows-shell.js";
@@ -8,6 +9,9 @@ import { commandPrompt, findWindowsProgram, readWindowsEnv, systemProgram, windo
 
 const PIPE_ROOT = "\\\\.\\pipe\\";
 const PIPE_NAME_MAX = 256;
+const SSH_NEEDS = new Set(
+  "ALLUSERSPROFILE APPDATA COMPUTERNAME COMSPEC HOME HOMEDRIVE HOMEPATH LANG LOCALAPPDATA PATH PATHEXT PROGRAMDATA SSH_AUTH_SOCK SYSTEMDRIVE SYSTEMROOT TEMP TMP USERDOMAIN USERNAME USERPROFILE WINDIR".split(" "),
+);
 
 export function pipeName(path: string): string {
   const full = win32.resolve(path);
@@ -55,6 +59,11 @@ export const windows: Os = {
   findProgram: (name, env = process.env) => findWindowsProgram(name, env),
   socketAddress: pipeName,
   socketInUse: pipeInUse,
+  ssh: {
+    sharesOneConnection: false,
+    settings: (env = process.env) => [win32.join(homedir(), ".ssh", "config"), win32.join(readWindowsEnv(env, "ProgramData") || "C:\\ProgramData", "ssh", "ssh_config")].map((path) => path.replaceAll("\\", "/")),
+    needs: (name) => SSH_NEEDS.has(name.toUpperCase()) || name.toUpperCase() === NOT_FROM_WORKING_FOLDER.toUpperCase(),
+  },
   treeAlive: running,
   stopTree(pid) {
     if (!running(pid)) return false;

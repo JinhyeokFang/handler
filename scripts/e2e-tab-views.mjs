@@ -121,6 +121,10 @@ const scenarios = {
     const returned = await lines(editor);
     check("the same place is shown back in the side panel", Math.abs(returned - middle) <= 3, { middle, returned });
     await shot("file-3-back");
+    const inside = await page.locator(side(".hx-find")).first().evaluate((bar) => [...bar.querySelectorAll("button")].filter((each) => each.offsetParent).every((each) => each.getBoundingClientRect().right <= bar.getBoundingClientRect().right));
+    check("the buttons of the find bar stay inside it in a narrow side panel", inside);
+    const room = await page.locator(side(".terminal-find-input")).first().evaluate((input) => [input.scrollWidth, input.clientWidth]);
+    check("the words being searched are not cut off", room[0] <= room[1], room);
     check("the words being searched stay", finding === "line 29" && (await page.locator(side("input")).first().inputValue()) === "line 29", finding);
     check("the text typed in the tab is back in the side panel", (await endOf(editor)).includes("typed here and more"));
     await page.keyboard.press("Meta+z");
@@ -290,6 +294,11 @@ export function activate(api) {
   await call("tab.close", { tab_id: notes.tab });
   const again = await moved(() => call("tab.reopen", { closed_id: null }));
   check("a closed plugin tab opens again with its text", (await page.locator(`${pane(again.pane)} textarea`).inputValue()) === "first line\nsecond");
+
+  await page.locator(`${pane(again.pane)} textarea`).fill(`renamed\n${"x".repeat(600_000)}`);
+  check("a tab that is too large to keep says so", (await until(() => page.locator(".toast", { hasText: /저장하지 못했습니다|too large/ }).count())) > 0);
+  const { plugin } = (await snapshot()).panes.find(({ pane_id }) => pane_id === again.pane);
+  check("its name still changes and the value kept before stays", plugin.title === "renamed" && plugin.kept.text === "first line\nsecond", { title: plugin.title });
 
   await call("tab.focus", { tab_id: home.tab });
   await call("side.open", { tab_id: home.tab, view: "test.tabs/memo", focus: true });

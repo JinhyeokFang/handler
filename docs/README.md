@@ -8,6 +8,7 @@ Start with the [README](../README.md) ([한국어](../README.ko.md)) to install 
 |---|---|---|
 | [Troubleshooting](troubleshooting.md) | Things that go wrong and what to do, and where the logs are | English, [한국어](troubleshooting.ko.md) |
 | [Running on a server](server.md) | Handler without a window, reached over ssh | English, [한국어](server.ko.md) |
+| [The herdr phone app](phone.md) | Using Handler from herdr’s app for iPhone, iPad, and Android | English, [한국어](phone.ko.md) |
 | [Command reference](cli.md) | Every `handler` command with its options | English |
 | [Configuration reference](configuration.md) | Every setting in `config.toml` with its default | English |
 

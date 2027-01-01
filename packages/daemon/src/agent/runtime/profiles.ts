@@ -17,6 +17,8 @@ export function setClaudeProfiles(profiles: ClaudeProfiles): () => void {
 export const claudeProfiles = (): ClaudeProfiles | null => given;
 export const validProfile = (name: string): boolean => PROFILE.test(name) && name !== DEFAULT_PROFILE;
 
+export const profileUsable = (name: string | null): boolean => name === null || given?.has(name) === true;
+
 export function profilesFor(name: string): ClaudeProfiles {
   if (!given?.has(name)) throw new ApiFailure("profile_not_found", tr("agent.profile_not_found", { name }));
   return given;

@@ -42,6 +42,10 @@ export function conversationText(line: string): ConversationHit | null {
   return { at: entry.timestamp, who, text, ...(entry.uuid ? { uuid: entry.uuid } : {}), ...(result?.tool_use_id ? { tool: result.tool_use_id } : {}) };
 }
 
+export function searchableWord(query: string): string {
+  return query.split(/["\\\p{Cc}]+/u).reduce((longest, part) => (part.length > longest.length ? part : longest), "");
+}
+
 export function matchPattern(query: string): RegExp {
   return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 }

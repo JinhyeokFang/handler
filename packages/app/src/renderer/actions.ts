@@ -153,7 +153,7 @@ function openView(workspaceId: string, view: string): void {
 export function newTab(workspaceId?: string, anchor: HTMLElement | null = null): void {
   const ws = workspaceId ? store.workspace(workspaceId) : store.focusedWorkspace();
   if (!ws) return;
-  void choosePaneKind({ anchor, title: tr("window.new_tab"), commands: anchor !== null, viewsFor: pickBase(store.snapshot, ws.active_tab_id) }).then((choice) => {
+  void choosePaneKind({ anchor, title: tr("window.new_tab"), commands: anchor !== null, viewsFor: kindOf(ws)?.replyTab ? undefined : pickBase(store.snapshot, ws.active_tab_id) }).then((choice) => {
     if (!choice) return;
     if ("view" in choice) return openView(ws.workspace_id, choice.view);
     if ("command" in choice) return runCommandIndex(choice.command);

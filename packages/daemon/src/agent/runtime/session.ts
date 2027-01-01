@@ -26,7 +26,8 @@ import type { AgentUiBackground, AgentUiEnd, AgentUiFile, AgentUiImage, AgentUiI
 import type { AgentRunState } from "../../state.js";
 import { ClaudeSdkMissing, claudeSdkReady, forkSession, getSessionInfo, getSessionMessages, listSessions, query } from "../claude-sdk.js";
 import { TalkPort } from "../talks.js";
-import { profileEnv, profilesFor } from "./profiles.js";
+import type { ClaudeProfileChoice } from "@handler/shared/plugin-daemon";
+import { profileEnv, profilesFor, profileUsable } from "./profiles.js";
 import { ABORTED, answerText, gist, HelperTracker, questionOf, startsWork, StuckTracker, taskCallOf } from "./activity.js";
 import { haltedByUser, readTurn, typedTurn, userTurn, waitsForUser, type Turn } from "./asked.js";
 import { profileMark, IMAGE_MESSAGE_TYPE, isRestartMark, keepMark, loadAttachments, readImage, saveAttachment, saveInterruption, type ImageAttachment, type SessionExtra } from "./attachments.js";
@@ -60,6 +61,7 @@ export interface AgentSessionConfig {
   cwd: string;
   env: Record<string, string>;
   launch: ClaudeLaunch;
+  chooseProfile: (() => ClaudeProfileChoice | null) | null;
   teamRules: () => TeamRules;
   claudeExecutable: () => string | null;
   forkOrigin: (sessionId: string, cwd: string) => { from: string | null; at: string | null } | null;
@@ -422,6 +424,10 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     return this.config.launch;
   }
 
+  get paneEnv(): Record<string, string> {
+    return this.config.env;
+  }
+
   get env(): Record<string, string> {
     return profileEnv(this.config.env, this.config.launch.profile);
   }
@@ -498,6 +504,10 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
       return;
     }
     this.limit = null;
+    if (this.waitsForProfile) {
+      await this.start();
+      return;
+    }
     if (!this.q) {
       this.publishState();
       return;
@@ -615,6 +625,7 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
   }
 
   private waitsForSdk = false;
+  private waitsForProfile = false;
 
   async start(): Promise<void> {
     const starting = this.doStart();
@@ -630,7 +641,17 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     if (this.starting) await this.starting;
     if (this.waitsForSdk) throw new ClaudeSdkMissing();
     if (this.cut) await this.reopenCut(true);
+    if (this.profileArrived) await this.start();
     this.ensureOpen();
+  }
+
+  get profileArrived(): boolean {
+    return !this.closed && !this.starting && this.waitsForProfile && profileUsable(this.config.launch.profile);
+  }
+
+  private waitForProfile(): void {
+    this.waitsForProfile = true;
+    this.markExited(tr("agent.profile_not_found", { name: this.config.launch.profile! }));
   }
 
   get needsSdk(): boolean {
@@ -643,13 +664,16 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
       this.markExited(new ClaudeSdkMissing().message);
       return;
     }
-    const launch = this.config.launch;
-    if (launch.profile) {
+    this.waitsForProfile = false;
+    if (this.config.launch.profile || this.config.chooseProfile) {
       await this.config.pluginsReady();
       if (this.closed) return;
-      profilesFor(launch.profile);
+      const chosen = this.config.chooseProfile?.();
+      this.config = { ...this.config, chooseProfile: null, launch: chosen ? { ...this.config.launch, profile: chosen.profile, profileFixed: chosen.fixed } : this.config.launch };
+      if (chosen?.note) this.noteProfile(chosen.note);
     }
-    if (launch.resume) {
+    const launch = this.config.launch;
+    if (launch.resume && this.messages.length === 0) {
       const dir = await this.locateTranscript(launch.resume);
       if (dir && !launch.forkSession) this.transcriptCwd = dir;
       if (dir && launch.forkSession) this.originTranscript = transcriptPath(dir, launch.resume);
@@ -671,6 +695,10 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
         this.adopt(attached);
         return;
       }
+    }
+    if (!profileUsable(launch.profile)) {
+      this.waitForProfile();
+      return;
     }
     const interrupted = this.interrupted;
     try {
@@ -906,6 +934,11 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
   }
 
   private openQuery(resumeAt?: string): void {
+    const usable = profileUsable(this.config.launch.profile);
+    if (!usable && !this.attached) {
+      this.waitForProfile();
+      profilesFor(this.config.launch.profile!);
+    }
     const executable = this.claudeExecutable;
     if (!executable && !this.attached) {
       this.markExited(claudeMissing());
@@ -913,7 +946,7 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     }
     if (!this.attached && !this.config.launch.continueLast && (!this.config.launch.resume || this.config.launch.forkSession)) this.leaveEmptyTranscript();
     const launch = this.config.launch;
-    if (launch.profile) profilesFor(launch.profile).prepare(launch.profile, this.config.cwd);
+    if (launch.profile && usable) profilesFor(launch.profile).prepare(launch.profile, this.config.cwd);
     const fresh = !launch.resume && !launch.continueLast;
     const team = this.config.teamRules();
     const append = [launch.appendSystemPrompt, team.prompt].filter(Boolean).join("\n\n");
@@ -923,7 +956,7 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     this.addingNote = false;
     const options: Options = {
       cwd: this.config.cwd,
-      env: this.env,
+      env: usable ? this.env : this.paneEnv,
       settingSources: ["user", "project", "local"],
       systemPrompt: launch.systemPrompt ?? { type: "preset", preset: "claude_code", ...(append ? { append } : {}) },
       includePartialMessages: true,
@@ -935,6 +968,7 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
       hooks: {
         UserPromptSubmit: [{ timeout: HOOK_WAIT_SECONDS, hooks: [this.passRules] }],
         PostToolUse: [{ matcher: NOTED_TOOLS, timeout: TOOL_HOOK_SECONDS, hooks: [this.passToolNote] }],
+        PreToolUse: [{ timeout: TOOL_HOOK_SECONDS, hooks: [this.refuseTool] }],
       },
       perTaskStopAffordance: true,
       supportedDialogKinds: ["refusal_fallback_prompt"],
@@ -1008,6 +1042,7 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     this.input = new InputQueue();
     this.q = query({ prompt: this.input, options });
     this.initialized = false;
+    this.waitsForProfile = false;
     this.closed = false;
     this.error = null;
     this.status = this.running ? "working" : "starting";
@@ -1112,7 +1147,13 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     this.publishState();
     for (const waiter of this.readyWaiters.splice(0)) waiter();
     this.emit("exit");
-    if (revives) setTimeout(() => void this.revive(run), REVIVE_DELAY_MS).unref();
+    if (revives)
+      setTimeout(() => {
+        this.revive(run).catch((err: Error) => {
+          console.error(`agent ${this.paneId}: reopen: ${err.message}`);
+          if (!this.q && !this.closed) this.markExited(err.message);
+        });
+      }, REVIVE_DELAY_MS).unref();
   }
 
   retryCut(): void {
@@ -1444,6 +1485,13 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     this.handing = next.mark;
     return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: next.text } };
   }
+
+  private readonly refuseTool: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const { tool_name: name, tool_input: asked, cwd, agent_id: helper } = input;
+    const reason = await this.visits.refuseTool({ name, input: asked, cwd, helper: helper ?? null });
+    return reason ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } } : {};
+  };
 
   private readonly passToolNote: HookCallback = async (input) => {
     if (input.hook_event_name !== "PostToolUse") return {};
@@ -1814,12 +1862,17 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
 
   send(text: string, images: AgentUiImage[], priority: SendPriority | null = null, todoUuid: string | null = null, typed = false): void {
     if (this.cut && !this.starting) void this.reopenCut(true).catch(() => undefined);
+    if (this.profileArrived) void this.start().catch((err: Error) => this.markExited(err.message));
     if (this.starting) {
       const starting = this.starting;
-      void starting.then(() => {
+      void starting.catch(() => undefined).then(() => {
         if (!this.cut) {
-          this.send(text, images, priority, todoUuid, typed);
-          return;
+          try {
+            this.send(text, images, priority, todoUuid, typed);
+            return;
+          } catch (err) {
+            console.error(`agent ${this.paneId}: send: ${(err as Error).message}`);
+          }
         }
         if (todoUuid) this.updateTodos(reopenSent(this.todos(), todoUuid));
         else this.setDraft([text, this.draft].filter((part) => part.length > 0).join("\n"), "replace");
@@ -1830,7 +1883,10 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
     if (typed) this.limit = null;
     if (typed && text.trim().length > 0 && !todoUuid) void this.rememberInput(text);
     if (images.length === 0 && text.startsWith("!")) {
-      void this.runShell(text.slice(1).trim());
+      void this.runShell(text.slice(1).trim()).catch((err: Error) => {
+        console.error(`agent ${this.paneId}: shell: ${err.message}`);
+        this.setDraft([text, this.draft].filter((part) => part.length > 0).join("\n"), "replace");
+      });
       return;
     }
     if (text.trim().length === 0 && images.length === 0) return;
@@ -2581,7 +2637,7 @@ function textIn(message: TalkMessage): string {
 }
 
 function hookedBy(process: HeldProcess): string {
-  return `${process.pid} UserPromptSubmit:rules PostToolUse:notes`;
+  return `${process.pid} UserPromptSubmit:rules PostToolUse:notes PreToolUse:refusals`;
 }
 
 function addUsage(

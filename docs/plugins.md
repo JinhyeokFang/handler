@@ -326,13 +326,13 @@ This is the value `activate(api)` receives. Every register function returns a fu
 | `toast(title, body)` | A notification inside the window |
 | `confirm(title, detail, label)` | A confirmation window. Returns `true` or `false` |
 | `prompt(title, initial, { placeholder, submitLabel })` | A window with one line of input. `null` if closed |
-| `menu(x, y, items)` | A right-click menu |
+| `menu(x, y, items)` | A right-click menu. In a tab, also call `event.preventDefault()` so that the pane’s own menu doesn’t open on top |
 | `layer({ element, focus, handleKey, closed })` | A popup layer. Esc closes it |
 | `openScreen(id, params)`, `toggleScreen(id)`, `closeScreen()` | Opens a screen, opens it or closes it if it is open, and closes the current screen. Write another plugin’s screen as `"plugin ID/screen"` |
 | `openDashboard(section)` | Opens the dashboard. Pass the `id` of a section this plugin added to scroll to it |
 | `openFile(path, line)` | Opens a file in the side panel |
 | `openSideView(id)` | Opens this plugin’s view in the current tab’s side panel |
-| `openTab(entrypoint, params, workspaceId)` | Opens one of this plugin’s `[[panes]]` views in a new tab. Without `workspaceId`, it opens in the current workspace |
+| `openTab(entrypoint, params, workspaceId)` | Opens one of this plugin’s `[[panes]]` views in a new tab. Without `workspaceId`, it opens in the current workspace. While a workspace of a kind with `replyTab` is in view, it opens in the workspace of that tab |
 | `openConversation(sessionId, cwd)` | Opens a Claude conversation |
 | `openSettings()` | Opens this plugin’s place in Settings |
 | `visible()`, `onVisible(fn)` | Whether the window can be seen. Use it to pause repeated work while it can’t |
@@ -407,13 +407,13 @@ After `registerWorkspaceKind`, workspaces of that kind no longer appear among th
 
 | Key | Meaning |
 |---|---|
-| `kind`, `screen` | Name of the kind, and the `id` of this plugin’s screen that shows it |
+| `kind`, `screen` | Name of the kind, and the `id` of this plugin’s screen that shows it. Leave out `screen` if there is no such screen |
 | `title`, `words` | Name of the kind shown in search, and extra words to match |
 | `texts` | `rename` (title of the rename window), `close` (title of the close confirmation), `newTab` (new tab text in the menu), and optionally `message` (placeholder of the conversation input) |
 | `bar(workspace, tab)` | Elements to put in place of the tab bar while viewing a terminal of this kind |
 | `open(workspaceId)` | When it is chosen in search |
 | `restored()` | Called if this kind was on screen when the app opened |
-| `replyTab()` | Tab to send to when text from a terminal of this kind is sent to a conversation. `null` if there is none |
+| `replyTab()` | Tab to send to when text from a terminal of this kind is sent to a conversation. `null` if there is none. With this, the new tab list of that kind shows only terminals and agents |
 
 ### Sections in “Tasks”
 
@@ -570,7 +570,7 @@ api.registerAction("new", () => api.ui.openTab("notes", { text: "To do today" })
 |---|---|
 | `title` | Name of the tab. If someone renames the tab, their name is shown |
 | `badge` | `{ text, tone }`. `tone` is `"plain"`, `"warning"`, or `"danger"`. Use it for things people need to see in the tab bar, such as a production environment |
-| `kept` | What `context.saved` is when the app restarts or a closed tab is opened again. It is written to the session file, so leave out passwords and received data. Up to 512 KB as JSON |
+| `kept` | What `context.saved` is when the app restarts or a closed tab is opened again. It is written to the session file, so leave out passwords and received data. Up to 512 KB as JSON. Over that, the value kept before stays and people see a notice |
 
 If you also return `save()`, that value arrives when the app is updated. It isn’t written to disk, so use it for things you left out of `kept`, such as results. `shown(visible)` is called when the tab appears or is covered. If `kept` or `save()` carries everything people type, add `data-carried` to the top element. Without it, an update waits while an input has text.
 
@@ -725,7 +725,7 @@ Read the rest with `api.t("greeting.count", { count: 3 })` in `app.js` and daemo
 | `handler plugin update [<ID>]`, `uninstall <ID>` | Downloads again, or removes a downloaded plugin |
 | `handler plugin enable <ID>`, `disable <ID>` | Turns it on or off. You can also do this under “Plugins” in Settings |
 | `handler plugin list`, `settings <ID>`, `config-dir <ID>` | The list, the current settings, and the settings folder |
-| `handler plugin action invoke <ID>.<action>` | Runs an action. Actions without a `command` only work inside the app |
+| `handler plugin action invoke <ID>.<action>` | Runs an action. An action without a `command` runs in the open Handler window, and fails with `plugin_action_needs_app` when no window is open |
 
 ## Permissions
 

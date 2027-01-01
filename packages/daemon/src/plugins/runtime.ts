@@ -263,9 +263,14 @@ export class PluginRuntime {
     return { ...this.asHerdr(env, run.plugin), ...(run.extraEnv ?? {}) };
   }
 
-  start(run: CommandRun): PluginCommandLogInfo {
-    ensurePluginUserDirs(run.plugin.plugin_id);
-    const log: PluginCommandLogInfo = {
+  startLog(run: CommandRun): PluginCommandLogInfo {
+    const log = this.newLog(run);
+    this.push(log);
+    return log;
+  }
+
+  private newLog(run: CommandRun): PluginCommandLogInfo {
+    return {
       log_id: `plugin-log-${this.nextLogId++}`,
       plugin_id: run.plugin.plugin_id,
       action_id: run.actionId ?? null,
@@ -279,6 +284,11 @@ export class PluginRuntime {
       stderr: null,
       error: null,
     };
+  }
+
+  start(run: CommandRun): PluginCommandLogInfo {
+    ensurePluginUserDirs(run.plugin.plugin_id);
+    const log = this.newLog(run);
     if (this.inFlight >= MAX_IN_FLIGHT) {
       const message = `maximum concurrent plugin commands reached (${MAX_IN_FLIGHT})`;
       this.push({ ...log, status: "failed", finished_unix_ms: log.started_unix_ms, stdout: "", stderr: "", error: message });

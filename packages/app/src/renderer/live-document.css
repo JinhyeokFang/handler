@@ -19,6 +19,11 @@
   overflow-x: auto;
 }
 
+.live-block [data-picture]:empty::after {
+  content: attr(data-picture);
+  color: var(--hd-text-tertiary);
+}
+
 .live-block summary {
   cursor: default;
 }

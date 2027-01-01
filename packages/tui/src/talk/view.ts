@@ -7,6 +7,8 @@ import type { Color } from "../style.js";
 import type { Theme } from "../theme.js";
 import { urlAround, urlsIn } from "../urls.js";
 import { cut, textWidth } from "../width.js";
+import type { Frame } from "../pictures/album.js";
+import type { PastedImage } from "../clipboard.js";
 import { toolDisplayName } from "@handler/shared/talk/names";
 import { stillTyping } from "@handler/shared/talk/typing";
 import type { Ask } from "./ask.js";
@@ -17,6 +19,8 @@ import type { Item } from "@handler/shared/talk/transcript";
 
 const COMPOSER_ROWS = 6;
 const SUGGESTIONS = 6;
+const PICTURE_SHARE = 0.6;
+const MOST_PICTURE_ROWS = 24;
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 const OTHER_NAMES = new Set(["continue", "quit"]);
 
@@ -54,7 +58,10 @@ interface Row {
   bg: Color | null;
   fold: string | null;
   itemId: string | null;
+  picture?: { frame: Frame; indent: number; row: number; id: string };
 }
+
+export type Attached = Omit<PastedImage, "extension">;
 
 interface Suggestion {
   text: string;
@@ -69,6 +76,10 @@ function lasting(ms: number): string {
 
 export class TalkView {
   readonly editor = new Editor();
+  attached: Attached[] = [];
+  private coming: Promise<Attached | string>[] = [];
+  private readonly later: string[] = [];
+  private sending: Promise<void> | null = null;
   private readonly opened = new Set<string>();
   private readonly cache = new Map<string, { key: string; drawn: Drawn }>();
   private anchor: { id: string; line: number } | null = null;
@@ -82,6 +93,7 @@ export class TalkView {
   private fileNames: string[] = [];
   private height = 1;
   private width = 1;
+  private looked = "";
   private placed: { rect: Rect; run(): void }[] = [];
   private foldRows = new Map<number, string>();
   private area: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -108,7 +120,7 @@ export class TalkView {
 
   private drawnOf(item: Item, view: ItemView): Drawn {
     const running = (item.kind === "tool" && !item.result && !item.denied) || (item.kind === "thinking" && item.streaming) || (item.kind === "shell" && !item.done);
-    const key = running ? "" : `${item.rev}|${view.width}|${this.opened.has(item.id)}`;
+    const key = running ? "" : `${item.rev}|${view.width}|${this.opened.has(item.id)}|${this.looked}`;
     const known = this.cache.get(item.id);
     if (key && known?.key === key) return known.drawn;
     const drawn = itemLines(item, view);
@@ -118,11 +130,14 @@ export class TalkView {
 
   private rowsOf(items: Item[], index: number, view: ItemView): Row[] {
     const item = items[index]!;
-    const { lines, folds, bg } = this.drawnOf(item, view);
+    const { lines, folds, bg, pictures = [] } = this.drawnOf(item, view);
     if (lines.length === 0) return [];
     const close = (each: Item | undefined) => each?.kind === "tool" || each?.kind === "thinking" || each?.kind === "incoming" || each?.kind === "image";
     const gap = index > 0 && !(close(item) && close(items[index - 1]));
     const rows: Row[] = lines.map((line, at) => ({ line, bg, fold: folds.get(at) ?? null, itemId: item.id }));
+    pictures.forEach(({ line, indent, frame }, index) => {
+      for (let row = 0; row < frame.rows; row += 1) rows[line + row]!.picture = { frame, indent, row, id: `${item.id} ${index}` };
+    });
     return gap ? [{ line: [], bg: null, fold: null, itemId: item.id }, ...rows] : rows;
   }
 
@@ -258,7 +273,26 @@ export class TalkView {
       rows.slice(top, top + shown).forEach((each, at) => grid.put(area.x + pad + 2, y + at, each.text, look));
       if (focused && this.pickId === null) grid.cursor = { x: Math.min(area.x + area.width - 1, area.x + pad + 2 + col), y: y + row - top, shape: 6 };
       this.placed.push({ rect: { x: area.x, y, width: area.width, height: shown }, run: () => (this.pickId = null) });
-      for (const queued of (talk.state?.queued ?? []).slice(-3).reverse()) {
+      if (this.attached.length > 0) {
+        y -= 1;
+        let at = area.x + pad;
+        let left = 0;
+        this.attached.forEach((image, index) => {
+          const text = `▣ ${tr("chat.image_2", { index: index + 1 })} ✕`;
+          const wide = textWidth(text);
+          const rest = this.attached.length - index;
+          const room = area.x + area.width - at;
+          if (left > 0 || wide + (rest > 1 ? 5 : 0) > room) {
+            left ||= rest;
+            return;
+          }
+          grid.put(at, y, text, theme.on("teal"));
+          this.placed.push({ rect: { x: at, y, width: wide, height: 1 }, run: () => (this.attached = this.attached.filter((each) => each !== image)) });
+          at += wide + 2;
+        });
+        if (left > 0) grid.put(at, y, `+${left}`, theme.on("teal"));
+      }
+      for (const queued of [...(talk.state?.queued ?? []), ...this.later.map((text) => ({ text }))].slice(-3).reverse()) {
         y -= 1;
         grid.put(area.x + pad, y, cut(`⏳ ${queued.text.replace(/\s+/g, " ")}`, inner), theme.faint);
       }
@@ -284,6 +318,8 @@ export class TalkView {
       if (talk.state?.status === "exited" && !talk.ask) this.placed.push({ rect: { x: area.x, y, width: area.width, height: told.length }, run: () => talk.reopen() });
     }
     this.height = Math.max(0, y - area.y);
+    const most = Math.max(3, Math.min(MOST_PICTURE_ROWS, Math.floor(this.height * PICTURE_SHARE)));
+    this.looked = talk.album.on ? `${talk.album.stamp} ${most}` : "";
     this.view = {
       width: inner,
       cwd: talk.cwd,
@@ -292,10 +328,15 @@ export class TalkView {
       asked: (id) => talk.requests.some((request) => request.tool_use_id === id),
       shellRuns: (command) => !!talk.state?.background.some(({ kind, name }) => kind === "shell" && name === command),
       spin,
+      beside: (tool) => talk.transcript.shownBeside(tool),
+      frame: (url, indent) => talk.album.frame(url, { columns: Math.max(1, inner - indent), rows: most }),
     };
     const rows = this.window(this.height, this.view);
-    rows.forEach(({ line, bg, fold, itemId }, at) => {
+    const clip = { x: area.x + pad, y: area.y, width: inner, height: this.height };
+    const framed = new Map<string, { picture: NonNullable<Row["picture"]>; y: number }>();
+    rows.forEach(({ line, bg, fold, itemId, picture }, at) => {
       const row = area.y + at;
+      if (picture && !framed.has(picture.id)) framed.set(picture.id, { picture, y: row - picture.row });
       if (bg !== null) grid.fill({ x: area.x, y: row, width: area.width, height: 1 }, theme.on("text", bg));
       drawLine(grid, area.x + pad, row, tinted(line, bg), inner);
       if (fold) this.foldRows.set(row, fold);
@@ -304,6 +345,10 @@ export class TalkView {
         if (focused) grid.cursor = { x: area.x, y: row, shape: 2 };
       }
     });
+    for (const { picture, y: top } of framed.values()) {
+      const place = talk.album.place(picture.frame, clip.x + picture.indent, top);
+      if (place) grid.picture(place, clip);
+    }
     if (rows.length === 0 && talk.loaded && this.height > 1) grid.put(area.x + pad, area.y, cut(`${talk.agentName} · ${talk.cwd ?? ""}`, inner), theme.faint);
     if (this.anchor && this.height > 2) {
       const text = ` ↓ ${tr("tui.to_end")} `;
@@ -451,15 +496,34 @@ export class TalkView {
 
   submit(now = false): void {
     const text = this.editor.text.trim();
-    if (this.talk.state?.status === "exited" && !text) return this.talk.reopen();
-    if (!text) return;
+    const { attached: images, coming } = this;
+    const nothing = !text && images.length === 0 && coming.length === 0;
+    if (this.talk.state?.status === "exited" && nothing) return this.talk.reopen();
+    if (nothing) return;
     this.editor.set("");
     this.historyAt = null;
     this.toEnd();
     if (this.own(text)) return;
+    this.attached = [];
+    this.coming = [];
+    if (coming.length === 0 && !this.sending) return this.send(text, now, images);
+    this.later.push(text);
+    const turn = (this.sending ?? Promise.resolve()).then(async () => {
+      const got = await Promise.all(coming);
+      this.later.shift();
+      if (this.sending === turn) this.sending = null;
+      this.send([text, ...got.filter((each) => typeof each === "string" && each)].filter(Boolean).join(" "), now, [...images, ...got.filter((each) => typeof each !== "string")]);
+      this.hooks.changed();
+    });
+    this.sending = turn;
+  }
+
+  private send(text: string, now: boolean, images: Attached[]): void {
+    if (!text && images.length === 0) return;
     this.talk.send(text, now, (back) => {
       if (!this.editor.text) this.editor.set(back);
-    });
+      this.attached = [...images, ...this.attached];
+    }, images);
   }
 
   private foldable(): string[] {
@@ -634,15 +698,33 @@ export class TalkView {
       if (editor.moveRow(Math.max(2, this.width - 4), key === "up" ? -1 : 1)) return;
       if (key === "up" && !editor.text && (talk.state?.queued.length ?? 0) > 0) {
         void talk.unqueue().then((back) => {
-          editor.set([back, editor.text].filter(Boolean).join("\n"));
+          editor.set([back.text, editor.text].filter(Boolean).join("\n"));
+          this.attached = [...back.images, ...this.attached];
           hooks.changed();
         });
         return;
       }
       return this.recall(key === "up" ? -1 : 1);
     }
+    if (key === "backspace" && !editor.text && this.attached.length > 0) return void this.attached.pop();
     if (key === "backspace" && !editor.text && hooks.narrow()) return hooks.back();
     if (text || key.length > 1 || mods.ctrl || mods.alt) editor.key(press);
+  }
+
+  attach({ media_type, data }: Attached): void {
+    this.attached = [...this.attached, { media_type, data }];
+  }
+
+  attachWhen(reading: Promise<Attached | null>, otherwise = ""): void {
+    const coming: Promise<Attached | string> = reading.then((image) => (image ? { media_type: image.media_type, data: image.data } : otherwise), () => otherwise);
+    this.coming = [...this.coming, coming];
+    void coming.then((got) => {
+      if (!this.coming.includes(coming)) return;
+      this.coming = this.coming.filter((each) => each !== coming);
+      if (typeof got !== "string") this.attach(got);
+      else if (got) this.paste(got);
+      this.hooks.changed();
+    });
   }
 
   paste(text: string): void {

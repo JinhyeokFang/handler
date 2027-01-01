@@ -177,7 +177,7 @@ export interface HandlerConfig {
   remote: { manage_ssh_config: boolean };
   user: { name: string };
   links: { ticket_pattern: string; ticket_url: string; pull_url: string };
-  folders: { screenshots: string };
+  folders: { screenshots: string; rules: string[] };
   plugins: Record<string, Record<string, unknown>>;
 }
 
@@ -351,7 +351,7 @@ export function defaultConfig(): HandlerConfig {
     remote: { manage_ssh_config: true },
     user: { name: "" },
     links: { ticket_pattern: "", ticket_url: "", pull_url: "" },
-    folders: { screenshots: "" },
+    folders: { screenshots: "", rules: [] },
     plugins: {},
   };
 }
@@ -1029,7 +1029,7 @@ export function parseConfigText(content: string, current: HandlerConfig | null, 
     ["remote", (t) => readSimple("remote", t, base.remote, { manage_ssh_config: expectBool }, unknown)],
     ["user", (t) => readSimple("user", t, base.user, { name: expectString }, unknown)],
     ["links", (t) => readSimple("links", t, base.links, { ticket_pattern: expectPattern, ticket_url: expectString, pull_url: expectString }, unknown)],
-    ["folders", (t) => readSimple("folders", t, base.folders, { screenshots: expectString }, unknown)],
+    ["folders", (t) => readSimple("folders", t, base.folders, { screenshots: expectString, rules: expectStrings }, unknown)],
   ];
   for (const [name, read] of sections) {
     const value = table[name];

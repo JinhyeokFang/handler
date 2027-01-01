@@ -6,9 +6,13 @@ import { findAll, moveWord, paragraphRow, selectionText, cellsOf, isBlank, type 
 import { AFTER_IMAGE, moveAfterImage } from "@handler/shared/kitty-animation";
 import type { Grid, Rect } from "../grid.js";
 import { BLINK, BOLD, DEFAULT, DIM, HIDDEN, INVERSE, ITALIC, STRIKE, style, trueColor, UNDERLINE, withLook } from "../style.js";
+import { PaneImages, type Drawing } from "./images.js";
+import type { Scrolled } from "./layout.js";
 import { clusterWidth } from "../width.js";
 import { urlAround } from "../urls.js";
 
+const PLACEHOLDER = "\u{10EEEE}";
+const NO_DRAWING: Drawing = { draws: () => false, cell: () => ({ width: 10, height: 20 }) };
 const ENCODINGS = new Set([1005, 1006, 1015, 1016]);
 
 export interface CopyState {
@@ -46,6 +50,7 @@ export class PaneScreen {
   private up = 0;
   private held: IMarker | undefined;
   private kept: number | null = null;
+  private readonly images: PaneImages;
 
   constructor(
     readonly paneId: string,
@@ -54,6 +59,8 @@ export class PaneScreen {
     private readonly scrollbackBytes: number,
     private readonly changed: () => void,
     clipboard: (text: string) => void,
+    private readonly drawing: Drawing = NO_DRAWING,
+    again: () => void = () => undefined,
   ) {
     this.term = new headless.Terminal({ cols, rows, scrollback: scrollbackLines(scrollbackBytes, cols), allowProposedApi: true });
     this.term.loadAddon(new unicode11.Unicode11Addon() as never);
@@ -64,6 +71,7 @@ export class PaneScreen {
         return false;
       });
     }
+    this.images = new PaneImages(this.term, drawing, again);
     this.term.parser.registerCsiHandler(AFTER_IMAGE, (params) => moveAfterImage(this.term as never, params));
     this.term.parser.registerOscHandler(52, (payload) => {
       const [, data = ""] = payload.split(";");
@@ -93,7 +101,9 @@ export class PaneScreen {
   screen(data: string, cols: number, rows: number): void {
     this.fit(cols, rows);
     this.term.write("", () => (this.kept = this.up > 0 ? this.term.buffer.active.baseY - this.up : null));
+    this.images.forgetRest();
     this.term.write("\x1bc", () => {
+      this.images.clear();
       this.encoding = null;
       this.ready = true;
     });
@@ -101,7 +111,7 @@ export class PaneScreen {
   }
 
   output(data: string): void {
-    this.term.write(data, () => {
+    this.images.write(data, () => {
       this.stay();
       this.changed();
     });
@@ -149,6 +159,10 @@ export class PaneScreen {
     return true;
   }
 
+  scrolled(height: number): Scrolled {
+    return { most: this.term.buffer.active.baseY, offset: this.offset, rows: Math.min(this.term.rows, height) };
+  }
+
   private view(area: Rect): { top: number; left: number } {
     const { baseY, cursorX, cursorY } = this.term.buffer.active;
     const hidden = Math.max(0, this.term.rows - area.height);
@@ -179,10 +193,11 @@ export class PaneScreen {
         if (!line.getCell(left + x, cell)) break;
         const width = cell.getWidth();
         const text = cell.getChars() || " ";
-        if (width > 0 && x + width <= area.width) grid.set(area.x + x, area.y + y, text.charCodeAt(0) < 0x20 ? " " : text, clusterWidth(text) === 2 && width === 2 ? 2 : 1, cellStyle(cell));
+        if (width > 0 && x + width <= area.width) grid.set(area.x + x, area.y + y, text.charCodeAt(0) < 0x20 || text.startsWith(PLACEHOLDER) ? " " : text, clusterWidth(text) === 2 && width === 2 ? 2 : 1, cellStyle(cell));
         x += Math.max(1, width);
       }
     }
+    if (this.drawing.draws()) this.images.draw(grid, area, top, left);
     const mark = (range: TextRange, bg: number) => {
       for (let row = Math.max(top, range.start.row); row <= Math.min(top + area.height - 1, range.end.row); row += 1) {
         const from = Math.max(left, row === range.start.row ? range.start.col : 0);
@@ -315,6 +330,7 @@ export class PaneScreen {
   }
 
   dispose(): void {
+    this.images.clear();
     this.term.dispose();
   }
 }

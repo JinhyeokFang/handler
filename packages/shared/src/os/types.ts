@@ -16,5 +16,6 @@ export interface Os {
   socketAddress(path: string): string;
   socketInUse(path: string): string;
   treeAlive(pid: number): boolean;
+  ssh: { sharesOneConnection: boolean; settings(env?: NodeJS.ProcessEnv): string[]; needs(name: string): boolean };
   stopTree(pid: number, signal?: "SIGTERM" | "SIGKILL"): boolean;
 }

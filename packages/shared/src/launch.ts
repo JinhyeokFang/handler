@@ -132,7 +132,12 @@ export function openDaemonLog(): number {
   return log;
 }
 
+export function usesFarDaemon(): boolean {
+  return !!readEnv("REMOTE");
+}
+
 export async function ensureDaemon(timeoutMs = FIRST_START_MS): Promise<void> {
+  if (usesFarDaemon()) return;
   if (await isDaemonRunning()) return;
   if (serverBundleDir() !== null && (await startService())) return;
   const adopted = await loginEnvironment;
@@ -180,6 +185,7 @@ function entryBuildId(entry: string): string | null {
 }
 
 export async function upgradeDaemon(timeoutMs = 40_000): Promise<boolean> {
+  if (usesFarDaemon()) return false;
   const entry = daemonEntryPath();
   const expected = entryBuildId(entry);
   const pong = await requestOnce("ping");

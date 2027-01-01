@@ -58,9 +58,13 @@
 - **워크스페이스 설정**: 워크스페이스마다 색·아이콘·기본 폴더·계정·모델·effort·권한 모드·지침·알림 끄기를 정한다(`packages/shared/src/team.ts` `TeamSettings`). 설정 창의 「워크스페이스」 쪽이나 `handler workspace settings` 가 `workspace.update_settings` 로 저장하고, `session.json` 의 그 워크스페이스에 함께 남는다. 새 세션을 열 때만 적용한다. 이어 여는 세션은 원래 설정을 그대로 쓴다(`agent/runtime/host.ts` `withNewPaneDefaults`).
 - **검색**: 사이드바 맨 위 「검색」 단추, Shift 두 번, `prefix+f`(`handler.search.open`)가 `packages/app/src/renderer/search.ts` 의 화면을 연다. 보기 메뉴 「대화 찾기…」는 같은 화면을 「대화」만 고른 채로 연다. 검색, 옆 패널, 세션 복제는 본체의 기능이지만 동작과 칸은 플러그인과 같은 길로 부른다. ID 는 `handler.search`, `handler.side`, `handler.clone` 이고, 데몬은 `plugins/core-parts.ts`, 창은 `renderer/core-parts.ts` 에 있다. 플러그인이던 판에서 쓰던 단축키, 열린 칸, 저장한 기록이 그대로 이어진다.
   - 글자를 칠 때마다 바로 찾는다. 파일 목록(`ext.fs.tree`, 보고 있는 탭의 작업 폴더)은 탭을 옮길 때 미리 읽어 두고, 화면을 열면 다시 읽어 바꾼다. 대화(`ext.conversation.search`)와 플러그인이 더한 묶음은 두 글자부터 찾는다. 새 결과가 올 때까지 앞 결과를 그대로 두고, 그동안 앞 결과는 `⏎` 로 고르지 않는다. 그때 누른 `⏎` 는 기억했다가 새 결과가 오면 첫 줄을 연다(`entered`).
+  - 고른 줄을 오른쪽에서 미리 본다(창 폭이 1000px 보다 좁으면 아래). 1.5초마다 다시 읽는다. 대화 칸은 `ext.pane.talk` 로 마지막 말과 상태를, 터미널 칸은 `pane.read` 로 화면을 보이고, 플러그인 칸은 그 칸을 그대로 옮겨 보였다가 되돌려 놓는다. 파일은 그 줄 둘레를 보인다. 미리보기는 줄을 고르고 80ms 뒤에 따로 읽으므로 목록은 기다리지 않는다. `⌃O` 로 켜고 끄고, 끈 것은 `handler.search.preview` 에 남는다.
   - 대화 결과를 고르면 찾은 말이 있는 자리로 간다. 찾은 줄에 `uuid` 와 도구 결과면 `tool`(tool_use_id)을 싣고, 칸의 `show(uuid, tool)` 이 앞 대화까지 읽어 찾는다. 대화마다 보이는 줄은 나와 Claude 가 한 말이 도구 출력보다 먼저다(`searcher.ts` `spokenFirst`).
   - 대화는 색인에서 찾는다. 응답의 `indexed` 가 `false` 면 색인 없이 찾은 것이라 다음 입력부터 0.25초 기다렸다 묻는다. `indexing` 은 색인을 만드는 중일 때의 퍼센트이고 화면은 「색인 만드는 중 n%」를 보이며 2초마다 다시 찾는다.
+  - 다른 에이전트의 대화는 그 에이전트로 이어 연다(`agent.ui.open` 의 `agent`, `resume`). 그 에이전트의 프로그램이 없거나, 이어 여는 기능이 없거나, 보관한 대화면(`opens: false`) `ext.conversation.read` 로 기록만 읽는 화면을 연다.
 - **검색 색인**: `packages/daemon/src/search/`. 파일은 `~/.config/handler/search-index/v1.db`(본인만 읽음, SQLite FTS5 `trigram`)다. 대화 글의 사본은 넣지 않고 글자 색인과 원본 파일에서의 위치만 넣는다. 보일 글은 찾을 때 원본에서 읽는다. 파일을 지켜보고 넣는 일은 `file-indexer.ts`, 색인 프로세스와 찾는 스레드를 띄우는 일은 `index-runner.ts` 가 한다. 대화에 맞춘 것은 `indexer.ts`, `searcher.ts`, `store.ts` 에 있다.
+  - 에이전트마다 기록을 어디에 어떤 꼴로 두는지는 `talk-formats.ts` 에 있다. 공식 문서나 공개 소스로 꼴을 확인한 Claude, Codex, Gemini, Qwen Code, Pi, OMP, Kimi Code, Maki, Grok, Cline 을 읽는다. 한 줄이 메시지 하나인 파일은 `line` 으로 읽고, 통째로 읽어야 하는 파일(Cline, 옛 Gemini, 압축한 Codex)은 `whole` 로 읽는다. 통째로 읽는 파일은 색인에 위치 대신 메시지 순서를 넣는다. 하위 에이전트의 대화는 뺀다.
+  - OpenCode, Kilo Code, Hermes, MastraCode 는 대화를 SQLite 에 둔다. 색인에 넣지 않고 찾을 때마다 그 데이터베이스를 읽기 전용으로 열어 찾는다(`talk-stores.ts`). 이 일은 `stores-main.ts` 스레드가 하고, 60초 동안 쓰지 않으면 끝낸다.
   - `indexer-main.ts` 는 데몬이 `taskpolicy -b` 로 띄우는 자식 프로세스다. 최근에 바뀐 파일부터 넣고, 폴더를 지켜보다가 바뀐 파일만 다시 본다. 대화 기록은 읽은 위치부터 이어서 넣는다. 줄어들었거나, 읽은 곳 바로 앞 512바이트가 다르거나, 다른 파일로 바뀌었으면 그 파일만 다시 넣는다. 5분마다 전체 목록을 비교해 놓친 것을 맞춘다.
   - `searcher-main.ts` 는 데몬 안의 스레드다. 세 글자부터는 FTS5 가 이어진 글자를 그대로 찾는다. 두 글자 이하는 `trigram` 이 못 찾으므로 그 글자로 시작하는 세 글자 낱말을 `fts5vocab` 에서 뽑아 모두 찾는다. 글 끝의 두 글자도 걸리게 넣을 때 줄바꿈 두 개를 붙인다.
   - 두 데몬이 함께 돌아도 쓰기는 `begin immediate` 안에서 읽은 위치를 다시 확인하고 하므로 같은 줄이 두 번 들어가지 않는다. 깨졌으면 지우고 다시 만든다. 다른 프로세스가 파일을 바꿨는지는 inode 로 안다.
@@ -142,8 +146,9 @@
   - 이미 정한 설정과 단축키는 바꾸지 않고, 옮기지 못한 것은 이유와 함께 결과에 적는다. 도중에 실패하면 그때까지 더한 것을 거꾸로 지운다(`undo.ts`).
   - 가져온 워크스페이스는 `herdr-import.json` 에 적어 두 번 가져오지 않는다. 그 워크스페이스를 닫으면 다시 고를 수 있다.
   - Claude 는 대화를 복제해 이어 열고 원래 기록은 그대로 둔다. 플러그인의 설정과 자료는 없는 파일만 복사하고 폴더 권한은 원래 것을 따른다. pid, 잠금, 소켓 파일은 복사하지 않는다.
-- **Claude 프로필**: 플러그인이 `registerClaudeProfiles` 로 Claude 를 켤 때 쓸 설정 폴더와 환경 변수를 이름마다 줄 수 있다(`agent/runtime/profiles.ts`). 본체에는 프로필이 없고, 로그인 정보를 읽거나 쓰는 코드도 없다. 프로필이 있는 대화를 되살릴 때는 플러그인이 켜질 때까지 기다린다(`config.pluginsReady`). 그 플러그인이 없으면 기본 설정으로 몰래 열지 않고 까닭을 보인다.
-  - 프로필은 `session.json` 의 claude 인자에 `--handler-profile <이름>` 으로 저장한다. 사람이 고르지 않은 것은 `--handler-profile-auto` 를 붙여 구별한다. 옛 이름 `--handler-account(-auto)` 도 읽는다(`shared/src/legacy.ts`).
+- **예외 하나로 데몬이 끝나지 않게 하기**: 이벤트를 듣는 함수, 칸 정보에 값을 더하는 함수(`paneInfoHooks`), 1초마다 도는 칸별 확인은 `daemon.contain()` 안에서 돈다. 하나가 실패하면 기록하고 나머지를 이어 간다. 같은 오류는 한 번만 적는다. 아무도 받지 않은 약속의 실패는 `DaemonModules.rejected` 가 기록한다. 그 밖에 아무도 받지 않은 예외가 나면 저장하고 끝낸다.
+- **Claude 프로필**: 플러그인이 `registerClaudeProfiles` 로 Claude 를 켤 때 쓸 설정 폴더와 환경 변수를 이름마다 줄 수 있다(`agent/runtime/profiles.ts`). 본체에는 프로필이 없고, 로그인 정보를 읽거나 쓰는 코드도 없다. 프로필이 있는 대화를 되살릴 때는 플러그인이 켜질 때까지 기다린다(`config.pluginsReady`). 그 플러그인이 없으면 기본 설정으로 몰래 열지 않고 까닭을 보인다. 그 칸은 1초마다 다시 보고, 프로필이 생기면 저절로 이어 간다(`session.ts` `profileArrived`). 프로그램이 데몬 밖에서 계속 돌고 있던 칸은 플러그인이 없어도 그대로 이어 받는다. 플러그인을 켜는 사이에 연 새 칸은 다 켜진 뒤에 프로필을 고른다(`chooseProfile`).
+  - 프로필은 `session.json` 의 claude 인자에 `--handler-profile <이름>` 으로 저장한다. 사람이 고르지 않은 것은 `--handler-profile-auto` 를 붙여 구별한다. 플러그인이 `[pane.claude_flags]` 에 적은 옛 이름도 읽고, 그 플러그인이 꺼져 있어도 읽는다.
 - **바로 열기**: 세션마다 떠 있는 로컬 화면, PR, 만든 파일을 모아 사이드 「작업」 맨 위와 대시보드 칸 줄 아래에 보인다(`made.ts`, 읽는 규칙은 `made-reading.ts`, 창은 `renderer/made.ts`). 모델을 부르지 않는다.
   - 화면은 지금 듣고 있는 vite·next·webpack·rspack 포트만 보인다. 서버를 띄운 폴더의 git 저장소에서 그 세션이 이틀 안에 파일을 고쳤거나, 세션이 브라우저 도구로 그 포트를 열었거나, 세션의 명령이 도는 동안 뜬 서버일 때 그 세션의 것으로 본다. 주소에는 마지막으로 연 경로를 붙이고 물음표 뒤는 저장하지 않는다. `curl` 로 부른 것은 세지 않는다.
   - PR 은 `PullService` 가 아는 것을 쓴다. 열린 PR 과 하루 안에 병합하거나 닫은 PR 이다.

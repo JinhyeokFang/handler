@@ -119,6 +119,7 @@ type Held = (paneId: string) => boolean;
 type Skipped = (key: string) => boolean;
 
 const askSkip = (paneId: string, id: string) => `ask:${paneId}:${id}`;
+export const sameAskSkip = (paneId: string, { id, text }: AgentUiAsk) => `${askSkip(paneId, id)} ${text}`;
 export const NO_WAITINGS: PluginWaitings = { items: [], ready: true, hides: () => false };
 export const NO_TEAMS: PluginTeams = { member: () => null, missing: () => [] };
 export const requestSkip = (paneId: string, id = "") => `request:${paneId}:${id}`;
@@ -161,7 +162,7 @@ function waiting(snapshot: SessionSnapshot, held: Held, skipped: Skipped, more: 
 export function skipRemains(key: string, snapshot: SessionSnapshot, more: PluginWaitings): boolean {
   if (!key.startsWith("ask:") && !key.startsWith("request:")) return !more.ready || more.items.length === 0 || more.items.some((item) => item.key === key);
   return snapshot.panes.some(({ pane_id: paneId, agent_asks: asks = [], agent_requests: requests = [] }) => {
-    if (key.startsWith(askSkip(paneId, ""))) return asks.length === 0 || asks.some(({ id }) => key === askSkip(paneId, id));
+    if (key.startsWith(askSkip(paneId, ""))) return asks.length === 0 || asks.some(({ id }) => key === askSkip(paneId, id) || key.startsWith(`${askSkip(paneId, id)} `));
     return key.startsWith(requestSkip(paneId)) && (requests.length === 0 || requests.some(({ id }) => key === requestSkip(paneId, id)));
   });
 }

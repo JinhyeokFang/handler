@@ -23,6 +23,7 @@ export class SectionPlace {
   readonly element = document.createElement("div");
   private mounted: Mounted[] = [];
   private shown = false;
+  private readonly unlisten: () => void;
 
   constructor(
     private readonly slot: PluginSectionSlot,
@@ -32,7 +33,7 @@ export class SectionPlace {
     this.element.className = `plugin-sections plugin-sections-${slot}`;
     this.element.dataset.key = this.element.dataset.own = `plugin-sections-${slot}`;
     places.add(this);
-    onSectionsChanged(() => this.arrange());
+    this.unlisten = onSectionsChanged(() => this.arrange());
     this.arrange();
   }
 
@@ -47,6 +48,13 @@ export class SectionPlace {
     if (visible === this.shown) return;
     this.shown = visible;
     for (const { view } of this.mounted) view.shown?.(visible);
+  }
+
+  dispose(): void {
+    this.unlisten();
+    places.delete(this);
+    for (const { view } of this.mounted) view.dispose?.();
+    this.mounted = [];
   }
 
   states(): [string, unknown][] {

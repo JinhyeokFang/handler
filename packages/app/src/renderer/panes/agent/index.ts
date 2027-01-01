@@ -25,6 +25,7 @@ import { provideTalk } from "./pick.js";
 import { openFile } from "../../side/side.js";
 import { isModifierOnly, typedKey } from "../../keys.js";
 import { pickSessionFolder } from "../../folders.js";
+import { openLink } from "../../link-click.js";
 import { shortenHome } from "../../home.js";
 import { store } from "../../store.js";
 import { isFar, pathOf } from "../../far-panes.js";
@@ -528,7 +529,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
 
   function openOutput({ kind, target }: Output): void {
     if (kind === "file") openLinked(target, null, false);
-    else bridge.openExternal(target);
+    else openLink(paneId, target);
   }
 
   function openOutputs(): void {
@@ -1617,7 +1618,9 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     const anchor = (event.target as HTMLElement).closest("a");
     if (anchor?.getAttribute("href")) {
       event.preventDefault();
-      bridge.openExternal(anchor.getAttribute("href")!);
+      const url = anchor.getAttribute("href")!;
+      if (event.metaKey || event.ctrlKey) bridge.openExternal(url);
+      else openLink(paneId, url);
       return;
     }
     const head = (event.target as HTMLElement).closest(".ag-tool-head");

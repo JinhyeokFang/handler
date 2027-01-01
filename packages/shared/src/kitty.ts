@@ -6,7 +6,7 @@ const HELD_MAX_CHARS = 65 * 1024 * 1024;
 const MAX_PLACEMENTS = 4096;
 const PNG_HEAD_CHARS = 32;
 const PNG = 100;
-const MAX_SIDE = 10_000;
+export const MAX_SIDE = 10_000;
 export const IMAGE_MAX_BYTES = 64 * 1024 * 1024;
 const CONTROL_PAIR = /^([A-Za-z])=(-?[0-9]{1,10}|[A-Za-z])$/;
 const PLACEHOLDER = "\u{10EEEE}";

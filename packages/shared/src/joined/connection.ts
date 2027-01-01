@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { ApiError, type EventEnvelope, type PluginPaneInfo, type PopupInfo, type ResponseResult } from "@handler/shared";
+import { ApiError, type EventEnvelope, type PluginPaneInfo, type PopupInfo, type ResponseResult } from "../index.js";
 import { nameAll, nameId, nameTop, ownAll, placeOfId, placesIn } from "./names.js";
 import { shapeChats, shapeEvent, shapeSessions, shapeState } from "./shape.js";
 import type { FarPlace, FarPlaces, Peer, PeerEvents } from "./peer.js";

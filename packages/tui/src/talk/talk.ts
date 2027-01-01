@@ -1,9 +1,10 @@
 import { formatDate, tr } from "@handler/shared/i18n";
-import { AGENT_UI_EVENTS, AGENT_UI_METHODS, agentDisplayName, type AgentUiEarlierResult, type AgentUiHistoryResult, type AgentUiRequest, type AgentUiState, type AgentUiUnqueuedResult, type EventEnvelope } from "@handler/shared";
+import { AGENT_UI_EVENTS, AGENT_UI_METHODS, agentDisplayName, type AgentUiEarlierResult, type AgentUiHistoryResult, type AgentUiImage, type AgentUiRequest, type AgentUiState, type AgentUiUnqueuedResult, type EventEnvelope } from "@handler/shared";
 import { EarlierTalk } from "@handler/shared/talk/earlier";
 import { limitName, waitingText } from "@handler/shared/talk/limits";
 import { Pictures } from "@handler/shared/talk/pictures";
 import { Transcript, type Item } from "@handler/shared/talk/transcript";
+import { Album, type Look } from "../pictures/album.js";
 import { Ask, askFor, sdkAsk, trustAsk, type Links } from "./ask.js";
 
 type Json = Record<string, any>;
@@ -25,11 +26,12 @@ function dayAndTime(at: number): string {
   return formatDate(at, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-class NoPictures extends Pictures {
-  override url(): string {
-    return "";
-  }
+export interface TalkLook {
+  keeps(): boolean;
+  look(): Look | null;
 }
+
+const NO_LOOK: TalkLook = { keeps: () => false, look: () => null };
 
 const MODES = ["default", "acceptEdits", "plan", "auto"];
 const MODE_KEYS = {
@@ -49,7 +51,8 @@ function shortModel(model: string | null): string {
 const isSent = (item: Item) => item.kind === "user";
 
 export class Talk {
-  readonly transcript = new Transcript("", new NoPictures());
+  readonly album: Album;
+  readonly transcript: Transcript;
   state: AgentUiState | null = null;
   requests: AgentUiRequest[] = [];
   commands: SlashCommand[] = [];
@@ -71,7 +74,10 @@ export class Talk {
     private readonly request: Call,
     private readonly changed: () => void,
     private readonly link: Links = { opens: false, open: () => undefined },
+    look: TalkLook = NO_LOOK,
   ) {
+    this.album = new Album(() => look.look(), (params) => this.call(AGENT_UI_METHODS.image, params) as unknown as Promise<AgentUiImage>, changed);
+    this.transcript = new Transcript("", new Pictures((type, data) => (look.keeps() ? this.album.hold(type, data) : ""), this.album.drop));
     this.earlier = new EarlierTalk(this.source, false);
     void this.load();
   }
@@ -123,6 +129,7 @@ export class Talk {
   async load(): Promise<void> {
     const turn = ++this.loads;
     this.loaded = false;
+    this.album.retry();
     try {
       const history = (await this.call(AGENT_UI_METHODS.history, { pictures: "later" })) as unknown as AgentUiHistoryResult;
       if (turn !== this.loads || this.closed) return;
@@ -265,9 +272,9 @@ export class Talk {
     }
   }
 
-  send(text: string, now = false, back: (text: string) => void = () => undefined): void {
-    this.history = [...this.history.filter((each) => each !== text), text];
-    void this.call(AGENT_UI_METHODS.send, { text, images: [], typed: true, ...(now && this.busy ? { priority: "now" } : {}) }).catch((error: unknown) => {
+  send(text: string, now = false, back: (text: string) => void = () => undefined, images: AgentUiImage[] = []): void {
+    if (text) this.history = [...this.history.filter((each) => each !== text), text];
+    void this.call(AGENT_UI_METHODS.send, { text, images, typed: true, ...(now && this.busy ? { priority: "now" } : {}) }).catch((error: unknown) => {
       back(text);
       this.fail(error);
     });
@@ -279,12 +286,12 @@ export class Talk {
     return text;
   }
 
-  async unqueue(): Promise<string> {
+  async unqueue(): Promise<{ text: string; images: AgentUiImage[] }> {
     const result = (await this.call(AGENT_UI_METHODS.unqueue).catch((error: unknown) => {
       this.fail(error);
-      return { texts: [] };
+      return { texts: [], images: [] };
     })) as unknown as AgentUiUnqueuedResult;
-    return result.texts.join("\n");
+    return { text: result.texts.join("\n"), images: result.images ?? [] };
   }
 
   reopen(): void {
@@ -399,5 +406,6 @@ export class Talk {
     this.closed = true;
     this.earlier.close();
     this.transcript.dispose();
+    this.album.close();
   }
 }

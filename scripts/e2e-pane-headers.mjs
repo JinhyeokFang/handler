@@ -165,15 +165,13 @@ await step("A-15", async () => {
   await page.waitForSelector(".search-panel");
   await page.keyboard.type("하나");
   await page.waitForFunction(() => document.querySelector(".search-row.selected")?.textContent.includes("하나"));
-  await page.keyboard.press("Control+o");
-  await page.waitForSelector(".peek-frame .pane-agent", { timeout: 5000 });
-  const shown = await page.locator(".peek-frame .pane-agent").getAttribute("data-pane-id");
+  await page.waitForSelector(".search-preview .search-screen.chat", { timeout: 5000 });
+  const shown = await page.locator(".search-preview-head").innerText();
   const now = (await req("session.snapshot")).snapshot.focused_pane_id;
-  check("A-15 another pane is viewed in place and the focus stays", now === before && shown === one.pane_id, [before, now, shown]);
+  check("A-15 another pane is viewed in place and the focus stays", now === before && shown.includes("하나"), [before, now, shown]);
   await page.keyboard.press("Escape");
   await sleep(400);
-  check("A-15 Esc closes it", (await page.locator(".peek-frame").count()) === 0);
-  await page.keyboard.press("Escape");
+  check("A-15 Esc closes it", (await page.locator(".search-panel").count()) === 0);
 });
 
 await step("A-14", async () => {

@@ -123,6 +123,7 @@ export const HANDLER_GROUPS: HandlerGroup[] = [
     title: tr("settings.folders"),
     items: [
       { section: "folders", key: "screenshots", label: tr("settings.screenshots_folder"), help: tr("settings.shown_in_the_dashboards_library_you"), kind: "folder" },
+      { section: "folders", key: "rules", label: tr("settings.rule_folders"), help: tr("settings.rule_folders_help"), kind: "folders" },
     ],
   },
   {

@@ -7,6 +7,7 @@
   "main": "dist/index.js",
   "exports": {
     ".": "./dist/index.js",
+    "./phone": "./dist/phone/index.js",
     "./place": "./dist/place.js"
   },
   "dependencies": {

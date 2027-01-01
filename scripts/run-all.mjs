@@ -75,9 +75,14 @@ const TESTS = [
   node("e2e-herdr-plugins.mjs"),
   node("smoke-herdr-plugins.mjs"),
   node("smoke-plugin-daemon.mjs"),
+  node("smoke-phone.mjs"),
+  node("smoke-one-ssh.mjs"),
+  node("e2e-one-ssh.mjs"),
+  node("e2e-one-ssh.mjs", ["--shared"]),
   node("smoke-plugin-late-errors.mjs"),
   node("e2e-folder-keys.mjs"),
   node("e2e-search-keys.mjs"),
+  node("e2e-search-preview.mjs"),
   node("e2e-diff-review.mjs"),
   node("e2e-usage-window.mjs"),
   node("e2e-terminal-images.mjs"),
@@ -117,7 +122,7 @@ const SKIP = new Map([
   ["compat-herdr.mjs", "needs herdr 0.9.5"],
   ...(SSHD ? [] : [["e2e-far.mjs", NEEDS_SSHD], ["e2e-far-claude.mjs", NEEDS_SSHD]]),
 ]);
-const HELPERS = new Set(["test-env.mjs", "far-machine.mjs", "claude-pane-env.mjs", "mock-anthropic.mjs", "make-long-session.mjs", "run-all.mjs", "smoke-app.mjs", "package-mac.mjs", "package-desktop.mjs", "signing.mjs", "make-signing-cert.mjs", "gen-agent-manifests.mjs"]);
+const HELPERS = new Set(["test-env.mjs", "far-machine.mjs", "one-ssh.mjs", "note-window.mjs", "claude-pane-env.mjs", "mock-anthropic.mjs", "make-long-session.mjs", "run-all.mjs", "smoke-app.mjs", "package-mac.mjs", "package-desktop.mjs", "signing.mjs", "make-signing-cert.mjs", "gen-agent-manifests.mjs"]);
 
 const STEP_LIMIT_MS = 20 * 60_000;
 const QUIET_LIMIT_MS = 3 * 60_000;

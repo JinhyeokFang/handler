@@ -112,6 +112,7 @@ export class DaemonModules {
   private begin: () => void = () => undefined;
   private closed = false;
   private leaving = false;
+  private unsettled = 0;
   private plugins: InstalledPluginInfo[] = [];
   private readonly pluginListeners = new Set<() => void>();
 
@@ -126,13 +127,25 @@ export class DaemonModules {
     return this.settled();
   }
 
+  get settling(): boolean {
+    return this.unsettled > 0;
+  }
+
   private async settled(): Promise<void> {
     for (let waited: Promise<void> | null = null; waited !== this.queue; ) await (waited = this.queue);
   }
 
   expect(): void {
-    this.queue = new Promise((resolve) => (this.begin = resolve));
+    this.unsettled += 1;
+    this.queue = new Promise((resolve) => {
+      this.begin = () => {
+        this.unsettled -= 1;
+        this.begin = () => undefined;
+        resolve();
+      };
+    });
     process.on("uncaughtException", (error) => this.uncaught(error));
+    process.on("unhandledRejection", (reason) => this.rejected(reason));
   }
 
   problem(pluginId: string): string | null {
@@ -143,9 +156,17 @@ export class DaemonModules {
     if (this.stopped.delete(pluginId)) this.writeStopped();
   }
 
-  sync(plugins: InstalledPluginInfo[]): Promise<void> {
+  giveUp(): void {
     this.begin();
-    this.queue = this.queue.then(() => this.arrange(plugins)).catch((err: Error) => console.error(`daemon plugins: ${err.message}`));
+  }
+
+  sync(plugins: InstalledPluginInfo[]): Promise<void> {
+    this.unsettled += 1;
+    this.begin();
+    this.queue = this.queue
+      .then(() => this.arrange(plugins))
+      .catch((err: Error) => console.error(`daemon plugins: ${err.message}`))
+      .finally(() => (this.unsettled -= 1));
     return this.queue;
   }
 
@@ -365,9 +386,19 @@ export class DaemonModules {
     };
   }
 
+  private ownerOf(stack: string): [string, string] | undefined {
+    return [...this.folders].find(([folder]) => stack.includes(folder));
+  }
+
+  private rejected(reason: unknown): void {
+    const owner = this.ownerOf(String((reason as Error)?.stack ?? reason));
+    if (owner) this.failed(owner[1], "unhandled", reason);
+    else this.daemon.noteFailure("unhandled", reason);
+  }
+
   private uncaught(error: Error): void {
     const stack = String(error?.stack ?? error);
-    const owner = [...this.folders].find(([folder]) => stack.includes(folder));
+    const owner = this.ownerOf(stack);
     if (owner) {
       this.failed(owner[1], "uncaught", error);
       return;

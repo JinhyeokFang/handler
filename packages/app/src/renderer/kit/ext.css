@@ -399,7 +399,7 @@
 .hx-find-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -409,11 +409,13 @@
 
 .hx-find .terminal-find-input {
   flex: 1 1 200px;
-  min-width: 60px;
+  min-width: 0;
 }
 
 .hx-find .terminal-find-button {
   flex: none;
+  min-width: 24px;
+  padding: 0 4px;
 }
 
 ::highlight(hx-find) {

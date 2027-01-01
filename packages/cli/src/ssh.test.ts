@@ -25,6 +25,21 @@ test("ssh is left to the user's settings when managing is off", { skip: NO_SHARE
   assert.equal(managedSshConfigText(["/home/me/.ssh/config"]).split("\n")[0], 'Include "/home/me/.ssh/config"');
 });
 
+test("where a connection cannot be shared, ssh is told not to look for one", () => {
+  process.env.HANDLER_SSH_RELAY = "1";
+  try {
+    for (const manage of [true, false]) {
+      const args = sshArgs("me@host", {}, manage);
+      assert.ok(!args.includes("-S") && args.includes("ControlMaster=no") && args.includes("ControlPath=none") && args.includes("BatchMode=yes"));
+      assert.equal(args.includes("ServerAliveInterval=15"), !manage);
+    }
+    const asking = sshArgs("me@host", { interactive: true }, false);
+    assert.ok(!asking.includes("BatchMode=yes") && asking.includes("ServerAliveInterval=15"));
+  } finally {
+    delete process.env.HANDLER_SSH_RELAY;
+  }
+});
+
 test("handler does not open inside its own pane unless allowed", () => {
   assert.equal(nestedLaunchBlocked(false, { HANDLER_ENV: "1" }), true);
   assert.equal(nestedLaunchBlocked(true, { HANDLER_ENV: "1" }), false);
@@ -47,8 +62,8 @@ test("ports are added without reading the user's ssh settings", () => {
 test("every ssh the command line opens takes its settings from one place", () => {
   for (const name of ["machine", "remote"]) {
     const source = readFileSync(new URL(`../src/${name}.ts`, import.meta.url), "utf8");
-    const opened = source.match(/spawn(?:Sync)?\("ssh", [^\n]*/g) ?? [];
+    const opened = source.match(/spawn(?:Sync)?\(sshProgram\(\), [^\n]*/g) ?? [];
     assert.ok(opened.length > 0);
-    for (const line of opened) assert.ok(line.includes("...sshArgs(") || line.includes("sshForwardArgs(") || /\("ssh", args,/.test(line), line);
+    for (const line of opened) assert.ok(line.includes("...sshArgs(") || line.includes("sshForwardArgs(") || /\(sshProgram\(\), args,/.test(line), line);
   }
 });

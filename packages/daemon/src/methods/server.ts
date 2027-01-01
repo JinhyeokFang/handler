@@ -138,7 +138,7 @@ export function registerServerMethods(daemon: Daemon): void {
 
     "session.snapshot": () => ({ type: "session_snapshot", snapshot: daemon.snapshot() }),
 
-    "client.state": () => ({ type: "client_state", snapshot: daemon.snapshot(), tab_layouts: daemon.tabLayouts(), ui_state: daemon.state.uiState(), clients: daemon.attachedClients }),
+    "client.state": () => ({ type: "client_state", snapshot: daemon.snapshot(), tab_layouts: daemon.tabLayouts(), ui_state: daemon.state.uiState(), clients: daemon.attachedClients, pane_sizes: daemon.paneSizes(), stamp: daemon.stateStamp() }),
 
     "tab.set_area": (params) => {
       requireTab(daemon, reqStr(params, "tab_id"));

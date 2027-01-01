@@ -32,6 +32,7 @@ import {
   setConfigText,
   unmaskText,
   upgradeDaemon,
+  usesFarDaemon,
   pluginTexts,
   useLanguage,
   windowEnvironment,
@@ -54,8 +55,8 @@ import { dropPrefs, readPrefs, writePref } from "./prefs.js";
 import { tellSeen, watchScreen } from "./seen.js";
 import { readSheet } from "./sheet.js";
 import { far, farAt, farOfContext, followMachines, hurryMachine, machineStates, MOST_SENT, stopMachines, withFar } from "./far.js";
-import { farSeat, type FarSeat } from "./joined/connection.js";
-import type { Peer } from "./joined/peer.js";
+import { farSeat, type FarSeat } from "@handler/shared/joined/connection";
+import type { Peer } from "@handler/shared/joined/peer";
 import { followVersions, installVersion, lookForVersion, type NewVersion } from "./updates.js";
 import { storageFolders, trashOldFiles } from "./storage.js";
 import { eventCombos, matchesCombo, type Combo } from "../renderer/keys.js";
@@ -96,7 +97,7 @@ let arriving = arrivalToken !== null;
 desktop.start();
 if (arriving) desktop.background(true);
 const sharesWindow = os.name !== "macos" && !readEnv("REMOTE") && !readEnv("SESSION");
-const opensThroughDaemon = os.name !== "macos" && app.isPackaged && !steered();
+const opensThroughDaemon = os.name !== "macos" && !usesFarDaemon() && app.isPackaged && !steered();
 const start = opensThroughDaemon ? await receivePass() : null;
 const pass = start?.pass ?? null;
 if (start && !start.opened) await askDaemonToOpen();

@@ -217,7 +217,7 @@ export interface PluginDashboard {
 
 export interface PluginWorkspaceKind {
   kind: string;
-  screen: string;
+  screen?: string;
   title: string;
   words: string[];
   texts: { rename: string; close: string; newTab: string; message?: string };

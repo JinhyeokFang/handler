@@ -1,5 +1,5 @@
 import type { AgentUiLaterPicture, AgentUiMessage } from "@handler/shared";
-import { pictureSize } from "./picture-size.js";
+import { pictureSize } from "@handler/shared/talk/picture-size";
 
 type Json = Record<string, any>;
 
