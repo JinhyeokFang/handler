@@ -221,12 +221,13 @@ async function openTerminalPane(daemon: Daemon, host: PluginHost, plugin: Instal
   const given = launchEnv(params);
   const focus = params.focus === true || placement === "zoomed" || placement === "overlay";
   const cwd = optStr(params, "cwd") ?? plugin.plugin_root;
+  const folder = optStr(params, "folder");
   const argv = [programIn(plugin.plugin_root, pane.command[0]!), ...pane.command.slice(1)];
   const info: PluginPaneInfo = { plugin_id: plugin.plugin_id, entrypoint_id: pane.id, placement };
   const snapshot = daemon.snapshot();
   const environment = (context: PluginInvocationContext) => {
     ensurePluginUserDirs(plugin.plugin_id);
-    const env = host.runtime.paneEnvironment(plugin, pane.id, cwd, given, context);
+    const env = host.runtime.paneEnvironment(plugin, pane.id, cwd, given, folder ? { ...context, workspace_cwd: folder } : context);
     requireProgram(argv[0]!, env);
     return env;
   };
@@ -320,7 +321,7 @@ async function openPluginPane(daemon: Daemon, host: PluginHost, params: Params):
   const snapshot = daemon.snapshot();
   const anchor = targetParam ?? snapshot.focused_pane_id;
   const context = (anchor ? contextForPane(snapshot, anchor, "plugin-pane") : null) ?? currentContext(snapshot, "plugin-pane");
-  const cwd = optStr(params, "cwd") ?? plugin.plugin_root;
+  const cwd = optStr(params, "cwd") ?? optStr(params, "folder") ?? plugin.plugin_root;
   const info: PluginPaneInfo = {
     plugin_id: plugin.plugin_id,
     entrypoint_id: manifestPane.id,

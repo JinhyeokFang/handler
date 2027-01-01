@@ -217,7 +217,7 @@ command = "my.hello.open"
 | `placement` | | `"overlay"`(지금 칸을 덮고, 닫으면 되돌림), `"popup"`(가운데 겹창), `"split"`, `"tab"`, `"zoomed"`. 없으면 `"overlay"` |
 | `width`, `height` | | `popup` 만. 글자 칸 수(`64`)나 비율(`"74%"`) |
 | `data` | | `plugin.pane.call` 이 실행할 명령. 새로 만들 때는 `[[methods]]` 를 쓴다 |
-| `command` | | 칸에서 돌릴 터미널 프로그램과 인자. 적으면 `registerView` 의 화면 대신 이 프로그램이 터미널에 뜬다 |
+| `command` | | 칸에서 돌릴 터미널 프로그램과 인자. 적으면 `registerView` 의 화면 대신 이 프로그램이 터미널에 뜬다. `--cwd` 를 주지 않으면 플러그인 폴더에서 돈다. 새 탭 목록이나 `openTab` 으로 열면 워크스페이스의 폴더가 `HANDLER_PLUGIN_CONTEXT_JSON` 의 `workspace_cwd` 에 있다 |
 | `description`, `platforms` | | 설명, 되는 운영체제 |
 
 칸은 `api.request("plugin.pane.open", { plugin_id: api.id, entrypoint: "board" })` 나 `handler plugin pane open --plugin <ID> --entrypoint <칸>` 으로 연다. 겹창은 한 번에 하나만 뜬다.

@@ -142,7 +142,7 @@ function uiOf(plugin: Active): PluginUi {
     },
     openTab: async (entrypoint, params = {}, workspaceId = null) => {
       const workspace = workspaceId ?? teamInView()?.workspace_id;
-      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspace, focus: true, params, cwd: folderFor(store.snapshot, workspace) ?? undefined });
+      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspace, focus: true, params, folder: folderFor(store.snapshot, workspace) });
     },
     openConversation: (sessionId, cwd = null) => openConversation(sessionId, cwd),
     openSettings: () => openSettingsPage("plugins", undefined, plugin.entry.name),

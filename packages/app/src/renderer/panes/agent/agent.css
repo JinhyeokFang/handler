@@ -1404,18 +1404,17 @@ button.ag-notice.error:not(.ag-pill) {
   overflow-y: auto;
 }
 
-@container ag-pane (max-height: 460px) {
-  .ag-transcript:has(~ .ag-dialog-area > :is(.ag-permission, .ag-plan)) {
-    padding-top: 0;
-    padding-bottom: 0;
+@container ag-pane (max-height: 545px) {
+  .ag-dialog-area:has(> .ag-permission .ag-choice:nth-child(4)) {
+    margin-bottom: 8px;
   }
 
-  .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
-    max-height: none;
+  .ag-dialog-area:has(> .ag-permission .ag-choice:nth-child(4)) ~ .ag-composer {
+    display: none;
   }
 }
 
-@container ag-pane (max-height: 460px) {
+@container ag-pane (max-height: 510px) {
   .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
     margin-bottom: 8px;
   }
@@ -1430,13 +1429,39 @@ button.ag-notice.error:not(.ag-pill) {
   flex: none;
 }
 
+.ag-plan > .ag-plan-editor {
+  height: 200px;
+}
+
+.ag-dialog-area:has(> .ag-plan > .ag-plan-editor:not([hidden])) {
+  max-height: none;
+}
+
 @container ag-pane (max-height: 640px) {
   .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
     max-height: none;
   }
 }
 
+@container ag-pane (max-height: 680px) {
+  .ag-dialog-area:has(> .ag-plan > .ag-plan-editor:not([hidden])) {
+    margin-bottom: 8px;
+  }
+
+  .ag-dialog-area:has(> .ag-plan > .ag-plan-editor:not([hidden])) ~ .ag-composer {
+    display: none;
+  }
+}
+
 @container ag-pane (max-height: 560px) {
+  .ag-dialog-area:has(> .ag-permission > .ag-note:not([hidden])) {
+    margin-bottom: 8px;
+  }
+
+  .ag-dialog-area:has(> .ag-permission > .ag-note:not([hidden])) ~ .ag-composer {
+    display: none;
+  }
+
   .pane-agent:has(> .ag-dialog-area > :is(.ag-permission, .ag-plan)) > .ag-composer {
     flex-shrink: 0;
   }

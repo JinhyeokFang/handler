@@ -217,7 +217,7 @@ command = "my.hello.open"
 | `placement` | | `"overlay"` (covers the current pane until closed), `"popup"` (centered window), `"split"`, `"tab"`, `"zoomed"`. `"overlay"` if left out |
 | `width`, `height` | | `popup` only. A number of terminal cells (`64`) or a percentage (`"74%"`) |
 | `data` | | Command that `plugin.pane.call` runs. Use `[[methods]]` for new plugins |
-| `command` | | Terminal program and arguments to run in the pane. If set, this program opens in a terminal instead of the `registerView` screen |
+| `command` | | Terminal program and arguments to run in the pane. If set, this program opens in a terminal instead of the `registerView` screen. It runs in the plugin folder unless you pass `--cwd`. When it is opened from the new tab list or with `openTab`, the folder of the workspace is `workspace_cwd` in `HANDLER_PLUGIN_CONTEXT_JSON` |
 | `description`, `platforms` | | Description, and operating systems that work |
 
 Open a pane with `api.request("plugin.pane.open", { plugin_id: api.id, entrypoint: "board" })` or `handler plugin pane open --plugin <ID> --entrypoint <pane>`. Only one popup can be open at a time.
