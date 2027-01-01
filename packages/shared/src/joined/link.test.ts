@@ -14,7 +14,7 @@ test("a socket path from another computer may hold only plain letters, so ssh ha
 });
 
 test("ssh is given only the variables it needs", () => {
-  assert.deepEqual(sshEnvironment({ HOME: "/h", PATH: "/bin", SSH_AUTH_SOCK: "/s", LC_ALL: "C", AWS_SECRET_ACCESS_KEY: "x", ANTHROPIC_API_KEY: "y", HANDLER_SOCKET_PATH: "/z" }), { HOME: "/h", PATH: "/bin", SSH_AUTH_SOCK: "/s", LC_ALL: "C" });
+  assert.deepEqual(sshEnvironment({ HOME: "/h", PATH: "/bin", SSH_AUTH_SOCK: "/s", LC_ALL: "C", AWS_SECRET_ACCESS_KEY: "x", ANTHROPIC_API_KEY: "y", HANDLER_SOCKET_PATH: "/z" }), { HOME: "/h", PATH: "/bin", SSH_AUTH_SOCK: "/s", ...(process.platform === "win32" ? {} : { LC_ALL: "C" }) });
 });
 
 test("the answer of the first look is read even when a login greeting comes before it", () => {

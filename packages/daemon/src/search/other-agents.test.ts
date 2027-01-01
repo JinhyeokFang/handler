@@ -34,8 +34,9 @@ function place(t: TestContext) {
   const before = Object.fromEntries([homeKey, ...WORDS].map((key) => [key, process.env[key]]));
   for (const key of WORDS) if (key !== "PATH") delete process.env[key];
   process.env[homeKey] = home;
+  const opened: { close(): void }[] = [searchIndex.stores];
   t.after(async () => {
-    searchIndex.stores.close();
+    for (const each of opened) each.close();
     for (const [key, value] of Object.entries(before)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -46,7 +47,7 @@ function place(t: TestContext) {
     mkdirSync(dirname(join(home, path)), { recursive: true });
     writeFileSync(join(home, path), text);
   };
-  return { home, put };
+  return { home, put, opened };
 }
 
 function writeTalks(put: (path: string, text: string | Buffer) => void) {
@@ -126,7 +127,7 @@ const STORES: [string, string, string, string | null][] = [
 const sorted = <T extends unknown[]>(rows: T[]) => [...rows].sort((a, b) => `${a[0]} ${a[1]}`.localeCompare(`${b[0]} ${b[1]}`));
 
 test("talks kept by other agents are in the index with their agent, title and folder", async (t) => {
-  const { home, put } = place(t);
+  const { home, put, opened } = place(t);
   writeTalks(put);
   put(".codex/archived_sessions/rollout-2026-12-01T00-00-00-broken.jsonl.zst", "umbrella");
   put(".codex/sessions/rollout-2026-12-01T00-00-00-odd.jsonl", lines({ type: "session_meta" }, { type: "response_item" }, { timestamp: AT, type: "response_item", payload: { type: "message", role: "user", content: 7 } }));
@@ -139,7 +140,7 @@ test("talks kept by other agents are in the index with their agent, title and fo
   let ready = false;
   const indexer = new Indexer(path, (state) => (ready = state.state === "ready"));
   const searcher = new Searcher(path);
-  t.after(() => [indexer, searcher].forEach((each) => each.close()));
+  opened.push(indexer, searcher);
   indexer.start();
   for (let wait = 0; !ready && wait < 500; wait += 1) await new Promise((resolve) => setTimeout(resolve, 20));
   const { sessions } = searcher.chats({ query: "umbrella", limit: 40, perSession: 3, path: null })!;
