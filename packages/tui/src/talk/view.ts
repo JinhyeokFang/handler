@@ -503,7 +503,8 @@ export class TalkView {
     this.editor.set("");
     this.historyAt = null;
     this.toEnd();
-    if (this.own(text)) return;
+    const waits = this.sending !== null && /^\/plan\s+\S/.test(text);
+    if (images.length === 0 && coming.length === 0 && !waits && this.own(text)) return;
     this.attached = [];
     this.coming = [];
     if (coming.length === 0 && !this.sending) return this.send(text, now, images);
@@ -521,7 +522,7 @@ export class TalkView {
   private send(text: string, now: boolean, images: Attached[]): void {
     if (!text && images.length === 0) return;
     this.talk.send(text, now, (back) => {
-      if (!this.editor.text) this.editor.set(back);
+      this.editor.set([back, this.editor.text].filter(Boolean).join("\n"));
       this.attached = [...images, ...this.attached];
     }, images);
   }

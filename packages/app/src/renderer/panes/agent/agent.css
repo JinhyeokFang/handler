@@ -1360,70 +1360,124 @@ button.ag-notice.error:not(.ag-pill) {
   outline: none;
 }
 
-.ag-dialog-area:has(> .ag-permission) {
+.ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
   display: flex;
   flex-direction: column;
   max-height: max(72%, 260px);
 }
 
+.ag-plan,
 .ag-permission {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.ag-permission {
   border-color: color-mix(in srgb, var(--ag-accent) 45%, var(--ag-sep));
 }
 
-.ag-permission > * {
+:is(.ag-permission, .ag-plan) > * {
   flex: none;
 }
 
-.ag-permission > .ag-dialog-content {
+:is(.ag-permission > .ag-dialog-content, .ag-plan > .ag-plan-body) {
   flex: 0 10000 auto;
   min-height: 24px;
   margin-bottom: 6px;
   overflow-y: auto;
 }
 
-.ag-permission > .ag-choices {
+:is(.ag-permission, .ag-plan) > .ag-choices {
   flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
 }
 
-.ag-permission > .ag-choices > .ag-choice {
+:is(.ag-permission, .ag-plan) > .ag-choices > .ag-choice {
   flex: none;
 }
 
-.pane-agent:has(> .ag-dialog-area > .ag-permission) > :is(.ag-activity, .ag-todos, .ag-queue, .ag-composer) {
+.pane-agent:has(> .ag-dialog-area > :is(.ag-permission, .ag-plan)) > :is(.ag-activity, .ag-todos, .ag-queue, .ag-composer) {
   flex-shrink: 10000;
   min-height: 0;
   overflow-y: auto;
 }
 
-@container ag-pane (max-height: 420px) {
-  .ag-transcript:has(~ .ag-dialog-area > .ag-permission) {
+@container ag-pane (max-height: 460px) {
+  .ag-transcript:has(~ .ag-dialog-area > :is(.ag-permission, .ag-plan)) {
     padding-top: 0;
     padding-bottom: 0;
   }
 
-  .ag-dialog-area:has(> .ag-permission) {
+  .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
+    max-height: none;
+  }
+}
+
+@container ag-pane (max-height: 460px) {
+  .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
+    margin-bottom: 8px;
+  }
+
+  .ag-todos:has(~ .ag-dialog-area > :is(.ag-permission, .ag-plan)),
+  .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) ~ .ag-composer {
+    display: none;
+  }
+}
+
+.ag-plan > .ag-choices {
+  flex: none;
+}
+
+@container ag-pane (max-height: 640px) {
+  .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
     max-height: none;
   }
 }
 
 @container ag-pane (max-height: 560px) {
-  .ag-dialog-area:has(> .ag-permission) {
-    margin-bottom: 8px;
+  .pane-agent:has(> .ag-dialog-area > :is(.ag-permission, .ag-plan)) > .ag-composer {
+    flex-shrink: 0;
   }
 
-  .ag-todos:has(~ .ag-dialog-area > .ag-permission),
-  .ag-dialog-area:has(> .ag-permission) ~ .ag-composer {
+  .ag-transcript:has(~ .ag-dialog-area > :is(.ag-permission, .ag-plan)) {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .ag-plan > .ag-dialog-desc {
     display: none;
+  }
+
+  .ag-plan > .ag-plan-body {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+
+  .ag-plan > .ag-plan-body :is(h1, h2, h3) {
+    margin: 0;
+    font-size: inherit;
+  }
+}
+
+@container ag-pane (max-height: 420px) {
+  .ag-plan {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .ag-plan > :is(.ag-dialog-question, .ag-hint) {
+    display: none;
+  }
+
+  .ag-plan > .ag-plan-body {
+    min-height: 34px;
   }
 }
 
 @container ag-pane (max-height: 260px) {
-  .ag-dialog-area:has(> .ag-permission) {
+  .ag-dialog-area:has(> :is(.ag-permission, .ag-plan)) {
     margin-top: 2px;
     margin-bottom: 2px;
   }
@@ -1432,12 +1486,12 @@ button.ag-notice.error:not(.ag-pill) {
     padding: 4px 12px;
   }
 
-  .ag-permission > .ag-dialog-content {
+  :is(.ag-permission > .ag-dialog-content, .ag-plan > .ag-plan-body) {
     margin-bottom: 2px;
   }
 
-  .ag-footer:has(~ .ag-dialog-area > .ag-permission),
-  .ag-sent:has(~ .ag-dialog-area > .ag-permission),
+  .ag-footer:has(~ .ag-dialog-area > :is(.ag-permission, .ag-plan)),
+  .ag-sent:has(~ .ag-dialog-area > :is(.ag-permission, .ag-plan)),
   .ag-permission > .ag-hint {
     display: none;
   }

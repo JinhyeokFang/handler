@@ -379,7 +379,7 @@ const scenarios = {
     const paneId = await talkPane(env);
     const tui = t.open(40, 20);
     const first = await tui.wait(/Claude Code · 시험 팀/);
-    check("the agent list comes first", /─ Agents/.test(first) && first.indexOf("Agents") < first.indexOf("워크스페이스"));
+    check("the agent list comes first", /─ 에이전트/.test(first) && first.indexOf("에이전트") < first.indexOf("워크스페이스"));
     await t.shot(tui, "S2-40x20-list.png", "40×20: agent list");
     await tui.tapText("Claude Code · 시험 팀", 400);
     await tui.wait(/할 일을 입력/);
@@ -413,11 +413,11 @@ const scenarios = {
     check("list of models", /모델/.test(await tui.text()), await tui.text());
     await tui.key("\x1b", 200);
     await tui.key("\x7f", 400);
-    check("backspace in an empty input box goes to the list", /─ Agents/.test(await tui.text()));
+    check("backspace in an empty input box goes to the list", /─ 에이전트/.test(await tui.text()));
     await tui.key("1", 400);
     check("a number opens it again", /답: 안녕하세요/.test(await tui.text()) || /SLOW/.test(await tui.text()));
     await tui.tapText("목록", 300);
-    check("the list button goes back", /─ Agents/.test(await tui.text()));
+    check("the list button goes back", /─ 에이전트/.test(await tui.text()));
     await tui.tapText("· 1", 100).catch(() => undefined);
     await tui.key("2", 500);
     await tui.type("echo shell-$((3*3))");
@@ -642,7 +642,7 @@ const scenarios = {
     await sleep(800);
     const wide = await cols();
     const tui = t.open(40, 20);
-    await tui.wait(/─ Agents/);
+    await tui.wait(/─ 에이전트/);
     check("pane width of the window while the phone shows the list", wide > 80 && (await cols()) === wide, String(wide));
     await tui.key("2", 700);
     check("opening the pane on the phone gives the phone's width", (await cols()) === 40);
@@ -822,7 +822,7 @@ const scenarios = {
     await tui.wait(/again-kept/);
     check("the shell continues in the same place", pids.length > 0);
     const slow = t.open(40, 20, {}, 150);
-    await slow.wait(/─ Agents/);
+    await slow.wait(/─ 에이전트/);
     await slow.key("2", 1000);
     const before = slow.bytes;
     await t.call("pane.send_text", { pane_id: shell, text: "for i in $(seq 1 60000); do echo line-$i; done\r" });
@@ -856,7 +856,7 @@ const scenarios = {
     };
     check("width with only the window", (await cols()) === 150);
     const tui = t.open(40, 20);
-    await tui.wait(/─ (?:Agents|열린)/);
+    await tui.wait(/─ (?:에이전트|열린)/);
     check("the window's pane stays while only the list is viewed", (await cols()) === 150);
     await tui.key("1", 600);
     check("opening the pane on the phone gives it the phone's width", (await cols()) === 40, JSON.stringify(limits));
@@ -1013,7 +1013,7 @@ const scenarios = {
     const enter = () => new FakeTerminal(far.client, ["-tt", "tui-box", ". ~/.profile; TERM=xterm-256color SSH_CONNECTION=1 handler"], { cols: 40, rows: 20, cwd: t.home, env: { ...process.env, TERM: "xterm-256color" } });
     try {
       let phone = enter();
-      await phone.wait(/─ (?:Agents|열린)/, 20_000);
+      await phone.wait(/─ (?:에이전트|열린)/, 20_000);
       check("over ssh the daemon starts if needed and connects", true);
       await phone.tapText("2 · 1", 100).catch(() => undefined);
       await phone.key("1", 800);
@@ -1025,7 +1025,7 @@ const scenarios = {
       check("cutting the connection ends the screen", phone.exit !== null);
       far.mend();
       phone = enter();
-      await phone.wait(/─ (?:Agents|열린)/, 20_000);
+      await phone.wait(/─ (?:에이전트|열린)/, 20_000);
       await phone.key("1", 800);
       await phone.type("echo $SSHTEST-again\r");
       await phone.wait(/남음-again/);

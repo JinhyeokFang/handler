@@ -1,7 +1,8 @@
 import { tr } from "@handler/shared/i18n";
 import { prefs } from "./prefs.js";
 import { h, pushLayer, type Layer } from "./layers.js";
-import { pluginTabEntries } from "./plugin-host.js";
+import { workingLabels } from "./keys.js";
+import { namedActions, pluginTabEntries, resolveActionId } from "./plugin-host.js";
 import { iconMarkup } from "./plugin-screens.js";
 import { newTabViews } from "./side/tab.js";
 import { store } from "./store.js";
@@ -74,8 +75,10 @@ export function choosePaneKind(opts: { anchor: HTMLElement | null; title: string
   if (opts.viewsFor !== undefined) options.push(...withKeys(viewsFor(opts.viewsFor), [...options.map(({ key }) => key)]).map(({ view, ...rest }) => ({ ...rest, choice: { view } })));
   const lastView = options.length;
   if (opts.commands) {
-    (store.keymap?.commands ?? []).slice(0, 7).forEach((command, index) => {
-      options.push({ key: String(index + 3), label: command.command.command, detail: `${command.command.type} · ${command.label}`, image: iconElement(ICONS.more), choice: { command: index } });
+    const titles = new Map(namedActions().map(({ id, title }) => [id, title]));
+    (store.keymap?.commands ?? []).slice(0, 7).forEach(({ command, bindings }, index) => {
+      const known = command.type === "plugin_action" ? titles.get(resolveActionId(command.command)) : undefined;
+      options.push({ key: String(index + 3), label: known ?? command.description ?? command.command, detail: workingLabels(store.keymap!, bindings).join(" / "), image: iconElement(ICONS.more), choice: { command: index } });
     });
   }
   let selected = Math.max(0, options.findIndex((o) => "kind" in o.choice && o.choice.kind === lastKind()));

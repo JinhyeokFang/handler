@@ -639,7 +639,7 @@ export class App {
   }
 
   private mobileRows() {
-    return mobileRows(this.store, { open: (paneId) => this.open(paneId), newTab: () => this.newPane("tab"), newWorkspace: () => this.newPane("workspace"), menu: () => this.openMenu() }, this.sidebar.machines);
+    return mobileRows(this.store, { open: (paneId) => this.open(paneId), newTab: () => this.newPane("tab"), newWorkspace: () => this.newPane("workspace"), menu: () => this.openMenu(), reach: (place) => this.reach(place) }, this.sidebar.machines);
   }
 
   private barKeys(): BarKey[] {
@@ -943,11 +943,17 @@ export class App {
     else this.openMenu();
   }
 
-  private foldMachine(place: string): void {
+  private reach(place: string): boolean {
     const machine = this.sidebar.machines.find((each) => each.place === place);
-    if (!machine) return;
+    if (!machine) return false;
     if (machine.status !== "reachable") this.machines.hurry(machine.id);
     if (machine.error) this.toast(`${tr("window.couldnt_connect_to", { label: machine.label })} · ${machine.error}`, "red");
+    else if (machine.status !== "reachable") this.toast(`${machine.label} · ${machineText(machine)}`, "yellow");
+    return true;
+  }
+
+  private foldMachine(place: string): void {
+    if (!this.reach(place)) return;
     const { folded } = this.sidebar;
     if (!folded.delete(place)) folded.add(place);
     this.kept.save({ folded: [...folded] });

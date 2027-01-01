@@ -4,7 +4,7 @@ import type { Grid, Rect } from "../grid.js";
 import { panesOf, type Store } from "../store.js";
 import type { Theme } from "../theme.js";
 import { cut, textWidth } from "../width.js";
-import { machineText } from "./sidebar.js";
+import { machineNote } from "./sidebar.js";
 import { paneGist, statusColor, statusMark, statusText } from "./marks.js";
 
 export interface MobileRow {
@@ -21,6 +21,7 @@ export interface MobileActions {
   newTab(): void;
   newWorkspace(): void;
   menu(): void;
+  reach(place: string): void;
 }
 
 export function mobileRows(store: Store, actions: MobileActions, machines: MachineState[] = []): MobileRow[] {
@@ -50,7 +51,11 @@ export function mobileRows(store: Store, actions: MobileActions, machines: Machi
     return [row, ...panes.map((paneId): MobileRow => ({ kind: "row", label: `  └ ${store.pane(paneId)?.label ?? paneGist(store.pane(paneId)!)}`, detail: "", mark: null, current: paneId === focused, run: open(paneId) }))];
   });
   const waiting = new Map(machines.map((machine) => [machine.place, machine]));
-  const machineRow = (machine: MachineState) => heading([machine.label, machineText(machine)].filter(Boolean).join(" · "));
+  const machineRow = (machine: MachineState): MobileRow => {
+    const state = machineNote(machine);
+    if (!state) return heading(machine.label);
+    return { kind: "row", label: machine.label, detail: state, mark: { text: "!", color: machine.status === "checking" || machine.status === "reconnecting" ? "yellow" : "red" }, current: false, run: () => actions.reach(machine.place) };
+  };
   const spaces = store.workspaces().flatMap((space): MobileRow[] => {
     const machine = waiting.get(space.machine?.id ?? "");
     waiting.delete(space.machine?.id ?? "");

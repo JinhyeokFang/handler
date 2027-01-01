@@ -355,6 +355,7 @@ function fillHeader(header: HTMLElement, paneId: string): void {
     if (part.textContent !== text) part.textContent = text;
   }
   header.classList.toggle("has-branch", !!branch);
+  header.classList.toggle("nameless", !name && !place);
 }
 
 export function updatePaneHeaders(): void {

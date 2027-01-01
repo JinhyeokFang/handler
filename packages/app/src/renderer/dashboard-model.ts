@@ -154,8 +154,8 @@ function waiting(snapshot: SessionSnapshot, held: Held, skipped: Skipped, more: 
     .flatMap((pane) => [
       ...blockedOn(pane, skipped),
       ...asksOf(snapshot, pane, more)
-        .map((ask) => ({ pane, skip: askSkip(pane.pane_id, ask.id), ask, request: null, first: true }))
-        .filter(({ skip }) => !skipped(skip)),
+        .map((ask) => ({ pane, skip: sameAskSkip(pane.pane_id, ask), ask, request: null, first: true }))
+        .filter(({ skip, ask }) => !skipped(skip) && !skipped(askSkip(pane.pane_id, ask.id))),
     ]);
 }
 

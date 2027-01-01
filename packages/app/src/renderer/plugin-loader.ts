@@ -5,6 +5,7 @@ import type { Dispose, HostApi, PluginActivate, PluginApi, PluginAppEntry, Plugi
 import { josa, type Josa } from "./kit/josa.js";
 import { errorText } from "./kit/call.js";
 import { openFile, openSide } from "./side/side.js";
+import { folderFor } from "./side/tab.js";
 import { CORE_PARTS } from "./core-parts.js";
 import { bridge } from "./bridge.js";
 import { shortenHome } from "./home.js";
@@ -140,7 +141,8 @@ function uiOf(plugin: Active): PluginUi {
       await openSide(host(), tabId, { view: `${id}/${view}`, focus: true });
     },
     openTab: async (entrypoint, params = {}, workspaceId = null) => {
-      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspaceId ?? teamInView()?.workspace_id, focus: true, params });
+      const workspace = workspaceId ?? teamInView()?.workspace_id;
+      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspace, focus: true, params, cwd: folderFor(store.snapshot, workspace) ?? undefined });
     },
     openConversation: (sessionId, cwd = null) => openConversation(sessionId, cwd),
     openSettings: () => openSettingsPage("plugins", undefined, plugin.entry.name),

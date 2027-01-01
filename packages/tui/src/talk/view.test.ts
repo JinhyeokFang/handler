@@ -238,6 +238,26 @@ test("a pasted picture goes with the message, and comes back when it can't be se
   assert.deepEqual([view.editor.text, view.attached.length], ["again", 1]);
 });
 
+test("/plan goes to the daemon together with its picture", async () => {
+  const { view, calls } = await open();
+  view.attach({ media_type: "image/png", data: PNG });
+  view.editor.set("/plan like this picture");
+  view.submit();
+  const sent = calls.filter(({ method }) => method === "agent.ui.send").map(({ params }) => [params.text, (params.images as unknown[]).length]);
+  assert.deepEqual([sent, view.attached.length], [[["/plan like this picture", 1]], 0]);
+});
+
+test("a message that couldn't be sent comes back above the next one, with its picture", async () => {
+  const { view, answer } = await open();
+  answer["agent.ui.send"] = new Error("away");
+  view.attach({ media_type: "image/png", data: PNG });
+  view.editor.set("first");
+  view.submit();
+  view.editor.set("second");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual([view.editor.text, view.attached.length], ["first\nsecond", 1]);
+});
+
 test("a picture that couldn't be asked for while the other computer was away comes after it is back", async () => {
   const { talk, grid, answer, calls } = await open(TALK.slice(1), undefined, {}, LOOK);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));

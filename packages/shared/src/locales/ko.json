@@ -2750,7 +2750,7 @@
   "window.accept_edits": "수정은 묻지 않기",
   "window.action_isnt_in_this_window": "이 창에는 {action} 동작이 없습니다",
   "window.agent": "에이전트 {count}개",
-  "window.agents": "Agents",
+  "window.agents": "에이전트",
   "window.agents_menu": " 에이전트 ▾",
   "window.ask_before_edits": "수정하기 전에 묻기",
   "window.auto_mode": "auto 모드",

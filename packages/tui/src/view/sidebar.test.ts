@@ -79,9 +79,9 @@ test("a computer that is away says so, and its teams fold", () => {
   assert.ok(joined(false).lines.some((line) => /▾ box 끊김/.test(line)));
   const folded = joined(true, [PLACE]).lines.join("\n");
   assert.match(folded, /▸ box/);
-  assert.doesNotMatch(folded.slice(0, folded.indexOf("Agents")), /beta/);
+  assert.doesNotMatch(folded.slice(0, folded.indexOf("에이전트")), /beta/);
   const seen = joined(true, [PLACE], `${PLACE}~w1:p1`).lines.join("\n");
-  assert.match(seen.slice(0, seen.indexOf("Agents")), /beta/);
+  assert.match(seen.slice(0, seen.indexOf("에이전트")), /beta/);
 });
 
 test("looking at another computer does not follow its focus, nor lead it", () => {

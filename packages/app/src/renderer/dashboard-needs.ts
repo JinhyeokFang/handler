@@ -2,7 +2,7 @@ import { tr } from "@handler/shared/i18n";
 import { focusPane } from "./actions.js";
 import { bridge } from "./bridge.js";
 import type { PluginWaiting } from "@handler/shared/plugin-api";
-import { sameAskSkip, waited, type NeedRow } from "./dashboard-model.js";
+import { waited, type NeedRow } from "./dashboard-model.js";
 import { skip, toggleHold, unskip } from "./holds.js";
 import { ICONS, iconElement } from "./icons.js";
 import { contextMenu, h, showToast } from "./layers.js";
@@ -38,12 +38,11 @@ export function toggleNeed(needs: NeedRow[], key: string, view: HTMLElement, red
   else view.focus();
 }
 
-export function skipNeed({ key, skip: asked, text, ask, paneId }: NeedRow, view: HTMLElement): void {
+export function skipNeed({ key, skip: asked, text }: NeedRow, view: HTMLElement): void {
   if (openKey === key) openKey = null;
   view.focus({ preventScroll: true });
-  const keys = ask && paneId ? [asked, sameAskSkip(paneId, ask)] : [asked];
-  skip(...keys);
-  showToast({ title: tr("dashboard.dismissed"), body: text.length > UNDO_TEXT ? `${text.slice(0, UNDO_TEXT)}…` : text, action: tr("dashboard.undo"), position: store.config.ui.toast.handler.position, durationMs: UNDO_MS, onClick: () => unskip(...keys) });
+  skip(asked);
+  showToast({ title: tr("dashboard.dismissed"), body: text.length > UNDO_TEXT ? `${text.slice(0, UNDO_TEXT)}…` : text, action: tr("dashboard.undo"), position: store.config.ui.toast.handler.position, durationMs: UNDO_MS, onClick: () => unskip(asked) });
 }
 
 function goToNeed({ paneId, workspaceId, ask }: NeedRow): void {

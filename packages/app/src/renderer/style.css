@@ -1065,6 +1065,10 @@ body.tabs-hidden #main::before {
   text-overflow: ellipsis;
 }
 
+.pane-title.nameless {
+  height: 8px;
+}
+
 .pane.focused .pane-title {
   color: var(--hd-text-secondary);
 }
@@ -1887,6 +1891,11 @@ body.pane-dragging * {
   justify-content: center;
   width: 20px;
   color: var(--hd-accent);
+}
+
+.launcher-icon svg {
+  width: 16px;
+  height: 16px;
 }
 
 .launcher-text {

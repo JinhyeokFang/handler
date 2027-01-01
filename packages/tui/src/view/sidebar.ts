@@ -75,8 +75,10 @@ export function machineText(machine: MachineState): string {
   }
 }
 
+export const machineNote = (machine: MachineState): string => (machine.status === "reconnecting" ? tr("tui.machine_away") : machineText(machine));
+
 function machineEntry(machine: MachineState, theme: Theme, folded: boolean): Entry {
-  const state = machine.status === "reconnecting" ? tr("tui.machine_away") : machineText(machine);
+  const state = machineNote(machine);
   const row: Row = [
     { text: folded ? "▸" : "▾", color: theme.color("overlay1"), attrs: 0, flex: false, gap: "" },
     { text: machine.label.replace(/\s+/g, " "), color: theme.color(state ? "overlay1" : "subtext0"), attrs: BOLD, flex: true, gap: " " },

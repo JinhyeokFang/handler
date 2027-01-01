@@ -3,6 +3,7 @@ import { compareInAgentView, inAgentView, type AgentViewEntry } from "@handler/s
 import type { AgentStatus, HandlerConfig, LayoutNode, PaneInfo, SessionSnapshot, TabInfo, TabLayoutEvent, WorkspaceInfo } from "@handler/shared";
 import { holdKeyOf } from "@handler/shared/status";
 import { TEAM_COLORS } from "@handler/shared/team";
+import { workTab } from "@handler/shared/work-tab";
 import type { ConfigPayload, GitInfo } from "./bridge.js";
 import { resolveKeymap, type ResolvedKeymap } from "./keys.js";
 import { lacksTool, pluginKeys, resolveActionId, type PluginKey } from "./plugin-host.js";
@@ -211,7 +212,11 @@ class Store {
     const ws = this.workspace(workspaceId);
     if (!ws) return null;
     const layout = this.layout(ws.active_tab_id);
-    return this.paneCwd(layout?.focused_pane_id) ?? this.paneCwd(this.panesInLayout(layout?.root)[0]);
+    const shown = [layout?.focused_pane_id, ...this.panesInLayout(layout?.root)];
+    const worked = workTab(this.snapshot, workspaceId, null);
+    const others = this.snapshot!.panes.filter((pane) => pane.tab_id === worked && !pane.popup_id).map((pane) => pane.pane_id);
+    const own = [...shown, ...others].find((id) => id && !this.pane(id)?.plugin && this.paneCwd(id));
+    return this.paneCwd(own) ?? this.paneCwd(layout?.focused_pane_id) ?? this.paneCwd(shown[1]);
   }
 
   agents(): AgentEntry[] {

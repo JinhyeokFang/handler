@@ -11,7 +11,7 @@ import { confirmDialog, promptDialog, showToast } from "./layers.js";
 import { host, pluginTabEntries } from "./plugin-host.js";
 import { closeScreen, toggleScreen } from "./screens.js";
 import { moveToSide } from "./side/side.js";
-import { openFileTab, openSideTab, pickBase } from "./side/tab.js";
+import { folderFor, openFileTab, openSideTab, pickBase } from "./side/tab.js";
 import type { ViewName } from "./side/views.js";
 import { store } from "./store.js";
 import { kindOf } from "./workspace-kinds.js";
@@ -146,7 +146,7 @@ export function toFileTab(paneId: string, path: string, line: number | null): vo
 function openView(workspaceId: string, view: string): void {
   const entry = pluginTabEntries().find(({ key }) => key === view);
   const tabId = store.workspace(workspaceId)?.active_tab_id;
-  const opening = entry ? bridge.request("plugin.pane.open", { plugin_id: entry.pluginId, entrypoint: entry.entrypoint, placement: "tab", workspace_id: workspaceId, focus: true }) : tabId ? openSideTab(host(), tabId, { view: view as ViewName }) : null;
+  const opening = entry ? bridge.request("plugin.pane.open", { plugin_id: entry.pluginId, entrypoint: entry.entrypoint, placement: "tab", workspace_id: workspaceId, focus: true, cwd: folderFor(store.snapshot, workspaceId) ?? undefined }) : tabId ? openSideTab(host(), tabId, { view: view as ViewName }) : null;
   opening?.catch(complain(tr("side.couldnt_open_the_tab")));
 }
 
