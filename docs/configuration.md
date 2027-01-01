@@ -65,6 +65,11 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 
 # Render pane images in Kitty graphics-compatible outer terminals.
 # kitty_graphics = true
+# Let programs in panes hand over images through shared memory. Always on in Linux.
+# shared_memory_images = false
+# macOS only: what the Option key does in a terminal. "off" types special characters,
+# "on" makes it Alt, and "left" or "right" makes only that Option key Alt.
+# option_as_alt = "off"
 
 [update]
 # Update channel used by background version checks and `handler update`.
@@ -113,6 +118,7 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # next_workspace = ""     # optional, unset by default
 # previous_agent = ""     # optional, unset by default
 # next_agent = ""         # optional, unset by default
+# next_waiting = "cmd+shift+j" # next pane waiting for an answer; "ctrl+shift+j" on Windows and Linux
 # focus_agent = ""        # optional indexed binding, e.g. "prefix+alt+1..9"
 # remote_image_paste = "ctrl+v" # only active in handler --remote; empty disables raw-key image paste
 # new_tab = "prefix+c"
@@ -122,21 +128,31 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # move_tab_previous = ""   # optional, e.g. "alt+shift+left" moves the tab toward the front
 # move_tab_next = ""       # optional, e.g. "alt+shift+right" moves the tab toward the back
 # switch_tab = "prefix+1..9"
-# switch_workspace = "cmd+1..9"
+# switch_workspace = "cmd+1..9" # "alt+1..9" on Windows and Linux
 # close_tab = "prefix+shift+x"
+# reopen_tab = "cmd+shift+t"    # "ctrl+shift+t" on Windows and Linux
 # rename_pane = "prefix+shift+p"
 # edit_scrollback = "prefix+e"
 # clear_pane = ""                  # unbound; e.g. "prefix+ctrl+k"
+# copy_mode = "prefix+["
 # focus_pane_left = "prefix+h"
 # focus_pane_down = "prefix+j"
 # focus_pane_up = "prefix+k"
 # focus_pane_right = "prefix+l"
+# swap_pane_left = "prefix+shift+h"
+# swap_pane_down = "prefix+shift+j"
+# swap_pane_up = "prefix+shift+k"
+# swap_pane_right = "prefix+shift+l"
 # cycle_pane_next = "prefix+tab"
 # cycle_pane_previous = "prefix+shift+tab"
 # last_pane = ""          # optional, unset by default; bind e.g. "prefix+tab" for global back-and-forth
 # split_vertical = "prefix+v"
 # split_horizontal = "prefix+minus"
 # close_pane = "prefix+x"
+# clone_session = ["prefix+shift+c", "cmd+shift+c"] # duplicate the session; "prefix+shift+c" on Windows and Linux
+# clone_session_right = "" # duplicate into a pane on the right
+# clone_session_down = ""  # duplicate into a pane below
+# clone_session_tab = ""   # duplicate into a new tab
 # zoom = "prefix+z"       # legacy alias: fullscreen
 # resize_mode = "prefix+r"
 # resize_pane_left = ""   # optional, e.g. "ctrl+shift+alt+left" resizes without entering resize mode
@@ -144,6 +160,16 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # resize_pane_up = ""     # optional, e.g. "ctrl+shift+alt+up"
 # resize_pane_right = ""  # optional, e.g. "ctrl+shift+alt+right"
 # toggle_sidebar = "prefix+b"
+
+# Side panel
+# toggle_side = "prefix+y"
+# side_files = "ctrl+1"
+# side_folder = "ctrl+2"
+# side_changes = "ctrl+3"
+# side_console = "ctrl+4"
+# side_tasks = "ctrl+5"
+# side_next_view = "cmd+shift+]"     # "ctrl+shift+]" on Windows and Linux
+# side_previous_view = "cmd+shift+[" # "ctrl+shift+[" on Windows and Linux
 
 # Navigate-mode movement. These local shortcuts win while navigate mode is open.
 # They are independent from focus_pane_*. Do not include prefix+, esc, enter, tab, or 1..9 here.
@@ -207,6 +233,20 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # Language of the app, the daemon, and command output.
 # "auto" follows the system language and falls back to English. Other values: "ko", "en".
 # language = "auto"
+
+# Terminal font. An empty family uses the default font.
+# font_family = ""
+# font_size = 15             # 6 to 72
+# font_weight = "normal"     # normal, bold, or 100 to 900
+# font_weight_bold = "bold"  # the same values
+# line_height = 1            # 1 to 3
+# letter_spacing = 0         # pixels, -5 to 20
+# font_ligatures = true
+
+# What a new tab, split pane, workspace, or window opens: "ask", "terminal", or "claude".
+# new_pane_kind = "ask"
+# Dim the panes that aren't selected.
+# dim_inactive_panes = true
 
 # Sidebar width (auto-scaled based on workspace names, this sets the default)
 # sidebar_width = 26
@@ -378,6 +418,11 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # resume_agents_on_restore = true
 # Milliseconds between automatic agent restores; 0 starts them without spacing.
 # startup_per_agent_delay_ms = 100
+# Continue answers that were cut off when their pane closed, once it reopens.
+# continue_interrupted_on_restore = true
+# Restart the same conversation 2 seconds after Claude quits unexpectedly, up to
+# 3 times in 6 hours.
+# keep_agents_alive = false
 # Continue the lead session of each workspace once a 5-hour usage limit resets.
 # Tabs that a plugin marks as members continue too.
 # Conversations the user stopped or has to answer, and weekly limits, stay stopped.
@@ -387,6 +432,11 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # Permission mode of new Claude panes: inherit (use your Claude Code settings),
 # default, acceptEdits, plan, auto, dontAsk or bypassPermissions.
 # new_agent_permission_mode = "inherit"
+# Let Claude keep a to-do list, shown under "Tasks" in the side panel.
+# todo_tools = true
+# Open new Claude panes with remote control on, so you can continue from your phone
+# or another computer.
+# remote_control = false
 
 # Write one line about what each workspace is doing under its name in the sidebar.
 # This sends the workspace's recent conversation to Claude Haiku and uses your plan.

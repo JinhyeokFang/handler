@@ -77,14 +77,14 @@ Ubuntu 24.04 처럼 사용자 이름공간을 막아 둔 배포판에서는 AppI
 
 ### 새 판으로 바꾸기
 
-주소를 정하기 전에는 Handler 가 새 판을 찾지 않는다. 이 저장소에서 받으려면 `~/.config/handler/config.toml` 에 아래를 적고 `handler server reload-config` 를 돌린 뒤 메뉴의 「업데이트」를 누른다. 그 뒤로는 여섯 시간마다 스스로 확인한다.
+주소를 정하기 전에는 Handler 가 새 판을 찾지 않는다. 이 저장소에서 받으려면 `~/.config/handler/config.toml` 에 아래를 적고 `handler server reload-config` 를 돌린 뒤 메뉴의 「업데이트」를 누른다. 파일에 `[update]` 절이 이미 있으면 그 안에 `releases` 줄만 더한다. 그 뒤로는 여섯 시간마다 스스로 확인한다.
 
 ```toml
 [update]
 releases = "https://api.github.com/repos/jinhyeokfang/handler/releases"
 ```
 
-새 파일을 내려받아 덮어 설치해도 된다. deb 는 새 deb 를 같은 명령으로 설치해 새 판으로 바꾼다. 떠 있는 창과 칸은 새 판으로 이어진다.
+새 파일을 내려받아 덮어 설치하고 다시 켜도 된다. deb 는 새 deb 를 같은 명령으로 설치해 새 판으로 바꾼다. 떠 있는 창과 칸은 새 판으로 이어진다.
 
 ### 지우기
 

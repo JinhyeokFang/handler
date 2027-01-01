@@ -81,14 +81,14 @@ macOS can’t open a socket whose path is longer than 104 bytes. Point `HANDLER_
 
 ### “There is no address to look for new versions”
 
-Handler doesn’t contact any address until you choose one. To get new versions from this repository, add this to `~/.config/handler/config.toml`:
+Handler doesn’t contact any address until you choose one. To get new versions from this repository, add this to `~/.config/handler/config.toml`. If the file already has an `[update]` section, add only the `releases` line to it.
 
 ```toml
 [update]
 releases = "https://api.github.com/repos/jinhyeokfang/handler/releases"
 ```
 
-Then run `handler server reload-config` and choose “Check for Updates” in the menu. You can also download a new version and install it over the old one. The deb and the Windows zip are always updated that way.
+Then run `handler server reload-config` and choose “Check for Updates” in the menu. You can also download a new version and install it over the old one, then open it. The deb and the Windows zip are always updated that way.
 
 ## Still stuck
 

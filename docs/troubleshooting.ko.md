@@ -81,14 +81,14 @@ Handler 에는 로그인 화면이 없다. 터미널에서 `claude` 를 켜서 �
 
 ### 「새 버전을 찾을 주소가 없습니다」
 
-주소를 정하기 전에는 Handler 가 새 판을 찾으러 어디에도 접속하지 않는다. 이 저장소에서 받으려면 `~/.config/handler/config.toml` 에 적는다.
+주소를 정하기 전에는 Handler 가 새 판을 찾으러 어디에도 접속하지 않는다. 이 저장소에서 받으려면 `~/.config/handler/config.toml` 에 적는다. `[update]` 절이 이미 있으면 그 안에 `releases` 줄만 더한다.
 
 ```toml
 [update]
 releases = "https://api.github.com/repos/jinhyeokfang/handler/releases"
 ```
 
-`handler server reload-config` 를 돌린 뒤 메뉴의 「업데이트」를 누른다. 새 파일을 내려받아 그대로 덮어 설치해도 된다. deb 와 Windows zip 은 늘 이렇게 바꾼다.
+`handler server reload-config` 를 돌린 뒤 메뉴의 「업데이트」를 누른다. 새 파일을 내려받아 덮어 설치하고 다시 켜도 된다. deb 와 Windows zip 은 늘 이렇게 바꾼다.
 
 ## 그래도 안 되면
 

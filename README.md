@@ -77,14 +77,14 @@ On distributions that block user namespaces, such as Ubuntu 24.04, an app instal
 
 ### Updating
 
-Handler doesn’t look for new versions until you give it an address. To get them from this repository, add this to `~/.config/handler/config.toml`, run `handler server reload-config`, and choose “Check for Updates” in the menu. After that it also checks by itself every six hours.
+Handler doesn’t look for new versions until you give it an address. To get them from this repository, add this to `~/.config/handler/config.toml`, run `handler server reload-config`, and choose “Check for Updates” in the menu. If the file already has an `[update]` section, add only the `releases` line to it. After that it also checks by itself every six hours.
 
 ```toml
 [update]
 releases = "https://api.github.com/repos/jinhyeokfang/handler/releases"
 ```
 
-You can also download a new version and install it over the old one. To update the deb, install the new one with the same command. Open windows and panes carry on in the new version.
+You can also download a new version and install it over the old one, then open it. To update the deb, install the new one with the same command. Open windows and panes carry on in the new version.
 
 ### Uninstalling
 
@@ -183,7 +183,7 @@ handler --help
 
 ## Settings
 
-Settings are in `~/.config/handler/config.toml`. Handler uses the defaults if the file doesn’t exist. [docs/configuration.md](docs/configuration.md) lists every setting, `handler --default-config` prints the same list, and `handler config check` finds mistakes in your file.
+Settings are in `~/.config/handler/config.toml`. Handler uses the defaults if the file doesn’t exist. [docs/configuration.md](docs/configuration.md) lists every setting, `handler --default-config` prints the same list for the version you have, and `handler config check` finds mistakes in your file.
 
 To turn ticket numbers in conversations and documents into links, add the following. No links are made if you leave it out.
 

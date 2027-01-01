@@ -20,7 +20,7 @@ A window that connects gets the current screen of each pane instead of a replay 
 
 ## Sockets
 
-Both sockets are in the config folder, `~/.config/handler` unless `HANDLER_CONFIG_DIR` says otherwise. Only your account can open them. On Windows they are named pipes.
+Both sockets are in the config folder, `~/.config/handler` unless `HANDLER_CONFIG_DIR` says otherwise. A named session (`HANDLER_SESSION`) has its own pair in `sessions/<name>`, and `HANDLER_SOCKET_PATH` moves the first one. `packages/shared/src/paths.ts` has the exact rules. Only your account can open them. On Windows they are named pipes.
 
 | Socket | Connection | Used by |
 |---|---|---|
