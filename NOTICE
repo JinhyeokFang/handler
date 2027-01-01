@@ -1,0 +1,33 @@
+Handler
+Copyright 2026 Handler contributors
+
+Handler is based on herdr (https://github.com/herdrdev/herdr, version 0.9.5,
+commit 2ecf19a), which is licensed under the Apache License, Version 2.0.
+Handler is a separate project. It isn’t made or endorsed by the herdr
+project or by Anthropic.
+
+Handler’s daemon, command line, key bindings, plugin system and terminal
+screen were written in TypeScript by following herdr’s Rust source, and they
+have been changed since. These files were taken from herdr:
+
+  packages/daemon/src/agent/manifests   agent detection rules, unmodified
+  packages/daemon/src/agent/bundled.ts  the same rules in one generated file
+  packages/daemon/src/agent/bundled-integrations.ts
+                                        agent integration scripts, renamed for
+                                        Handler, in one generated file
+  hooks/handler-agent-state.sh          Claude Code hook that reports sessions,
+                                        modified for Handler
+  packages/app/assets/sounds            notification sounds, unmodified
+  packages/cli/assets                   help text, default configuration,
+                                        shell completions, API schema and
+                                        agent skill, modified for Handler
+
+The comments that the review screen sends to an agent
+(packages/app/src/renderer/side/review.ts) use the text format of
+herdr-annotate (https://github.com/plannotator/herdr-annotate), which is
+licensed under the MIT License. Its text is in licenses/herdr-annotate.txt.
+
+Handler doesn’t include the Claude Agent SDK
+(@anthropic-ai/claude-agent-sdk), which isn’t open source. The app downloads
+it from npm, and its use is subject to Anthropic’s terms:
+https://code.claude.com/docs/en/legal-and-compliance

@@ -1,0 +1,10 @@
+{
+  "clone.done": "Duplicated: pane {pane} ({label}), session {from} → new session {to}, folder {cwd}",
+  "clone.label": "Copy",
+  "clone.no_pane": "Couldn’t create a pane.",
+  "clone.no_session": "Couldn’t find the current session ID.",
+  "clone.outside": "This session isn’t running in Handler.",
+  "clone.title": "Duplicate session",
+  "clone.unsure": "Ran claude --resume {session} --fork-session in pane {pane}. No new session ID appeared within 20 seconds, so check the pane: handler pane read {pane}",
+  "clone.wrong_place": "The place must be right, down, or tab."
+}

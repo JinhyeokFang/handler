@@ -1,0 +1,93 @@
+.ag-manage .ag-dialog-desc {
+  margin-bottom: 8px;
+}
+
+.ag-manage-list {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.ag-manage-list .ag-choice-label {
+  overflow-wrap: anywhere;
+}
+
+.ag-manage-desc {
+  padding-left: 26px;
+  overflow-wrap: anywhere;
+}
+
+.ag-manage-action .ag-choice-label {
+  color: var(--ag-accent);
+}
+
+.ag-choice.selected.ag-manage-action .ag-choice-label {
+  color: inherit;
+}
+
+.ag-manage-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+
+.ag-manage-button {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 12px;
+  border-radius: var(--ag-radius);
+  border: 1px solid var(--ag-sep);
+  background: var(--ag-control);
+  color: var(--ag-fg);
+  cursor: pointer;
+}
+
+.ag-manage-button.primary {
+  background: var(--ag-accent);
+  border-color: var(--ag-accent);
+  color: var(--ag-accent-text);
+}
+
+.ag-file-text {
+  font-family: var(--ag-mono);
+  font-size: 13px;
+  min-height: 260px;
+  height: 40vh;
+  color: var(--ag-fg);
+}
+
+.ag-manage-diff {
+  max-height: 50vh;
+  overflow: auto;
+  user-select: text;
+}
+
+.ag-btw-question {
+  font-weight: 500;
+  margin-bottom: 8px;
+  color: var(--ag-muted);
+}
+
+.ag-btw-answer {
+  max-height: 40vh;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.ag-manage-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--ag-muted);
+}
+
+.ag-manage-slider {
+  flex: 1;
+  accent-color: var(--ag-accent);
+}
+
+.ag-manage select.ag-other-input {
+  appearance: auto;
+}

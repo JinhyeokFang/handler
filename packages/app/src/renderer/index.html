@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' handler-plugin:; style-src 'self' 'unsafe-inline' handler-plugin:; img-src 'self' data: file: blob: handler-plugin:; font-src 'self' data: handler-plugin:; media-src 'self' file:" />
+    <title>Handler</title>
+    <link rel="stylesheet" href="renderer.css" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar"></aside>
+      <main id="main">
+        <div id="mobile"></div>
+        <div id="status-bar" class="hidden"></div>
+        <nav id="tabs"></nav>
+        <section id="pane-wrap">
+          <section id="panes"></section>
+          <section id="kind-bar" class="hidden"></section>
+          <div id="modebar" class="hidden"></div>
+          <div id="diagnostic" class="hidden"></div>
+        </section>
+        <section id="dash-view" class="screen hidden"></section>
+        <section id="set-view" class="screen hidden"></section>
+      </main>
+      <aside id="browser"></aside>
+    </div>
+    <div id="holder"></div>
+    <div id="layers"></div>
+    <div id="toasts"></div>
+    <script src="renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,1 @@
+smoke-agent-real-claude.mjs	starts the real claude (haiku) with agent.start and gets an answer

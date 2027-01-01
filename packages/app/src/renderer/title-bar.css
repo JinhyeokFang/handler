@@ -1,0 +1,86 @@
+body.menu-in-window {
+  --title-bar-h: 34px;
+  --titlebar-h: 44px;
+  display: flex;
+  flex-direction: column;
+  background: var(--hd-bg);
+}
+
+body.menu-in-window #app {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+#title-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--title-bar-h);
+  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 140px)) - env(titlebar-area-x, 0px)) 0 8px;
+  background: var(--hd-sidebar-tint);
+  -webkit-app-region: drag;
+}
+
+.title-menu {
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--hd-text-secondary);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+
+.title-menu:hover,
+.title-menu.open {
+  background: var(--hd-bg-control);
+  color: var(--hd-text);
+}
+
+body.menu-in-window .titlebar-spacer {
+  height: 8px;
+}
+
+body.menu-in-window.sidebar-narrow #tabs,
+body.menu-in-window.mobile #mobile {
+  padding-left: 14px;
+}
+
+body.menu-in-window .toast-column.top-left,
+body.menu-in-window .toast-column.top-center,
+body.menu-in-window .toast-column.top-right {
+  top: calc(var(--title-bar-h) + var(--titlebar-h));
+}
+
+body.menu-in-window.sidebar-narrow .plugin-page-head,
+body.menu-in-window.sidebar-narrow .dash-header {
+  padding-left: 28px;
+}
+
+body.menu-in-window.tabs-bottom #main::before,
+body.menu-in-window.tabs-hidden #main::before {
+  display: none;
+}
+
+:where(body.menu-in-window) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:where(body.menu-in-window) ::-webkit-scrollbar-track,
+:where(body.menu-in-window) ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:where(body.menu-in-window) ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--hd-text) 22%, transparent) padding-box;
+}
+
+:where(body.menu-in-window) ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--hd-text) 36%, transparent) padding-box;
+}

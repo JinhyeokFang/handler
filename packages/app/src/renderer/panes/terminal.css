@@ -1,0 +1,114 @@
+.pane-terminal.dragging::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--hd-accent);
+  background: color-mix(in srgb, var(--hd-accent) 18%, transparent);
+  pointer-events: none;
+}
+
+.terminal-find {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  border-radius: 10px;
+  background: var(--hd-bg-elevated);
+  color: var(--hd-text);
+  box-shadow: var(--hd-shadow);
+  font-family: var(--hd-font);
+  font-size: 14px;
+}
+
+.terminal-find-input {
+  width: 220px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.terminal-find-input::placeholder {
+  color: var(--hd-text-tertiary);
+}
+
+.terminal-find-count {
+  min-width: 48px;
+  text-align: right;
+  color: var(--hd-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-find.no-match .terminal-find-count {
+  color: var(--hd-red);
+}
+
+.terminal-find-button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hd-text-secondary);
+  font: inherit;
+}
+
+.terminal-find-button:hover {
+  background: var(--hd-hover);
+  color: var(--hd-text);
+}
+
+.terminal-find-button.active {
+  background: var(--hd-selection);
+  color: var(--hd-accent);
+}
+
+.terminal-bottom {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  z-index: 9;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--hd-bg-elevated);
+  color: var(--hd-text-secondary);
+  box-shadow: var(--hd-shadow);
+  font: 13px var(--hd-font);
+}
+
+.terminal-bottom:hover {
+  color: var(--hd-text);
+}
+
+.terminal-bottom.fresh {
+  background: var(--hd-accent);
+  color: #fff;
+}
+
+.terminal-bottom[hidden] {
+  display: none;
+}
+
+.terminal-images {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.terminal-images > canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}

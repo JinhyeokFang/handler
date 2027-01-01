@@ -1,0 +1,11 @@
+id = "example.roles"
+name = "Roles Fixture"
+version = "1.0.0"
+description = "Marks lead and member tabs and adds their work to the dashboard"
+platforms = ["macos", "linux"]
+
+[app]
+script = "app.js"
+
+[daemon]
+script = "daemon.js"

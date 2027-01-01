@@ -1,0 +1,58 @@
+.plugin-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.plugin-page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  height: var(--titlebar-h);
+  padding: 0 12px 0 28px;
+  border-bottom: 0.5px solid var(--hd-separator);
+  -webkit-app-region: drag;
+}
+
+body.sidebar-narrow .plugin-page-head {
+  padding-left: 82px;
+}
+
+.plugin-page-head > :not(h1) {
+  -webkit-app-region: no-drag;
+}
+
+.plugin-page-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.plugin-page-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 28px;
+}
+
+.plugin-button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--hd-radius);
+  background: var(--hd-bg-control);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.plugin-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hd-text) 14%, transparent);
+}
+
+.plugin-button:focus-visible {
+  outline: 2px solid var(--hd-accent);
+}

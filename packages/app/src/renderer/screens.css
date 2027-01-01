@@ -1,0 +1,19 @@
+#main {
+  position: relative;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--hd-bg);
+  color: var(--hd-text);
+  outline: none;
+}
+
+body.screen-open #sidebar .workspace-item.focused:not(.selected),
+body.screen-open #sidebar .collapsed-row.focused:not(.selected) {
+  background: none;
+}

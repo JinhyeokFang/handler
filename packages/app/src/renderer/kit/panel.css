@@ -1,0 +1,189 @@
+.pl-root {
+  --hx-on-accent: var(--hd-bg);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--hd-bg);
+  color: var(--hd-text);
+  font-family: var(--hd-font);
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pl-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 10px;
+  border-bottom: 0.5px solid var(--hd-separator);
+}
+
+.pl-subtitle {
+  flex: 1;
+  min-width: 0;
+  color: var(--hd-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pl-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--hd-radius);
+  background: var(--hd-bg-control);
+  color: var(--hd-text);
+  font: 500 13px var(--hd-font);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.pl-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hd-text) 14%, transparent);
+}
+
+.pl-button:disabled {
+  opacity: 0.4;
+}
+
+.pl-button.primary {
+  background: var(--hd-accent);
+  color: var(--hd-accent-text);
+}
+
+.pl-button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hd-accent) 86%, var(--hd-text));
+}
+
+.pl-icon-button {
+  width: 28px;
+  padding: 0;
+}
+
+.pl-notice {
+  flex: none;
+  padding: 4px 12px;
+  border-bottom: 0.5px solid var(--hd-separator);
+  background: color-mix(in srgb, var(--hd-yellow) 14%, var(--hd-bg));
+  color: var(--hd-text);
+  font-size: 12px;
+}
+
+.pl-notice:empty {
+  display: none;
+}
+
+.pl-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pl-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 0.5px solid var(--hd-separator);
+  color: var(--hd-text-secondary);
+  font-size: 12px;
+}
+
+.pl-toolbar[hidden],
+.pl-button[hidden],
+.pl-footer[hidden] {
+  display: none;
+}
+
+.pl-pre {
+  margin: 0;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font: 12px/1.5 var(--hd-font-mono);
+}
+
+.pl-image {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.pl-image.fit {
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.pl-body > .pl-image {
+  cursor: zoom-in;
+}
+
+.pl-body > .pl-image.actual {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.pl-empty {
+  padding: 40px 20px;
+  color: var(--hd-text-secondary);
+  text-align: center;
+}
+
+.pl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0 6px;
+  padding: 3px 8px;
+  border-radius: var(--hd-radius);
+  cursor: default;
+}
+
+.pl-row.selected {
+  background: var(--hd-selection);
+}
+
+.pl-row .pl-main {
+  flex: none;
+  max-width: 45%;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-row .pl-detail {
+  flex: 1;
+  min-width: 0;
+  color: var(--hd-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-row .pl-tag {
+  flex: none;
+  color: var(--hd-text-secondary);
+  font-size: 12px;
+}

@@ -1,0 +1,46 @@
+#!/bin/sh
+shell_bin=${HANDLER_SHELL_BIN:-}
+pane_id=${HANDLER_PANE_ID:-}
+self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+real_claude() {
+  old_ifs=$IFS
+  IFS=:
+  for dir in $PATH "$HOME/.local/bin" "$HOME/.claude/local" /opt/homebrew/bin /usr/local/bin; do
+    [ -z "$dir" ] && continue
+    [ "$dir" = "$self_dir" ] && continue
+    [ -n "$shell_bin" ] && [ "$dir" = "$shell_bin" ] && continue
+    if [ -x "$dir/claude" ] && [ ! -d "$dir/claude" ]; then
+      IFS=$old_ifs
+      printf '%s\n' "$dir/claude"
+      return 0
+    fi
+  done
+  IFS=$old_ifs
+  return 1
+}
+
+headless=0
+[ -t 0 ] && [ -t 1 ] || headless=1
+case "${1:-}" in
+  mcp|config|doctor|update|upgrade|install|plugin|plugins|setup-token|migrate-installer|auth|api|agents|remote-control|rc) headless=1 ;;
+esac
+for arg in "$@"; do
+  case "$arg" in
+    -p|--print|-v|--version|-h|--help) headless=1 ;;
+  esac
+done
+
+if [ "$headless" = 1 ] || [ -z "$pane_id" ]; then
+  if path=$(real_claude); then
+    exec "$path" "$@"
+  fi
+  case "${HANDLER_LANGUAGE:-}" in
+    ko*) echo "claude: 명령이 없습니다. https://code.claude.com/docs 를 보고 설치하세요" >&2 ;;
+    *) echo "claude: command not found. Install it from https://code.claude.com/docs" >&2 ;;
+  esac
+  exit 127
+fi
+
+handler_bin=${HANDLER_BIN_PATH:-$self_dir/handler}
+exec "$handler_bin" agent ui-open --pane "$pane_id" -- "$@"

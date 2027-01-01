@@ -1,0 +1,102 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { shotRoot, testEnv } from "./test-env.mjs";
+
+const env = await testEnv("onboarding", { onboarding: true, language: null });
+const config = join(env.configDir, "config.toml");
+const text = () => (existsSync(config) ? readFileSync(config, "utf8") : "");
+const packaged = process.argv.includes("--packaged");
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  if (!ok) failed += 1;
+  console.log(`${ok ? "ok" : "FAIL"}: ${name}${detail ? ` — ${detail}` : ""}`);
+};
+const installed = () => existsSync(join(env.home, ".claude", "settings.json")) && /handler-agent-state/.test(readFileSync(join(env.home, ".claude", "settings.json"), "utf8"));
+const until = async (name, run, ms = 15_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await Promise.resolve(run()).catch(() => false)) return check(name, true);
+  check(name, false, "timed out");
+};
+process.on("uncaughtException", async (error) => {
+  console.log(`FAIL: ${error.message.slice(0, 600)}`);
+  await env.stop();
+  process.exit(1);
+});
+
+let app = await env.launch({ packaged });
+let page = await app.firstWindow();
+const problems = [];
+const watch = () => page.on("pageerror", (error) => problems.push(error.message));
+watch();
+const dialog = () => page.locator(".onboarding");
+const shot = (name) => page.screenshot({ path: join(shotRoot, `handler-onboarding-${name}.png`) });
+const cut = () =>
+  page.evaluate(() => [...document.querySelectorAll(".onboarding *")].filter((item) => item.childElementCount === 0 && item.textContent.trim() && (item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).display !== "inline")).map((item) => item.textContent));
+
+await until("the first start shows the welcome screen", () => dialog().isVisible());
+await sleep(600);
+check("the config file isn't made before a choice", !existsSync(config));
+check("integrations aren't installed by themselves", !installed());
+await dialog().locator('[data-value="en"]').click();
+await until("choosing English changes the welcome screen to English", async () => (await dialog().innerText()).includes("Welcome to Handler"));
+check("the language stays in the settings", /language = "en"/.test(text()), text().trim());
+await sleep(700);
+check("the English welcome screen has no Hangul", !/[가-힣]/.test((await dialog().innerText()).replace("한국어", "")));
+check("English text isn't cut off", (await cut()).length === 0, (await cut()).join(" / "));
+await shot("en");
+const color = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hd-accent").trim());
+const before = await color();
+await dialog().locator('[data-theme="dracula"]').click();
+await until("choosing a theme changes the colors right away", async () => (await color()) !== before);
+check("the theme stays in the settings", /\[theme\][\s\S]*name = "dracula"/.test(text()));
+const claude = dialog().locator('[data-target="claude"]');
+await claude.getByRole("button").click();
+await until("the chosen integration is installed", async () => (await claude.innerText()).includes("Installed") && installed());
+const states = (await env.requestOnce("integration.list")).integrations.filter((item) => item.state !== "not_installed").map((item) => item.target);
+check("other integrations stay as they are", states.join() === "claude", states.join());
+await dialog().locator('[data-value="ko"]').click();
+await until("going back to Korean changes the welcome screen to Korean", async () => (await dialog().innerText()).includes("Handler를 시작합니다"));
+await sleep(700);
+check("Korean text isn't cut off", (await cut()).length === 0, (await cut()).join(" / "));
+await shot("ko");
+const opened = await env.requestOnce("tab.create", { focus: true, cwd: env.home });
+await until("the window shows a tab opened after the language changed", async () => (await page.evaluate(() => window.__handlerDebug.view()?.tabId)) === opened.tab.tab_id);
+
+await app.close();
+app = await env.launch({ packaged });
+page = await app.firstWindow();
+watch();
+await until("quitting without finishing shows it again next time", () => dialog().isVisible());
+await sleep(500);
+await page.keyboard.press("Escape");
+await sleep(300);
+check("Esc doesn't close it", await dialog().isVisible());
+await page.locator(".onboarding").focus();
+await page.keyboard.press("Enter");
+await until("Enter finishes", async () => !(await dialog().isVisible()));
+check("onboarding = false is written", /^onboarding = false/m.test(text()));
+await app.close();
+app = await env.launch({ packaged });
+page = await app.firstWindow();
+watch();
+await page.waitForSelector(".pane", { timeout: 20_000 });
+await sleep(1200);
+check("it doesn't appear after finishing", !(await dialog().isVisible()));
+check("no window errors", problems.length === 0, problems.join(" / "));
+await env.stop();
+
+const old = await testEnv("onboarding-old", { onboarding: true });
+writeFileSync(join(old.configDir, "config.toml"), "[ui]\nfont_size = 14\n");
+app = await old.launch({ packaged });
+page = await app.firstWindow();
+await page.waitForSelector(".pane", { timeout: 20_000 });
+await sleep(1200);
+check("it doesn't appear with existing settings", !(await dialog().isVisible()));
+await old.stop();
+writeFileSync(join(old.configDir, "config.toml"), "onboarding = true\n");
+app = await old.launch({ packaged });
+page = await app.firstWindow();
+await until("onboarding = true shows it even with existing settings", () => dialog().isVisible());
+await old.stop();
+console.log(failed ? `FAIL ${failed}` : "all the same");
+process.exit(failed ? 1 : 0);

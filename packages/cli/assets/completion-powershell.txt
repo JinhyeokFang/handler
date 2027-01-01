@@ -1,0 +1,769 @@
+
+using namespace System.Management.Automation
+using namespace System.Management.Automation.Language
+
+Register-ArgumentCompleter -Native -CommandName 'handler' -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+
+    $commandElements = $commandAst.CommandElements
+    $command = @(
+        'handler'
+        for ($i = 1; $i -lt $commandElements.Count; $i++) {
+            $element = $commandElements[$i]
+            if ($element -isnot [StringConstantExpressionAst] -or
+                $element.StringConstantType -ne [StringConstantType]::BareWord -or
+                $element.Value.StartsWith('-') -or
+                $element.Value -eq $wordToComplete) {
+                break
+        }
+        $element.Value
+    }) -join ';'
+
+    $completions = @(switch ($command) {
+        'handler' {
+            [CompletionResult]::new('--session', '--session', [CompletionResultType]::ParameterName, 'Use or create a named persistent session')
+            [CompletionResult]::new('--machine', '--machine', [CompletionResultType]::ParameterName, 'Run an API command on a saved SSH machine')
+            [CompletionResult]::new('--remote', '--remote', [CompletionResultType]::ParameterName, 'Attach through SSH to a remote Handler server')
+            [CompletionResult]::new('--remote-keybindings', '--remote-keybindings', [CompletionResultType]::ParameterName, 'Choose local or server keybindings for remote attach')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Show help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Show help')
+            [CompletionResult]::new('--handoff', '--handoff', [CompletionResultType]::ParameterName, 'Opt into live handoff for update or remote attach')
+            [CompletionResult]::new('--default-config', '--default-config', [CompletionResultType]::ParameterName, 'Print default configuration and exit')
+            [CompletionResult]::new('--skill', '--skill', [CompletionResultType]::ParameterName, 'Print the agent skill file and exit')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version and exit')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version and exit')
+            [CompletionResult]::new('completion', 'completion', [CompletionResultType]::ParameterValue, 'Generate shell completion scripts')
+            [CompletionResult]::new('completions', 'completions', [CompletionResultType]::ParameterValue, 'Generate shell completion scripts')
+            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Download and install the latest version')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show local client and running server status')
+            [CompletionResult]::new('config', 'config', [CompletionResultType]::ParameterValue, 'Manage local configuration')
+            [CompletionResult]::new('channel', 'channel', [CompletionResultType]::ParameterValue, 'Manage stable and preview update channels')
+            [CompletionResult]::new('machine', 'machine', [CompletionResultType]::ParameterValue, 'Manage saved SSH machines')
+            [CompletionResult]::new('server', 'server', [CompletionResultType]::ParameterValue, 'Run or control the headless server')
+            [CompletionResult]::new('api', 'api', [CompletionResultType]::ParameterValue, 'Inspect socket API metadata and live runtime state')
+            [CompletionResult]::new('workspace', 'workspace', [CompletionResultType]::ParameterValue, 'Manage workspaces over the socket API')
+            [CompletionResult]::new('worktree', 'worktree', [CompletionResultType]::ParameterValue, 'Manage Git worktree-backed workspaces')
+            [CompletionResult]::new('tab', 'tab', [CompletionResultType]::ParameterValue, 'Manage tabs over the socket API')
+            [CompletionResult]::new('notification', 'notification', [CompletionResultType]::ParameterValue, 'Show Handler notifications')
+            [CompletionResult]::new('agent', 'agent', [CompletionResultType]::ParameterValue, 'Control and inspect agent panes')
+            [CompletionResult]::new('pane', 'pane', [CompletionResultType]::ParameterValue, 'Control terminal panes')
+            [CompletionResult]::new('terminal', 'terminal', [CompletionResultType]::ParameterValue, 'Attach to or observe raw terminal streams')
+            [CompletionResult]::new('session', 'session', [CompletionResultType]::ParameterValue, 'Manage named persistent sessions')
+            [CompletionResult]::new('integration', 'integration', [CompletionResultType]::ParameterValue, 'Manage built-in agent integrations')
+            [CompletionResult]::new('plugin', 'plugin', [CompletionResultType]::ParameterValue, 'Install and run workflow plugins')
+            break
+        }
+        'handler;completion' {
+            break
+        }
+        'handler;completions' {
+            break
+        }
+        'handler;update' {
+            [CompletionResult]::new('--handoff', '--handoff', [CompletionResultType]::ParameterName, 'Try live handoff after installing')
+            break
+        }
+        'handler;status' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            [CompletionResult]::new('server', 'server', [CompletionResultType]::ParameterValue, 'Show running server status')
+            [CompletionResult]::new('client', 'client', [CompletionResultType]::ParameterValue, 'Show local client status')
+            break
+        }
+        'handler;status;server' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;status;client' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;config' {
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Validate config.toml and print diagnostics')
+            [CompletionResult]::new('reset-keys', 'reset-keys', [CompletionResultType]::ParameterValue, 'Reset custom keybindings')
+            break
+        }
+        'handler;config;check' {
+            break
+        }
+        'handler;config;reset-keys' {
+            break
+        }
+        'handler;channel' {
+            [CompletionResult]::new('show', 'show', [CompletionResultType]::ParameterValue, 'Print the configured update channel')
+            [CompletionResult]::new('set', 'set', [CompletionResultType]::ParameterValue, 'Choose the update channel')
+            break
+        }
+        'handler;channel;show' {
+            break
+        }
+        'handler;channel;set' {
+            break
+        }
+        'handler;machine' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List saved SSH machines')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Check saved machines without prompting for authentication')
+            [CompletionResult]::new('reconnect', 'reconnect', [CompletionResultType]::ParameterValue, 'Authenticate a saved machine in this terminal and verify connectivity')
+            [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Prepare the remote Handler server and save an SSH machine')
+            [CompletionResult]::new('rename', 'rename', [CompletionResultType]::ParameterValue, 'Rename a saved SSH machine')
+            [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove a saved SSH machine')
+            [CompletionResult]::new('enable', 'enable', [CompletionResultType]::ParameterValue, 'Enable a saved SSH machine')
+            [CompletionResult]::new('disable', 'disable', [CompletionResultType]::ParameterValue, 'Disable a saved SSH machine')
+            break
+        }
+        'handler;machine;list' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;machine;status' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;machine;reconnect' {
+            break
+        }
+        'handler;machine;add' {
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'Set the machine label shown in the sidebar (defaults to the SSH host, or host/session)')
+            [CompletionResult]::new('--remote-session', '--remote-session', [CompletionResultType]::ParameterName, 'Select a session explicitly (default without an interactive terminal)')
+            break
+        }
+        'handler;machine;rename' {
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'Set the machine label shown in the sidebar')
+            break
+        }
+        'handler;machine;remove' {
+            break
+        }
+        'handler;machine;enable' {
+            break
+        }
+        'handler;machine;disable' {
+            break
+        }
+        'handler;server' {
+            [CompletionResult]::new('stop', 'stop', [CompletionResultType]::ParameterValue, 'Stop the running server')
+            [CompletionResult]::new('reload-config', 'reload-config', [CompletionResultType]::ParameterValue, 'Reload config in the running server')
+            [CompletionResult]::new('agent-manifests', 'agent-manifests', [CompletionResultType]::ParameterValue, 'Show active agent detection manifests')
+            [CompletionResult]::new('update-agent-manifests', 'update-agent-manifests', [CompletionResultType]::ParameterValue, 'Fetch and reload agent detection manifests')
+            [CompletionResult]::new('reload-agent-manifests', 'reload-agent-manifests', [CompletionResultType]::ParameterValue, 'Reload local agent detection manifest overrides')
+            break
+        }
+        'handler;server;stop' {
+            break
+        }
+        'handler;server;reload-config' {
+            break
+        }
+        'handler;server;agent-manifests' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;server;update-agent-manifests' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;server;reload-agent-manifests' {
+            break
+        }
+        'handler;api' {
+            [CompletionResult]::new('snapshot', 'snapshot', [CompletionResultType]::ParameterValue, 'Print the live session snapshot')
+            [CompletionResult]::new('schema', 'schema', [CompletionResultType]::ParameterValue, 'Print or write the bundled API schema')
+            break
+        }
+        'handler;api;snapshot' {
+            break
+        }
+        'handler;api;schema' {
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'output')
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;workspace' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List workspaces')
+            [CompletionResult]::new('create', 'create', [CompletionResultType]::ParameterValue, 'Create a workspace')
+            [CompletionResult]::new('get', 'get', [CompletionResultType]::ParameterValue, 'Show a workspace')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus a workspace')
+            [CompletionResult]::new('rename', 'rename', [CompletionResultType]::ParameterValue, 'Rename a workspace')
+            [CompletionResult]::new('report-metadata', 'report-metadata', [CompletionResultType]::ParameterValue, 'Report display-only workspace metadata')
+            [CompletionResult]::new('close', 'close', [CompletionResultType]::ParameterValue, 'Close a workspace')
+            break
+        }
+        'handler;workspace;list' {
+            break
+        }
+        'handler;workspace;create' {
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'label')
+            [CompletionResult]::new('--env', '--env', [CompletionResultType]::ParameterName, 'Set an environment variable for the launched process')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            break
+        }
+        'handler;workspace;get' {
+            break
+        }
+        'handler;workspace;focus' {
+            break
+        }
+        'handler;workspace;rename' {
+            break
+        }
+        'handler;workspace;report-metadata' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'source')
+            [CompletionResult]::new('--token', '--token', [CompletionResultType]::ParameterName, 'token')
+            [CompletionResult]::new('--clear-token', '--clear-token', [CompletionResultType]::ParameterName, 'clear-token')
+            [CompletionResult]::new('--seq', '--seq', [CompletionResultType]::ParameterName, 'seq')
+            [CompletionResult]::new('--ttl-ms', '--ttl-ms', [CompletionResultType]::ParameterName, 'ttl-ms')
+            break
+        }
+        'handler;workspace;close' {
+            break
+        }
+        'handler;worktree' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List worktree workspaces')
+            [CompletionResult]::new('create', 'create', [CompletionResultType]::ParameterValue, 'Create and open a Git worktree')
+            [CompletionResult]::new('open', 'open', [CompletionResultType]::ParameterValue, 'Open an existing Git worktree')
+            [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove a worktree checkout')
+            break
+        }
+        'handler;worktree;list' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--trust-repository', '--trust-repository', [CompletionResultType]::ParameterName, 'trust-repository')
+            break
+        }
+        'handler;worktree;create' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--branch', '--branch', [CompletionResultType]::ParameterName, 'branch')
+            [CompletionResult]::new('--base', '--base', [CompletionResultType]::ParameterName, 'base')
+            [CompletionResult]::new('--path', '--path', [CompletionResultType]::ParameterName, 'path')
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'label')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            [CompletionResult]::new('--trust-repository', '--trust-repository', [CompletionResultType]::ParameterName, 'trust-repository')
+            break
+        }
+        'handler;worktree;open' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--path', '--path', [CompletionResultType]::ParameterName, 'path')
+            [CompletionResult]::new('--branch', '--branch', [CompletionResultType]::ParameterName, 'branch')
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'label')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            [CompletionResult]::new('--trust-repository', '--trust-repository', [CompletionResultType]::ParameterName, 'trust-repository')
+            break
+        }
+        'handler;worktree;remove' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--force', '--force', [CompletionResultType]::ParameterName, 'force')
+            [CompletionResult]::new('--trust-repository', '--trust-repository', [CompletionResultType]::ParameterName, 'trust-repository')
+            break
+        }
+        'handler;tab' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List tabs')
+            [CompletionResult]::new('create', 'create', [CompletionResultType]::ParameterValue, 'Create a tab')
+            [CompletionResult]::new('get', 'get', [CompletionResultType]::ParameterValue, 'Show a tab')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus a tab')
+            [CompletionResult]::new('rename', 'rename', [CompletionResultType]::ParameterValue, 'Rename a tab')
+            [CompletionResult]::new('close', 'close', [CompletionResultType]::ParameterValue, 'Close a tab')
+            break
+        }
+        'handler;tab;list' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            break
+        }
+        'handler;tab;create' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'label')
+            [CompletionResult]::new('--env', '--env', [CompletionResultType]::ParameterName, 'Set an environment variable for the launched process')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            break
+        }
+        'handler;tab;get' {
+            break
+        }
+        'handler;tab;focus' {
+            break
+        }
+        'handler;tab;rename' {
+            break
+        }
+        'handler;tab;close' {
+            break
+        }
+        'handler;notification' {
+            [CompletionResult]::new('show', 'show', [CompletionResultType]::ParameterValue, 'Show a notification')
+            break
+        }
+        'handler;notification;show' {
+            [CompletionResult]::new('--body', '--body', [CompletionResultType]::ParameterName, 'body')
+            [CompletionResult]::new('--position', '--position', [CompletionResultType]::ParameterName, 'position')
+            [CompletionResult]::new('--sound', '--sound', [CompletionResultType]::ParameterName, 'sound')
+            break
+        }
+        'handler;agent' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List agents')
+            [CompletionResult]::new('get', 'get', [CompletionResultType]::ParameterValue, 'Show an agent')
+            [CompletionResult]::new('read', 'read', [CompletionResultType]::ParameterValue, 'Read agent terminal output')
+            [CompletionResult]::new('send-keys', 'send-keys', [CompletionResultType]::ParameterValue, 'Send key presses to an agent')
+            [CompletionResult]::new('prompt', 'prompt', [CompletionResultType]::ParameterValue, 'Submit a prompt to an agent')
+            [CompletionResult]::new('rename', 'rename', [CompletionResultType]::ParameterValue, 'Rename an agent')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus an agent')
+            [CompletionResult]::new('wait', 'wait', [CompletionResultType]::ParameterValue, 'Wait until an agent reaches one of the requested states')
+            [CompletionResult]::new('attach', 'attach', [CompletionResultType]::ParameterValue, 'Attach directly to an agent terminal')
+            [CompletionResult]::new('start', 'start', [CompletionResultType]::ParameterValue, 'Start a supported interactive agent in an existing pane')
+            [CompletionResult]::new('explain', 'explain', [CompletionResultType]::ParameterValue, 'Explain agent detection state')
+            break
+        }
+        'handler;agent;list' {
+            break
+        }
+        'handler;agent;get' {
+            break
+        }
+        'handler;agent;read' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'Terminal snapshot source (default: recent)')
+            [CompletionResult]::new('--lines', '--lines', [CompletionResultType]::ParameterName, 'lines')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'format')
+            [CompletionResult]::new('--ansi', '--ansi', [CompletionResultType]::ParameterName, 'ansi')
+            break
+        }
+        'handler;agent;send-keys' {
+            break
+        }
+        'handler;agent;prompt' {
+            [CompletionResult]::new('--until', '--until', [CompletionResultType]::ParameterName, 'State to match after --wait; repeat for more than one state')
+            [CompletionResult]::new('--timeout', '--timeout', [CompletionResultType]::ParameterName, 'Fail after this many milliseconds')
+            [CompletionResult]::new('--wait', '--wait', [CompletionResultType]::ParameterName, 'Wait for the first matching state observed after submission')
+            break
+        }
+        'handler;agent;rename' {
+            [CompletionResult]::new('--clear', '--clear', [CompletionResultType]::ParameterName, 'clear')
+            break
+        }
+        'handler;agent;focus' {
+            break
+        }
+        'handler;agent;wait' {
+            [CompletionResult]::new('--until', '--until', [CompletionResultType]::ParameterName, 'State to match; repeat for more than one state')
+            [CompletionResult]::new('--timeout', '--timeout', [CompletionResultType]::ParameterName, 'Fail after this many milliseconds')
+            break
+        }
+        'handler;agent;attach' {
+            [CompletionResult]::new('--takeover', '--takeover', [CompletionResultType]::ParameterName, 'takeover')
+            break
+        }
+        'handler;agent;start' {
+            [CompletionResult]::new('--kind', '--kind', [CompletionResultType]::ParameterName, 'Supported agent kind and canonical executable')
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'Existing pane at an interactive shell prompt')
+            [CompletionResult]::new('--timeout', '--timeout', [CompletionResultType]::ParameterName, 'Wait for interactive readiness (default: 30000; max: 300000)')
+            break
+        }
+        'handler;agent;explain' {
+            [CompletionResult]::new('--file', '--file', [CompletionResultType]::ParameterName, 'file')
+            [CompletionResult]::new('--agent', '--agent', [CompletionResultType]::ParameterName, 'agent')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'format')
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            [CompletionResult]::new('-v', '-v', [CompletionResultType]::ParameterName, 'v')
+            [CompletionResult]::new('--verbose', '--verbose', [CompletionResultType]::ParameterName, 'verbose')
+            break
+        }
+        'handler;pane' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List panes')
+            [CompletionResult]::new('current', 'current', [CompletionResultType]::ParameterValue, 'Show the current pane')
+            [CompletionResult]::new('get', 'get', [CompletionResultType]::ParameterValue, 'Show a pane')
+            [CompletionResult]::new('layout', 'layout', [CompletionResultType]::ParameterValue, 'Show pane layout information')
+            [CompletionResult]::new('process-info', 'process-info', [CompletionResultType]::ParameterValue, 'Show pane process information')
+            [CompletionResult]::new('neighbor', 'neighbor', [CompletionResultType]::ParameterValue, 'Find a pane neighbor')
+            [CompletionResult]::new('edges', 'edges', [CompletionResultType]::ParameterValue, 'Show pane edge information')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus a neighboring pane')
+            [CompletionResult]::new('resize', 'resize', [CompletionResultType]::ParameterValue, 'Resize a pane split')
+            [CompletionResult]::new('zoom', 'zoom', [CompletionResultType]::ParameterValue, 'Toggle or set pane zoom')
+            [CompletionResult]::new('read', 'read', [CompletionResultType]::ParameterValue, 'Read pane terminal output')
+            [CompletionResult]::new('rename', 'rename', [CompletionResultType]::ParameterValue, 'Rename a pane')
+            [CompletionResult]::new('input', 'input', [CompletionResultType]::ParameterValue, 'Set pane input routing')
+            [CompletionResult]::new('split', 'split', [CompletionResultType]::ParameterValue, 'Split a pane')
+            [CompletionResult]::new('swap', 'swap', [CompletionResultType]::ParameterValue, 'Swap panes')
+            [CompletionResult]::new('move', 'move', [CompletionResultType]::ParameterValue, 'Move a pane')
+            [CompletionResult]::new('close', 'close', [CompletionResultType]::ParameterValue, 'Close a pane')
+            [CompletionResult]::new('send-text', 'send-text', [CompletionResultType]::ParameterValue, 'Send literal text to a pane')
+            [CompletionResult]::new('send-keys', 'send-keys', [CompletionResultType]::ParameterValue, 'Send key presses to a pane')
+            [CompletionResult]::new('wait-output', 'wait-output', [CompletionResultType]::ParameterValue, 'Wait for matching pane output')
+            [CompletionResult]::new('run', 'run', [CompletionResultType]::ParameterValue, 'Run a command in a pane')
+            [CompletionResult]::new('report-agent', 'report-agent', [CompletionResultType]::ParameterValue, 'Report pane agent lifecycle state')
+            [CompletionResult]::new('report-agent-session', 'report-agent-session', [CompletionResultType]::ParameterValue, 'Report pane agent session identity')
+            [CompletionResult]::new('release-agent', 'release-agent', [CompletionResultType]::ParameterValue, 'Release pane agent lifecycle authority')
+            [CompletionResult]::new('report-metadata', 'report-metadata', [CompletionResultType]::ParameterValue, 'Report display-only pane metadata')
+            break
+        }
+        'handler;pane;list' {
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            break
+        }
+        'handler;pane;current' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;get' {
+            break
+        }
+        'handler;pane;layout' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;process-info' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;neighbor' {
+            [CompletionResult]::new('--direction', '--direction', [CompletionResultType]::ParameterName, 'direction')
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;edges' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;focus' {
+            [CompletionResult]::new('--direction', '--direction', [CompletionResultType]::ParameterName, 'direction')
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;resize' {
+            [CompletionResult]::new('--direction', '--direction', [CompletionResultType]::ParameterName, 'direction')
+            [CompletionResult]::new('--amount', '--amount', [CompletionResultType]::ParameterName, 'amount')
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;zoom' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            [CompletionResult]::new('--toggle', '--toggle', [CompletionResultType]::ParameterName, 'toggle')
+            [CompletionResult]::new('--on', '--on', [CompletionResultType]::ParameterName, 'on')
+            [CompletionResult]::new('--off', '--off', [CompletionResultType]::ParameterName, 'off')
+            break
+        }
+        'handler;pane;read' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'Terminal snapshot source (default: recent)')
+            [CompletionResult]::new('--lines', '--lines', [CompletionResultType]::ParameterName, 'lines')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'format')
+            [CompletionResult]::new('--ansi', '--ansi', [CompletionResultType]::ParameterName, 'ansi')
+            [CompletionResult]::new('--raw', '--raw', [CompletionResultType]::ParameterName, 'raw')
+            break
+        }
+        'handler;pane;rename' {
+            [CompletionResult]::new('--clear', '--clear', [CompletionResultType]::ParameterName, 'clear')
+            break
+        }
+        'handler;pane;input' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--right-click', '--right-click', [CompletionResultType]::ParameterName, 'right-click')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;split' {
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--direction', '--direction', [CompletionResultType]::ParameterName, 'direction')
+            [CompletionResult]::new('--ratio', '--ratio', [CompletionResultType]::ParameterName, 'ratio')
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--env', '--env', [CompletionResultType]::ParameterName, 'Set an environment variable for the launched process')
+            [CompletionResult]::new('--right-click', '--right-click', [CompletionResultType]::ParameterName, 'right-click')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            break
+        }
+        'handler;pane;swap' {
+            [CompletionResult]::new('--direction', '--direction', [CompletionResultType]::ParameterName, 'direction')
+            [CompletionResult]::new('--pane', '--pane', [CompletionResultType]::ParameterName, 'pane')
+            [CompletionResult]::new('--source-pane', '--source-pane', [CompletionResultType]::ParameterName, 'source-pane')
+            [CompletionResult]::new('--target-pane', '--target-pane', [CompletionResultType]::ParameterName, 'target-pane')
+            [CompletionResult]::new('--current', '--current', [CompletionResultType]::ParameterName, 'current')
+            break
+        }
+        'handler;pane;move' {
+            [CompletionResult]::new('--tab', '--tab', [CompletionResultType]::ParameterName, 'tab')
+            [CompletionResult]::new('--split', '--split', [CompletionResultType]::ParameterName, 'split')
+            [CompletionResult]::new('--target-pane', '--target-pane', [CompletionResultType]::ParameterName, 'target-pane')
+            [CompletionResult]::new('--ratio', '--ratio', [CompletionResultType]::ParameterName, 'ratio')
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--label', '--label', [CompletionResultType]::ParameterName, 'label')
+            [CompletionResult]::new('--tab-label', '--tab-label', [CompletionResultType]::ParameterName, 'tab-label')
+            [CompletionResult]::new('--new-tab', '--new-tab', [CompletionResultType]::ParameterName, 'new-tab')
+            [CompletionResult]::new('--new-workspace', '--new-workspace', [CompletionResultType]::ParameterName, 'new-workspace')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            break
+        }
+        'handler;pane;close' {
+            break
+        }
+        'handler;pane;send-text' {
+            break
+        }
+        'handler;pane;send-keys' {
+            break
+        }
+        'handler;pane;wait-output' {
+            [CompletionResult]::new('--match', '--match', [CompletionResultType]::ParameterName, 'Match a literal substring')
+            [CompletionResult]::new('--regex', '--regex', [CompletionResultType]::ParameterName, 'Match a Rust regular expression')
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'Terminal snapshot source (default: recent)')
+            [CompletionResult]::new('--lines', '--lines', [CompletionResultType]::ParameterName, 'Restrict the searched snapshot to N lines')
+            [CompletionResult]::new('--timeout', '--timeout', [CompletionResultType]::ParameterName, 'Fail after this many milliseconds')
+            [CompletionResult]::new('--raw', '--raw', [CompletionResultType]::ParameterName, 'Keep ANSI escape sequences while matching')
+            break
+        }
+        'handler;pane;run' {
+            break
+        }
+        'handler;pane;report-agent' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'source')
+            [CompletionResult]::new('--agent', '--agent', [CompletionResultType]::ParameterName, 'agent')
+            [CompletionResult]::new('--state', '--state', [CompletionResultType]::ParameterName, 'state')
+            [CompletionResult]::new('--message', '--message', [CompletionResultType]::ParameterName, 'message')
+            [CompletionResult]::new('--seq', '--seq', [CompletionResultType]::ParameterName, 'seq')
+            [CompletionResult]::new('--agent-session-id', '--agent-session-id', [CompletionResultType]::ParameterName, 'agent-session-id')
+            [CompletionResult]::new('--agent-session-path', '--agent-session-path', [CompletionResultType]::ParameterName, 'agent-session-path')
+            break
+        }
+        'handler;pane;report-agent-session' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'source')
+            [CompletionResult]::new('--agent', '--agent', [CompletionResultType]::ParameterName, 'agent')
+            [CompletionResult]::new('--seq', '--seq', [CompletionResultType]::ParameterName, 'seq')
+            [CompletionResult]::new('--agent-session-id', '--agent-session-id', [CompletionResultType]::ParameterName, 'agent-session-id')
+            [CompletionResult]::new('--agent-session-path', '--agent-session-path', [CompletionResultType]::ParameterName, 'agent-session-path')
+            [CompletionResult]::new('--session-start-source', '--session-start-source', [CompletionResultType]::ParameterName, 'session-start-source')
+            break
+        }
+        'handler;pane;release-agent' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'source')
+            [CompletionResult]::new('--agent', '--agent', [CompletionResultType]::ParameterName, 'agent')
+            [CompletionResult]::new('--seq', '--seq', [CompletionResultType]::ParameterName, 'seq')
+            break
+        }
+        'handler;pane;report-metadata' {
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'source')
+            [CompletionResult]::new('--agent', '--agent', [CompletionResultType]::ParameterName, 'agent')
+            [CompletionResult]::new('--applies-to-source', '--applies-to-source', [CompletionResultType]::ParameterName, 'applies-to-source')
+            [CompletionResult]::new('--title', '--title', [CompletionResultType]::ParameterName, 'title')
+            [CompletionResult]::new('--display-agent', '--display-agent', [CompletionResultType]::ParameterName, 'display-agent')
+            [CompletionResult]::new('--state-label', '--state-label', [CompletionResultType]::ParameterName, 'state-label')
+            [CompletionResult]::new('--token', '--token', [CompletionResultType]::ParameterName, 'token')
+            [CompletionResult]::new('--clear-token', '--clear-token', [CompletionResultType]::ParameterName, 'clear-token')
+            [CompletionResult]::new('--seq', '--seq', [CompletionResultType]::ParameterName, 'seq')
+            [CompletionResult]::new('--ttl-ms', '--ttl-ms', [CompletionResultType]::ParameterName, 'ttl-ms')
+            [CompletionResult]::new('--clear-title', '--clear-title', [CompletionResultType]::ParameterName, 'clear-title')
+            [CompletionResult]::new('--clear-display-agent', '--clear-display-agent', [CompletionResultType]::ParameterName, 'clear-display-agent')
+            [CompletionResult]::new('--clear-state-labels', '--clear-state-labels', [CompletionResultType]::ParameterName, 'clear-state-labels')
+            break
+        }
+        'handler;terminal' {
+            [CompletionResult]::new('attach', 'attach', [CompletionResultType]::ParameterValue, 'Attach directly to a terminal stream')
+            [CompletionResult]::new('session', 'session', [CompletionResultType]::ParameterValue, 'Work with terminal sessions')
+            [CompletionResult]::new('title', 'title', [CompletionResultType]::ParameterValue, 'Manage the outer terminal title')
+            break
+        }
+        'handler;terminal;attach' {
+            [CompletionResult]::new('--takeover', '--takeover', [CompletionResultType]::ParameterName, 'takeover')
+            break
+        }
+        'handler;terminal;session' {
+            [CompletionResult]::new('control', 'control', [CompletionResultType]::ParameterValue, 'Control a terminal stream')
+            [CompletionResult]::new('observe', 'observe', [CompletionResultType]::ParameterValue, 'Observe a terminal stream')
+            break
+        }
+        'handler;terminal;session;control' {
+            [CompletionResult]::new('--cols', '--cols', [CompletionResultType]::ParameterName, 'cols')
+            [CompletionResult]::new('--rows', '--rows', [CompletionResultType]::ParameterName, 'rows')
+            [CompletionResult]::new('--takeover', '--takeover', [CompletionResultType]::ParameterName, 'takeover')
+            break
+        }
+        'handler;terminal;session;observe' {
+            [CompletionResult]::new('--cols', '--cols', [CompletionResultType]::ParameterName, 'cols')
+            [CompletionResult]::new('--rows', '--rows', [CompletionResultType]::ParameterName, 'rows')
+            break
+        }
+        'handler;terminal;title' {
+            [CompletionResult]::new('set', 'set', [CompletionResultType]::ParameterValue, 'Set the outer terminal title')
+            [CompletionResult]::new('clear', 'clear', [CompletionResultType]::ParameterValue, 'Clear the outer terminal title')
+            break
+        }
+        'handler;terminal;title;set' {
+            break
+        }
+        'handler;terminal;title;clear' {
+            break
+        }
+        'handler;session' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List sessions')
+            [CompletionResult]::new('attach', 'attach', [CompletionResultType]::ParameterValue, 'Attach to a session')
+            [CompletionResult]::new('stop', 'stop', [CompletionResultType]::ParameterValue, 'Stop a session')
+            [CompletionResult]::new('delete', 'delete', [CompletionResultType]::ParameterValue, 'Delete a stopped session')
+            break
+        }
+        'handler;session;list' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;session;attach' {
+            break
+        }
+        'handler;session;stop' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;session;delete' {
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;integration' {
+            [CompletionResult]::new('install', 'install', [CompletionResultType]::ParameterValue, 'Install an integration')
+            [CompletionResult]::new('uninstall', 'uninstall', [CompletionResultType]::ParameterValue, 'Uninstall an integration')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show integration status')
+            break
+        }
+        'handler;integration;install' {
+            break
+        }
+        'handler;integration;uninstall' {
+            break
+        }
+        'handler;integration;status' {
+            [CompletionResult]::new('--outdated-only', '--outdated-only', [CompletionResultType]::ParameterName, 'outdated-only')
+            break
+        }
+        'handler;plugin' {
+            [CompletionResult]::new('install', 'install', [CompletionResultType]::ParameterValue, 'Install a plugin from GitHub')
+            [CompletionResult]::new('uninstall', 'uninstall', [CompletionResultType]::ParameterValue, 'Uninstall a plugin')
+            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Update GitHub-installed plugins')
+            [CompletionResult]::new('new', 'new', [CompletionResultType]::ParameterValue, 'Create a plugin folder with a working example')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Check a plugin folder before linking it')
+            [CompletionResult]::new('link', 'link', [CompletionResultType]::ParameterValue, 'Link a local plugin')
+            [CompletionResult]::new('unlink', 'unlink', [CompletionResultType]::ParameterValue, 'Unlink a local plugin')
+            [CompletionResult]::new('enable', 'enable', [CompletionResultType]::ParameterValue, 'Enable a plugin')
+            [CompletionResult]::new('disable', 'disable', [CompletionResultType]::ParameterValue, 'Disable a plugin')
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List installed plugins')
+            [CompletionResult]::new('config-dir', 'config-dir', [CompletionResultType]::ParameterValue, 'Print a plugin config directory')
+            [CompletionResult]::new('settings', 'settings', [CompletionResultType]::ParameterValue, 'Print a plugin''s setting values')
+            [CompletionResult]::new('action', 'action', [CompletionResultType]::ParameterValue, 'List or invoke plugin actions')
+            [CompletionResult]::new('log', 'log', [CompletionResultType]::ParameterValue, 'Inspect plugin command logs')
+            [CompletionResult]::new('logs', 'logs', [CompletionResultType]::ParameterValue, 'Inspect plugin command logs')
+            [CompletionResult]::new('pane', 'pane', [CompletionResultType]::ParameterValue, 'Manage plugin-owned panes')
+            break
+        }
+        'handler;plugin;install' {
+            [CompletionResult]::new('--ref', '--ref', [CompletionResultType]::ParameterName, 'ref')
+            [CompletionResult]::new('-y', '-y', [CompletionResultType]::ParameterName, 'y')
+            [CompletionResult]::new('--yes', '--yes', [CompletionResultType]::ParameterName, 'yes')
+            break
+        }
+        'handler;plugin;uninstall' {
+            break
+        }
+        'handler;plugin;update' {
+            [CompletionResult]::new('-y', '-y', [CompletionResultType]::ParameterName, 'y')
+            [CompletionResult]::new('--yes', '--yes', [CompletionResultType]::ParameterName, 'yes')
+            break
+        }
+        'handler;plugin;link' {
+            [CompletionResult]::new('--disabled', '--disabled', [CompletionResultType]::ParameterName, 'disabled')
+            [CompletionResult]::new('--enabled', '--enabled', [CompletionResultType]::ParameterName, 'enabled')
+            break
+        }
+        'handler;plugin;unlink' {
+            break
+        }
+        'handler;plugin;enable' {
+            break
+        }
+        'handler;plugin;disable' {
+            break
+        }
+        'handler;plugin;list' {
+            [CompletionResult]::new('--plugin', '--plugin', [CompletionResultType]::ParameterName, 'plugin')
+            [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'json')
+            break
+        }
+        'handler;plugin;config-dir' {
+            break
+        }
+        'handler;plugin;new' {
+            break
+        }
+        'handler;plugin;check' {
+            break
+        }
+        'handler;plugin;settings' {
+            break
+        }
+        'handler;plugin;action' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List plugin actions')
+            [CompletionResult]::new('invoke', 'invoke', [CompletionResultType]::ParameterValue, 'Invoke a plugin action')
+            break
+        }
+        'handler;plugin;action;list' {
+            [CompletionResult]::new('--plugin', '--plugin', [CompletionResultType]::ParameterName, 'plugin')
+            break
+        }
+        'handler;plugin;action;invoke' {
+            [CompletionResult]::new('--plugin', '--plugin', [CompletionResultType]::ParameterName, 'plugin')
+            break
+        }
+        'handler;plugin;log' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List plugin command logs')
+            break
+        }
+        'handler;plugin;logs' {
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List plugin command logs')
+            break
+        }
+        'handler;plugin;log;list' {
+            [CompletionResult]::new('--plugin', '--plugin', [CompletionResultType]::ParameterName, 'plugin')
+            [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'limit')
+            break
+        }
+        'handler;plugin;logs;list' {
+            [CompletionResult]::new('--plugin', '--plugin', [CompletionResultType]::ParameterName, 'plugin')
+            [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'limit')
+            break
+        }
+        'handler;plugin;pane' {
+            [CompletionResult]::new('open', 'open', [CompletionResultType]::ParameterValue, 'Open a plugin pane')
+            [CompletionResult]::new('focus', 'focus', [CompletionResultType]::ParameterValue, 'Focus a plugin pane')
+            [CompletionResult]::new('close', 'close', [CompletionResultType]::ParameterValue, 'Close a plugin pane')
+            break
+        }
+        'handler;plugin;pane;open' {
+            [CompletionResult]::new('--plugin', '--plugin', [CompletionResultType]::ParameterName, 'plugin')
+            [CompletionResult]::new('--entrypoint', '--entrypoint', [CompletionResultType]::ParameterName, 'entrypoint')
+            [CompletionResult]::new('--placement', '--placement', [CompletionResultType]::ParameterName, 'placement')
+            [CompletionResult]::new('--workspace', '--workspace', [CompletionResultType]::ParameterName, 'workspace')
+            [CompletionResult]::new('--target-pane', '--target-pane', [CompletionResultType]::ParameterName, 'target-pane')
+            [CompletionResult]::new('--direction', '--direction', [CompletionResultType]::ParameterName, 'direction')
+            [CompletionResult]::new('--cwd', '--cwd', [CompletionResultType]::ParameterName, 'cwd')
+            [CompletionResult]::new('--env', '--env', [CompletionResultType]::ParameterName, 'Set an environment variable for the launched process')
+            [CompletionResult]::new('--focus', '--focus', [CompletionResultType]::ParameterName, 'focus')
+            [CompletionResult]::new('--no-focus', '--no-focus', [CompletionResultType]::ParameterName, 'no-focus')
+            break
+        }
+        'handler;plugin;pane;focus' {
+            break
+        }
+        'handler;plugin;pane;close' {
+            break
+        }
+    })
+
+    $completions.Where{ $_.CompletionText -like "$wordToComplete*" } |
+        Sort-Object -Property ListItemText
+}

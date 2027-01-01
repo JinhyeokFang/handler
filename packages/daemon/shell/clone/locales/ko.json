@@ -1,0 +1,10 @@
+{
+  "clone.done": "클론 완료: 칸 {pane} ({label}), 원본 세션 {from} → 새 세션 {to}, 폴더 {cwd}",
+  "clone.label": "클론",
+  "clone.no_pane": "새 칸을 만들지 못했다.",
+  "clone.no_session": "지금 세션 ID 를 찾지 못했다.",
+  "clone.outside": "Handler 안에서 도는 세션이 아니다.",
+  "clone.title": "세션 클론",
+  "clone.unsure": "칸 {pane} 에서 claude --resume {session} --fork-session 을 실행했다. 20초 안에 새 세션 ID 가 보이지 않아 칸 화면을 확인해야 한다: handler pane read {pane}",
+  "clone.wrong_place": "위치는 right·down·tab 중 하나다."
+}

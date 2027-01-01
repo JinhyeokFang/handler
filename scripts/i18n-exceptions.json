@@ -1,0 +1,60 @@
+{
+  "packages/app/src/renderer/kit/josa.ts": {
+    "why": "Names of the particle forms that plugins pass"
+  },
+  "packages/app/src/renderer/panes/agent/hangul.ts": {
+    "why": "Table that joins Hangul letters into syllables"
+  },
+  "packages/app/src/renderer/panes/agent/outputs.ts": {
+    "why": "Pattern that removes Korean attached to the end of an address"
+  },
+  "packages/app/src/renderer/panes/agent/view.ts": {
+    "why": "Pattern that recognizes failures in output",
+    "only": [
+      "오류|에러"
+    ]
+  },
+  "packages/app/src/renderer/panes/terminal-links.ts": {
+    "why": "List of particles to remove from the end of a path"
+  },
+  "packages/daemon/shell/bin/claude": {
+    "why": "A shell script that can’t read the translation files, so it holds both languages"
+  },
+  "packages/daemon/src/agent/runtime/asked.ts": {
+    "why": "Pattern that recognizes Claude asking for an answer in Korean"
+  },
+  "packages/daemon/src/agent/runtime/attachments.ts": {
+    "why": "Recognizes restart notes written in Korean by older versions",
+    "only": [
+      "데몬이 다시 시작되어",
+      "보내지 못한 글: "
+    ]
+  },
+  "packages/daemon/src/agent/runtime/fork.ts": {
+    "why": "Pattern that removes the number from the name of a duplicated session",
+    "only": [
+      "복제|copy"
+    ]
+  },
+  "packages/shared/src/agent-pane.ts": {
+    "why": "Pattern that recognizes the Korean name of watch tasks",
+    "only": [
+      "감시"
+    ]
+  },
+  "packages/shared/src/i18n.ts": {
+    "why": "Table that picks the particle that fits the final consonant"
+  },
+  "packages/shared/src/mask.ts": {
+    "why": "Mark for hidden values. Saving looks for the same text to restore them",
+    "only": [
+      "‹숨김"
+    ]
+  },
+  "packages/shared/src/speaker.ts": {
+    "why": "Marks kept in transcripts. Both the Korean and English ones are recognized"
+  },
+  "packages/shared/src/topic.ts": {
+    "why": "Pattern that picks the topic of a Korean sentence"
+  }
+}

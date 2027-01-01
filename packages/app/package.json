@@ -1,0 +1,30 @@
+{
+  "name": "@handler/app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node build.mjs && electron ."
+  },
+  "dependencies": {
+    "@handler/daemon": "0.1.0",
+    "@handler/shared": "0.1.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
+    "font-ligatures": "1.4.1",
+    "highlight.js": "11.12.0",
+    "marked": "18.4.1"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "esbuild": "0.28.2"
+  }
+}

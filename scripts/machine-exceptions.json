@@ -1,0 +1,12 @@
+{
+  "renderer/panes/terminal.ts fontBridge": "Font files are read on this computer for every pane (farBridge leaves fontData alone)",
+  "renderer/panes/terminal.ts terminals": "Keyed by pane ID, and pane IDs of another computer carry its label",
+  "renderer/panes/terminal.ts finds": "Keyed by pane ID, and pane IDs of another computer carry its label",
+  "renderer/panes/terminal.ts commands": "Keyed by pane ID, and pane IDs of another computer carry its label",
+  "renderer/panes/terminal.ts openedTerms": "Holds the terminal objects drawn on screen, not values read through a bridge",
+  "renderer/plugin-host.ts hostApi": "Set once for this computer when the window opens. Panes of another computer get their own host.bridge",
+  "renderer/side/side.ts screens": "Keyed by tab ID, and tab IDs of another computer carry its label",
+  "renderer/side/tab.ts asked": "Keyed by pane ID, and pane IDs of another computer carry its label",
+  "renderer/side/tab.ts openTabs": "Keyed by pane ID, and pane IDs of another computer carry its label",
+  "renderer/side/tab.ts parcels": "Keyed by a random ID that is used once, when a view moves from the side panel to a tab"
+}

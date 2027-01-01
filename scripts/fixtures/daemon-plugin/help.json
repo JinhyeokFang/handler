@@ -1,0 +1,4 @@
+{
+  "fixture": "Says what the fixture knows\n\nUsage: handler fixture [COMMAND]\n",
+  "fixture ask": "Asks the daemon\n\nUsage: handler fixture ask [OPTIONS]\n\nOptions:\n      --word <TEXT>\n"
+}

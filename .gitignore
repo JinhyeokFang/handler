@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+vendor-ref/
+out/
+.tmp/
+.env
+.DS_Store
+__pycache__/
+*.pyc
+dist-dev-ui/
+dist-server/
+packages/daemon/shell/zsh/.zsh_history
+dist-release/

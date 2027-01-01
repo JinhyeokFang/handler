@@ -1,0 +1,136 @@
+id = "example.fixture"
+name = "Herdr Fixture"
+version = "1.2.3"
+min_herdr_version = "0.9.0"
+description = "Uses every herdr manifest field"
+platforms = ["linux", "macos"]
+
+[[build]]
+command = ["sh", "bin/build.sh", "unix"]
+
+[[build]]
+command = ["sh", "bin/build.sh", "windows"]
+platforms = ["windows"]
+
+[[startup]]
+command = ["./bin/dump.cjs", "startup"]
+
+[[actions]]
+id = "dump"
+title = "Write what the command receives"
+description = "Records the environment"
+contexts = ["global", "workspace", "tab", "pane", "selection"]
+command = ["./bin/dump.cjs", "action"]
+
+[[actions]]
+id = "call-back"
+title = "Call herdr from the plugin"
+command = ["sh", "bin/call-back.sh"]
+
+[[actions]]
+id = "open-panes"
+title = "Open panes with the command and the socket"
+command = ["./bin/open-panes.cjs"]
+
+[[actions]]
+id = "open-link"
+title = "Open a matching link"
+command = ["./bin/dump.cjs", "link"]
+
+[[actions]]
+id = "loud"
+title = "Fail after a lot of output"
+command = ["sh", "-c", "yes loud | head -c 100000; echo bad >&2; exit 3"]
+
+[[actions]]
+id = "missing"
+title = "A program that does not exist"
+command = ["./bin/not-here"]
+
+[[actions]]
+id = "windows-only"
+title = "Only on Windows"
+platforms = ["windows"]
+command = ["cmd"]
+
+[[events]]
+on = "workspace.created"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "workspace.renamed"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "workspace.focused"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "workspace.closed"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "tab.created"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "tab.renamed"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "tab.closed"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "pane.created"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "pane.exited"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "pane.closed"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["./bin/dump.cjs", "event"]
+
+[[events]]
+on = "pane.updated"
+command = ["./bin/dump.cjs", "event"]
+
+[[panes]]
+id = "screen"
+title = "Fixture screen"
+description = "Draws a full screen and answers keys"
+command = ["./bin/screen.cjs", "manifest-arg"]
+
+[[panes]]
+id = "picker"
+title = "Fixture picker"
+placement = "popup"
+width = "60%"
+height = 14
+command = ["./bin/screen.cjs", "picker"]
+
+[[panes]]
+id = "picture"
+title = "Fixture picture"
+placement = "popup"
+width = "70%"
+height = "70%"
+command = ["./bin/picture.cjs"]
+
+[[link_handlers]]
+id = "note"
+title = "Notes"
+pattern = '(?i)^obsidian://open\?vault=(?P<vault>\w+)'
+action = "open-link"
+
+[[link_handlers]]
+id = "issue"
+title = "Issues"
+pattern = '\Ahttps://github\.com/[^/]+/[^/]+/(issues|pull)/\d+\z'
+action = "open-link"

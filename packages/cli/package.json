@@ -1,0 +1,17 @@
+{
+  "name": "@handler/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "handler": "dist/main.js"
+  },
+  "main": "dist/main.js",
+  "dependencies": {
+    "@handler/shared": "0.1.0",
+    "@handler/daemon": "0.1.0",
+    "@handler/tui": "0.1.0",
+    "smol-toml": "1.9.1"
+  }
+}

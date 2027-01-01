@@ -1,0 +1,46 @@
+.plugin-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.plugin-sections[hidden] {
+  display: none;
+}
+
+.plugin-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.plugin-section-head[hidden] {
+  display: none;
+}
+
+.plugin-section-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dash-plugin-page:not(.hidden) {
+  display: contents;
+}
+
+.plugin-statuses {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+#status-bar {
+  flex: none;
+  padding: 0 10px 6px;
+}
+
+#status-bar.hidden {
+  display: none;
+}

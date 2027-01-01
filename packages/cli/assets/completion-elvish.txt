@@ -1,0 +1,633 @@
+
+use builtin;
+use str;
+
+set edit:completion:arg-completer[handler] = {|@words|
+    fn spaces {|n|
+        builtin:repeat $n ' ' | str:join ''
+    }
+    fn cand {|text desc|
+        edit:complex-candidate $text &display=$text' '(spaces (- 14 (wcswidth $text)))$desc
+    }
+    var command = 'handler'
+    for word $words[1..-1] {
+        if (str:has-prefix $word '-') {
+            break
+        }
+        set command = $command';'$word
+    }
+    var completions = [
+        &'handler'= {
+            cand --session 'Use or create a named persistent session'
+            cand --machine 'Run an API command on a saved SSH machine'
+            cand --remote 'Attach through SSH to a remote Handler server'
+            cand --remote-keybindings 'Choose local or server keybindings for remote attach'
+            cand -h 'Show help'
+            cand --help 'Show help'
+            cand --handoff 'Opt into live handoff for update or remote attach'
+            cand --default-config 'Print default configuration and exit'
+            cand --skill 'Print the agent skill file and exit'
+            cand -V 'Print version and exit'
+            cand --version 'Print version and exit'
+            cand completion 'Generate shell completion scripts'
+            cand completions 'Generate shell completion scripts'
+            cand update 'Download and install the latest version'
+            cand status 'Show local client and running server status'
+            cand config 'Manage local configuration'
+            cand channel 'Manage stable and preview update channels'
+            cand machine 'Manage saved SSH machines'
+            cand server 'Run or control the headless server'
+            cand api 'Inspect socket API metadata and live runtime state'
+            cand workspace 'Manage workspaces over the socket API'
+            cand worktree 'Manage Git worktree-backed workspaces'
+            cand tab 'Manage tabs over the socket API'
+            cand notification 'Show Handler notifications'
+            cand agent 'Control and inspect agent panes'
+            cand pane 'Control terminal panes'
+            cand terminal 'Attach to or observe raw terminal streams'
+            cand session 'Manage named persistent sessions'
+            cand integration 'Manage built-in agent integrations'
+            cand plugin 'Install and run workflow plugins'
+        }
+        &'handler;completion'= {
+        }
+        &'handler;completions'= {
+        }
+        &'handler;update'= {
+            cand --handoff 'Try live handoff after installing'
+        }
+        &'handler;status'= {
+            cand --json 'json'
+            cand server 'Show running server status'
+            cand client 'Show local client status'
+        }
+        &'handler;status;server'= {
+            cand --json 'json'
+        }
+        &'handler;status;client'= {
+            cand --json 'json'
+        }
+        &'handler;config'= {
+            cand check 'Validate config.toml and print diagnostics'
+            cand reset-keys 'Reset custom keybindings'
+        }
+        &'handler;config;check'= {
+        }
+        &'handler;config;reset-keys'= {
+        }
+        &'handler;channel'= {
+            cand show 'Print the configured update channel'
+            cand set 'Choose the update channel'
+        }
+        &'handler;channel;show'= {
+        }
+        &'handler;channel;set'= {
+        }
+        &'handler;machine'= {
+            cand list 'List saved SSH machines'
+            cand status 'Check saved machines without prompting for authentication'
+            cand reconnect 'Authenticate a saved machine in this terminal and verify connectivity'
+            cand add 'Prepare the remote Handler server and save an SSH machine'
+            cand rename 'Rename a saved SSH machine'
+            cand remove 'Remove a saved SSH machine'
+            cand enable 'Enable a saved SSH machine'
+            cand disable 'Disable a saved SSH machine'
+        }
+        &'handler;machine;list'= {
+            cand --json 'json'
+        }
+        &'handler;machine;status'= {
+            cand --json 'json'
+        }
+        &'handler;machine;reconnect'= {
+        }
+        &'handler;machine;add'= {
+            cand --label 'Set the machine label shown in the sidebar (defaults to the SSH host, or host/session)'
+            cand --remote-session 'Select a session explicitly (default without an interactive terminal)'
+        }
+        &'handler;machine;rename'= {
+            cand --label 'Set the machine label shown in the sidebar'
+        }
+        &'handler;machine;remove'= {
+        }
+        &'handler;machine;enable'= {
+        }
+        &'handler;machine;disable'= {
+        }
+        &'handler;server'= {
+            cand stop 'Stop the running server'
+            cand reload-config 'Reload config in the running server'
+            cand agent-manifests 'Show active agent detection manifests'
+            cand update-agent-manifests 'Fetch and reload agent detection manifests'
+            cand reload-agent-manifests 'Reload local agent detection manifest overrides'
+        }
+        &'handler;server;stop'= {
+        }
+        &'handler;server;reload-config'= {
+        }
+        &'handler;server;agent-manifests'= {
+            cand --json 'json'
+        }
+        &'handler;server;update-agent-manifests'= {
+            cand --json 'json'
+        }
+        &'handler;server;reload-agent-manifests'= {
+        }
+        &'handler;api'= {
+            cand snapshot 'Print the live session snapshot'
+            cand schema 'Print or write the bundled API schema'
+        }
+        &'handler;api;snapshot'= {
+        }
+        &'handler;api;schema'= {
+            cand --output 'output'
+            cand --json 'json'
+        }
+        &'handler;workspace'= {
+            cand list 'List workspaces'
+            cand create 'Create a workspace'
+            cand get 'Show a workspace'
+            cand focus 'Focus a workspace'
+            cand rename 'Rename a workspace'
+            cand report-metadata 'Report display-only workspace metadata'
+            cand close 'Close a workspace'
+        }
+        &'handler;workspace;list'= {
+        }
+        &'handler;workspace;create'= {
+            cand --cwd 'cwd'
+            cand --label 'label'
+            cand --env 'Set an environment variable for the launched process'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+        }
+        &'handler;workspace;get'= {
+        }
+        &'handler;workspace;focus'= {
+        }
+        &'handler;workspace;rename'= {
+        }
+        &'handler;workspace;report-metadata'= {
+            cand --source 'source'
+            cand --token 'token'
+            cand --clear-token 'clear-token'
+            cand --seq 'seq'
+            cand --ttl-ms 'ttl-ms'
+        }
+        &'handler;workspace;close'= {
+        }
+        &'handler;worktree'= {
+            cand list 'List worktree workspaces'
+            cand create 'Create and open a Git worktree'
+            cand open 'Open an existing Git worktree'
+            cand remove 'Remove a worktree checkout'
+        }
+        &'handler;worktree;list'= {
+            cand --workspace 'workspace'
+            cand --cwd 'cwd'
+            cand --trust-repository 'trust-repository'
+        }
+        &'handler;worktree;create'= {
+            cand --workspace 'workspace'
+            cand --cwd 'cwd'
+            cand --branch 'branch'
+            cand --base 'base'
+            cand --path 'path'
+            cand --label 'label'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+            cand --trust-repository 'trust-repository'
+        }
+        &'handler;worktree;open'= {
+            cand --workspace 'workspace'
+            cand --cwd 'cwd'
+            cand --path 'path'
+            cand --branch 'branch'
+            cand --label 'label'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+            cand --trust-repository 'trust-repository'
+        }
+        &'handler;worktree;remove'= {
+            cand --workspace 'workspace'
+            cand --force 'force'
+            cand --trust-repository 'trust-repository'
+        }
+        &'handler;tab'= {
+            cand list 'List tabs'
+            cand create 'Create a tab'
+            cand get 'Show a tab'
+            cand focus 'Focus a tab'
+            cand rename 'Rename a tab'
+            cand close 'Close a tab'
+        }
+        &'handler;tab;list'= {
+            cand --workspace 'workspace'
+        }
+        &'handler;tab;create'= {
+            cand --workspace 'workspace'
+            cand --cwd 'cwd'
+            cand --label 'label'
+            cand --env 'Set an environment variable for the launched process'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+        }
+        &'handler;tab;get'= {
+        }
+        &'handler;tab;focus'= {
+        }
+        &'handler;tab;rename'= {
+        }
+        &'handler;tab;close'= {
+        }
+        &'handler;notification'= {
+            cand show 'Show a notification'
+        }
+        &'handler;notification;show'= {
+            cand --body 'body'
+            cand --position 'position'
+            cand --sound 'sound'
+        }
+        &'handler;agent'= {
+            cand list 'List agents'
+            cand get 'Show an agent'
+            cand read 'Read agent terminal output'
+            cand send-keys 'Send key presses to an agent'
+            cand prompt 'Submit a prompt to an agent'
+            cand rename 'Rename an agent'
+            cand focus 'Focus an agent'
+            cand wait 'Wait until an agent reaches one of the requested states'
+            cand attach 'Attach directly to an agent terminal'
+            cand start 'Start a supported interactive agent in an existing pane'
+            cand explain 'Explain agent detection state'
+        }
+        &'handler;agent;list'= {
+        }
+        &'handler;agent;get'= {
+        }
+        &'handler;agent;read'= {
+            cand --source 'Terminal snapshot source (default: recent)'
+            cand --lines 'lines'
+            cand --format 'format'
+            cand --ansi 'ansi'
+        }
+        &'handler;agent;send-keys'= {
+        }
+        &'handler;agent;prompt'= {
+            cand --until 'State to match after --wait; repeat for more than one state'
+            cand --timeout 'Fail after this many milliseconds'
+            cand --wait 'Wait for the first matching state observed after submission'
+        }
+        &'handler;agent;rename'= {
+            cand --clear 'clear'
+        }
+        &'handler;agent;focus'= {
+        }
+        &'handler;agent;wait'= {
+            cand --until 'State to match; repeat for more than one state'
+            cand --timeout 'Fail after this many milliseconds'
+        }
+        &'handler;agent;attach'= {
+            cand --takeover 'takeover'
+        }
+        &'handler;agent;start'= {
+            cand --kind 'Supported agent kind and canonical executable'
+            cand --pane 'Existing pane at an interactive shell prompt'
+            cand --timeout 'Wait for interactive readiness (default: 30000; max: 300000)'
+        }
+        &'handler;agent;explain'= {
+            cand --file 'file'
+            cand --agent 'agent'
+            cand --format 'format'
+            cand --json 'json'
+            cand -v 'v'
+            cand --verbose 'verbose'
+        }
+        &'handler;pane'= {
+            cand list 'List panes'
+            cand current 'Show the current pane'
+            cand get 'Show a pane'
+            cand layout 'Show pane layout information'
+            cand process-info 'Show pane process information'
+            cand neighbor 'Find a pane neighbor'
+            cand edges 'Show pane edge information'
+            cand focus 'Focus a neighboring pane'
+            cand resize 'Resize a pane split'
+            cand zoom 'Toggle or set pane zoom'
+            cand read 'Read pane terminal output'
+            cand rename 'Rename a pane'
+            cand input 'Set pane input routing'
+            cand split 'Split a pane'
+            cand swap 'Swap panes'
+            cand move 'Move a pane'
+            cand close 'Close a pane'
+            cand send-text 'Send literal text to a pane'
+            cand send-keys 'Send key presses to a pane'
+            cand wait-output 'Wait for matching pane output'
+            cand run 'Run a command in a pane'
+            cand report-agent 'Report pane agent lifecycle state'
+            cand report-agent-session 'Report pane agent session identity'
+            cand release-agent 'Release pane agent lifecycle authority'
+            cand report-metadata 'Report display-only pane metadata'
+        }
+        &'handler;pane;list'= {
+            cand --workspace 'workspace'
+        }
+        &'handler;pane;current'= {
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;get'= {
+        }
+        &'handler;pane;layout'= {
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;process-info'= {
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;neighbor'= {
+            cand --direction 'direction'
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;edges'= {
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;focus'= {
+            cand --direction 'direction'
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;resize'= {
+            cand --direction 'direction'
+            cand --amount 'amount'
+            cand --pane 'pane'
+            cand --current 'current'
+        }
+        &'handler;pane;zoom'= {
+            cand --pane 'pane'
+            cand --current 'current'
+            cand --toggle 'toggle'
+            cand --on 'on'
+            cand --off 'off'
+        }
+        &'handler;pane;read'= {
+            cand --source 'Terminal snapshot source (default: recent)'
+            cand --lines 'lines'
+            cand --format 'format'
+            cand --ansi 'ansi'
+            cand --raw 'raw'
+        }
+        &'handler;pane;rename'= {
+            cand --clear 'clear'
+        }
+        &'handler;pane;input'= {
+            cand --pane 'pane'
+            cand --right-click 'right-click'
+            cand --current 'current'
+        }
+        &'handler;pane;split'= {
+            cand --pane 'pane'
+            cand --direction 'direction'
+            cand --ratio 'ratio'
+            cand --cwd 'cwd'
+            cand --env 'Set an environment variable for the launched process'
+            cand --right-click 'right-click'
+            cand --current 'current'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+        }
+        &'handler;pane;swap'= {
+            cand --direction 'direction'
+            cand --pane 'pane'
+            cand --source-pane 'source-pane'
+            cand --target-pane 'target-pane'
+            cand --current 'current'
+        }
+        &'handler;pane;move'= {
+            cand --tab 'tab'
+            cand --split 'split'
+            cand --target-pane 'target-pane'
+            cand --ratio 'ratio'
+            cand --workspace 'workspace'
+            cand --label 'label'
+            cand --tab-label 'tab-label'
+            cand --new-tab 'new-tab'
+            cand --new-workspace 'new-workspace'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+        }
+        &'handler;pane;close'= {
+        }
+        &'handler;pane;send-text'= {
+        }
+        &'handler;pane;send-keys'= {
+        }
+        &'handler;pane;wait-output'= {
+            cand --match 'Match a literal substring'
+            cand --regex 'Match a Rust regular expression'
+            cand --source 'Terminal snapshot source (default: recent)'
+            cand --lines 'Restrict the searched snapshot to N lines'
+            cand --timeout 'Fail after this many milliseconds'
+            cand --raw 'Keep ANSI escape sequences while matching'
+        }
+        &'handler;pane;run'= {
+        }
+        &'handler;pane;report-agent'= {
+            cand --source 'source'
+            cand --agent 'agent'
+            cand --state 'state'
+            cand --message 'message'
+            cand --seq 'seq'
+            cand --agent-session-id 'agent-session-id'
+            cand --agent-session-path 'agent-session-path'
+        }
+        &'handler;pane;report-agent-session'= {
+            cand --source 'source'
+            cand --agent 'agent'
+            cand --seq 'seq'
+            cand --agent-session-id 'agent-session-id'
+            cand --agent-session-path 'agent-session-path'
+            cand --session-start-source 'session-start-source'
+        }
+        &'handler;pane;release-agent'= {
+            cand --source 'source'
+            cand --agent 'agent'
+            cand --seq 'seq'
+        }
+        &'handler;pane;report-metadata'= {
+            cand --source 'source'
+            cand --agent 'agent'
+            cand --applies-to-source 'applies-to-source'
+            cand --title 'title'
+            cand --display-agent 'display-agent'
+            cand --state-label 'state-label'
+            cand --token 'token'
+            cand --clear-token 'clear-token'
+            cand --seq 'seq'
+            cand --ttl-ms 'ttl-ms'
+            cand --clear-title 'clear-title'
+            cand --clear-display-agent 'clear-display-agent'
+            cand --clear-state-labels 'clear-state-labels'
+        }
+        &'handler;terminal'= {
+            cand attach 'Attach directly to a terminal stream'
+            cand session 'Work with terminal sessions'
+            cand title 'Manage the outer terminal title'
+        }
+        &'handler;terminal;attach'= {
+            cand --takeover 'takeover'
+        }
+        &'handler;terminal;session'= {
+            cand control 'Control a terminal stream'
+            cand observe 'Observe a terminal stream'
+        }
+        &'handler;terminal;session;control'= {
+            cand --cols 'cols'
+            cand --rows 'rows'
+            cand --takeover 'takeover'
+        }
+        &'handler;terminal;session;observe'= {
+            cand --cols 'cols'
+            cand --rows 'rows'
+        }
+        &'handler;terminal;title'= {
+            cand set 'Set the outer terminal title'
+            cand clear 'Clear the outer terminal title'
+        }
+        &'handler;terminal;title;set'= {
+        }
+        &'handler;terminal;title;clear'= {
+        }
+        &'handler;session'= {
+            cand list 'List sessions'
+            cand attach 'Attach to a session'
+            cand stop 'Stop a session'
+            cand delete 'Delete a stopped session'
+        }
+        &'handler;session;list'= {
+            cand --json 'json'
+        }
+        &'handler;session;attach'= {
+        }
+        &'handler;session;stop'= {
+            cand --json 'json'
+        }
+        &'handler;session;delete'= {
+            cand --json 'json'
+        }
+        &'handler;integration'= {
+            cand install 'Install an integration'
+            cand uninstall 'Uninstall an integration'
+            cand status 'Show integration status'
+        }
+        &'handler;integration;install'= {
+        }
+        &'handler;integration;uninstall'= {
+        }
+        &'handler;integration;status'= {
+            cand --outdated-only 'outdated-only'
+        }
+        &'handler;plugin'= {
+            cand install 'Install a plugin from GitHub'
+            cand uninstall 'Uninstall a plugin'
+            cand update 'Update GitHub-installed plugins'
+            cand new 'Create a plugin folder with a working example'
+            cand check 'Check a plugin folder before linking it'
+            cand link 'Link a local plugin'
+            cand unlink 'Unlink a local plugin'
+            cand enable 'Enable a plugin'
+            cand disable 'Disable a plugin'
+            cand list 'List installed plugins'
+            cand config-dir 'Print a plugin config directory'
+            cand settings 'Print a plugin''s setting values'
+            cand action 'List or invoke plugin actions'
+            cand log 'Inspect plugin command logs'
+            cand logs 'Inspect plugin command logs'
+            cand pane 'Manage plugin-owned panes'
+        }
+        &'handler;plugin;install'= {
+            cand --ref 'ref'
+            cand -y 'y'
+            cand --yes 'yes'
+        }
+        &'handler;plugin;uninstall'= {
+        }
+        &'handler;plugin;update'= {
+            cand -y 'y'
+            cand --yes 'yes'
+        }
+        &'handler;plugin;link'= {
+            cand --disabled 'disabled'
+            cand --enabled 'enabled'
+        }
+        &'handler;plugin;unlink'= {
+        }
+        &'handler;plugin;enable'= {
+        }
+        &'handler;plugin;disable'= {
+        }
+        &'handler;plugin;list'= {
+            cand --plugin 'plugin'
+            cand --json 'json'
+        }
+        &'handler;plugin;config-dir'= {
+        }
+        &'handler;plugin;new'= {
+        }
+        &'handler;plugin;check'= {
+        }
+        &'handler;plugin;settings'= {
+        }
+        &'handler;plugin;action'= {
+            cand list 'List plugin actions'
+            cand invoke 'Invoke a plugin action'
+        }
+        &'handler;plugin;action;list'= {
+            cand --plugin 'plugin'
+        }
+        &'handler;plugin;action;invoke'= {
+            cand --plugin 'plugin'
+        }
+        &'handler;plugin;log'= {
+            cand list 'List plugin command logs'
+        }
+        &'handler;plugin;logs'= {
+            cand list 'List plugin command logs'
+        }
+        &'handler;plugin;log;list'= {
+            cand --plugin 'plugin'
+            cand --limit 'limit'
+        }
+        &'handler;plugin;logs;list'= {
+            cand --plugin 'plugin'
+            cand --limit 'limit'
+        }
+        &'handler;plugin;pane'= {
+            cand open 'Open a plugin pane'
+            cand focus 'Focus a plugin pane'
+            cand close 'Close a plugin pane'
+        }
+        &'handler;plugin;pane;open'= {
+            cand --plugin 'plugin'
+            cand --entrypoint 'entrypoint'
+            cand --placement 'placement'
+            cand --workspace 'workspace'
+            cand --target-pane 'target-pane'
+            cand --direction 'direction'
+            cand --cwd 'cwd'
+            cand --env 'Set an environment variable for the launched process'
+            cand --focus 'focus'
+            cand --no-focus 'no-focus'
+        }
+        &'handler;plugin;pane;focus'= {
+        }
+        &'handler;plugin;pane;close'= {
+        }
+    ]
+    $completions[$command]
+}
+

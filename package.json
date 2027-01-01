@@ -1,0 +1,45 @@
+{
+  "name": "handler",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/daemon",
+    "packages/tui",
+    "packages/cli",
+    "packages/app"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -b packages/shared packages/daemon packages/tui packages/cli && tsc -p packages/app --noEmit && npm run build -w @handler/app",
+    "typecheck": "tsc -b packages/shared packages/daemon packages/tui packages/cli && tsc -p packages/app --noEmit",
+    "test": "npm run build && node scripts/unit.mjs",
+    "daemon": "npm run build && node packages/daemon/dist/main.js",
+    "clean": "rm -rf packages/*/dist packages/*/tsconfig.tsbuildinfo",
+    "postinstall": "node scripts/installers/after-install.mjs",
+    "dev": "npm run build && npm exec -w @handler/app -- electron .",
+    "package": "node scripts/package-mac.mjs",
+    "package:server": "node scripts/package-server.mjs",
+    "signing": "node scripts/make-signing-cert.mjs",
+    "smoke": "node scripts/smoke-app.mjs",
+    "install:app": "bash scripts/install-app.sh",
+    "audit:css": "npm run build -w @handler/app && python3 -I scripts/audit-css.py",
+    "check:rules": "python3 -I scripts/check-rules.py && node scripts/check-i18n.mjs && node scripts/check-machines.mjs && node scripts/licenses.mjs",
+    "test:all": "node scripts/run-all.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@types/node": "24.19.5",
+    "ajv": "8.20.0",
+    "playwright": "1.65.1",
+    "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "node-pty@1.2.0-beta.19": true,
+    "esbuild@0.28.2": true
+  }
+}

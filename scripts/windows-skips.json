@@ -1,0 +1,137 @@
+{
+  "packages/daemon/dist/linux/proc.test.js": "imitates /proc of Linux",
+  "packages/daemon/dist/linux/trash.test.js": "tests the Linux trash; smoke-windows-more.mjs covers the Windows recycle bin",
+  "packages/daemon/dist/shared-memory.test.js": "uses POSIX shared memory",
+  "packages/daemon/dist/plugins/app-window.test.js": "looks at the app bundle path of macOS; window-passes.test.js covers Windows",
+  "packages/shared/dist/server-service.test.js": "works with systemd",
+  "packages/cli/dist/service.test.js": "works with systemd and launchd",
+  "packages/daemon/dist/agent/agent.test.js": {
+    "claude integration installs into an isolated claude dir": "checks that the agent hook is installed as a shell script; smoke-windows-more.mjs covers the hook on Windows"
+  },
+  "packages/daemon/dist/agent/runtime/attachments.test.js": {
+    "only the owner can read attached pictures and interruption records": "checks file permission numbers; Windows has none and files take the permissions of the user folder"
+  },
+  "packages/daemon/dist/agent/runtime/folders.test.js": {
+    "typed paths are read from the home folder": "expects Unix paths"
+  },
+  "packages/daemon/dist/agent/runtime/opened-files.test.js": {
+    "files read by commands are found through cd, git -C, and variables": "expects Unix paths",
+    "words that aren't files and build output folders are left out": "expects Unix paths",
+    "the line range shown by sed is kept": "expects Unix paths",
+    "Read uses the lines that were shown, and Edit the changed text": "expects Unix paths"
+  },
+  "packages/daemon/dist/agent/runtime/shell-stop.test.js": {
+    "programs started by the command stop right away too": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "a command that ignores the stop signal is ended by force after a moment": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "pressing once more doesn't wait": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows"
+  },
+  "packages/daemon/dist/attach.test.js": {
+    "control characters printed in a pane aren't passed on to an attached terminal": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows"
+  },
+  "packages/daemon/dist/import/plugins.test.js": {
+    "new folders and files keep their original permissions, and existing folders stay as they are": "checks file permission numbers; Windows has none and files take the permissions of the user folder"
+  },
+  "packages/daemon/dist/holder/link.test.js": {
+    "a program started in a pane right after its shell talks to that program, not to the shell": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "a lost holder is replaced and new programs run in the new one": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "a wrong message to the holder ends neither the daemon's connection nor its programs": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows"
+  },
+  "packages/daemon/dist/made-reading.test.js": {
+    "only paths of files that can be opened are read from text": "expects Unix paths"
+  },
+  "packages/daemon/dist/outbox.test.js": {
+    "a client that stops reading gets only the last screen, and every event": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "a client is disconnected once unread messages pass the limit": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "output that arrives while a screen is taken is sent once and in order": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "only a refused or missing socket counts as abandoned": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows"
+  },
+  "packages/daemon/dist/plugins/installations.test.js": {
+    "an installation stays while a shell command that hides its environment runs from it": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "an installation stays while a command left in the background still works in it": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows"
+  },
+  "packages/daemon/dist/plugins/extension.test.js": {
+    "an action's shortcut is read under its old name too, and the new name wins": "uses a plugin that only lists macOS and Linux"
+  },
+  "packages/daemon/dist/plugins/tools.test.js": {
+    "a tool counts as present only if PATH has a file that can be run": "uses executables without an extension; os/windows.test.js covers the search on Windows"
+  },
+  "packages/daemon/dist/pulls.test.js": {
+    "without an address in the push result, the command's folder is used": "expects Unix paths"
+  },
+  "packages/daemon/dist/settings/change.test.js": {
+    "saving settings keeps secrets, indentation and file mode, and the preview hides secrets": "checks file permission numbers; Windows has none and files take the permissions of the user folder"
+  },
+  "packages/daemon/dist/settings/instructions.test.js": {
+    "imports skip code, comments and plain mentions": "expects Unix paths",
+    "the list follows parents, imports, nested folders and rule folders": "expects Unix paths"
+  },
+  "packages/daemon/dist/schedules/runner.test.js": {
+    "a run keeps its exit code, log and failure alert": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "stopping a run ends every process it started": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "a run missed while handler was off starts once, and only when asked to catch up": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows"
+  },
+  "packages/daemon/dist/state.test.js": {
+    "agent panes survive a restart as agent panes, and herdr claude panes come back as agent panes": "uses the folders /tmp and /usr, which Windows doesn't have",
+    "the side panel's view, folder, and console are the same after saving and reading": "uses the folders /tmp and /usr, which Windows doesn't have"
+  },
+  "packages/daemon/dist/terminal-config.test.js": {
+    "the configured shell and mode decide the pane command": "checks how macOS and Linux choose a shell; windows/windows.test.js covers Windows",
+    "fish puts the app commands first after its own config": "checks how macOS and Linux choose a shell; windows/windows.test.js covers Windows",
+    "new terminals follow, go home, stay, or use a fixed folder": "checks how macOS and Linux choose a shell; windows/windows.test.js covers Windows"
+  },
+  "packages/daemon/dist/terminal.test.js": {
+    "bash puts the app commands first after its own profile": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "the daemon answers terminal queries when no window is attached": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "the exit event carries the signal that ended the program": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "the daemon answers a status query before a later device attributes query": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "a nohup program keeps running after its pane closes": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows",
+    "closing a held terminal that has not started yet ends its program and never signals pid 0": "starts sh, bash, or sleep; smoke-windows.mjs and smoke-windows-more.mjs cover panes and commands on Windows"
+  },
+  "packages/shared/dist/browser.test.js": {
+    "the tool asks for the page state and answers request checks over one connection": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "closing the page rejects what the tool waits for with the reason": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "no app, no window and an update in progress give null so the tool can use Chrome": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "a turn that never comes ends with an error": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows"
+  },
+  "packages/shared/dist/client.test.js": {
+    "a wrong line closes only its own connection, and the others keep receiving": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "a wrong line from the daemon comes back to the caller as an error": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows"
+  },
+  "packages/shared/dist/folders.test.js": {
+    "a path that starts with ~ leads to the home folder": "expects Unix paths"
+  },
+  "packages/shared/dist/paths.test.js": {
+    "an isolated config dir ignores an inherited socket outside it": "expects Unix paths",
+    "a socket inside the isolated config dir is kept": "expects Unix paths",
+    "without a config dir the socket override still wins": "expects Unix paths"
+  },
+  "packages/shared/dist/tools.test.js": {
+    "only executable files on PATH count as present": "checks how macOS and Linux find commands; os/windows.test.js covers Windows",
+    "without the developer tools, git and python3 in /usr/bin count as missing": "checks how macOS and Linux find commands; os/windows.test.js covers Windows",
+    "on Linux, git and python3 in /usr/bin are used as they are": "checks how macOS and Linux find commands; os/windows.test.js covers Windows"
+  },
+  "packages/daemon/dist/search/search-index.test.js": {
+    "the index is kept over a restart and two writers do not add a line twice": "checks file permission numbers; Windows has none and files take the permissions of the user folder"
+  },
+  "packages/app/dist/test/main/joined/herdr.test.js": {
+    "a hidden pane opens no screen, and a broken line closes only that screen": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
+    "when a pane gets another size, its screen is drawn anew with what came before, and nothing is lost meanwhile": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows"
+  },
+  "packages/app/dist/test/main/joined/link.test.js": {
+    "commands run on another computer without lending it this Mac's keys or screen, and large files say so": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
+    "only Handler's own sockets are forwarded, over a connection of its own": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
+    "only Handler's own sockets are forwarded, over a connection already open, when its own is refused": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
+    "a connection whose sockets cannot be forwarded says why": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
+    "a refused login says so when there is no other connection to share": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet"
+  },
+  "packages/app/dist/test/renderer/far-bridge.test.js": {
+    "a temporary file is made in a new folder only its owner can open, and goes away with it": "starts /bin/sh and checks file permission numbers"
+  },
+  "packages/app/dist/test/renderer/keys-text.test.js": {
+    "text written in settings is shown with Mac symbols": "expects macOS keys and symbols"
+  },
+  "packages/app/dist/test/renderer/keys-working.test.js": {
+    "keys the app turns into prefix keys are shown together": "expects macOS keys and symbols",
+    "direct keys the app uses first are left out": "expects macOS keys and symbols"
+  }
+}

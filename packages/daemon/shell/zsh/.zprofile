@@ -1,0 +1,4 @@
+ZDOTDIR="$HANDLER_USER_ZDOTDIR"
+[[ -f "$ZDOTDIR/.zprofile" ]] && source "$ZDOTDIR/.zprofile"
+export HANDLER_USER_ZDOTDIR="$ZDOTDIR"
+ZDOTDIR="$HANDLER_ZDOTDIR"

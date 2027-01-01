@@ -1,0 +1,134 @@
+#browser {
+  flex: 0 0 clamp(360px, 46%, 820px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--hd-bg);
+  border-left: 0.5px solid var(--hd-separator);
+}
+
+#browser:empty {
+  display: none;
+}
+
+.browser-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--titlebar-h);
+  padding: 0 10px 0 16px;
+  -webkit-app-region: drag;
+}
+
+.browser-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.browser-title strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-title span {
+  font-size: 13px;
+  color: var(--hd-text-secondary);
+}
+
+.browser-chrome {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--hd-bg-control);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+
+.browser-chrome:hover {
+  background: color-mix(in srgb, var(--hd-text) 14%, transparent);
+}
+
+.browser-bar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 8px;
+  border-bottom: 0.5px solid var(--hd-separator);
+}
+
+.browser-bar .icon-button:disabled {
+  opacity: 0.35;
+}
+
+#browser.loading .browser-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--hd-accent);
+  animation: browser-loading 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes browser-loading {
+  from {
+    opacity: 0.25;
+  }
+}
+
+.browser-address {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--hd-bg-control);
+  color: var(--hd-text-secondary);
+  font-size: 13px;
+  line-height: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.browser-page {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #ffffff;
+}
+
+.browser-page webview {
+  position: absolute;
+  inset: 0;
+}
+
+.browser-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--hd-bg);
+  color: var(--hd-text-secondary);
+  text-align: center;
+}
+
+.browser-notice.off {
+  display: none;
+}

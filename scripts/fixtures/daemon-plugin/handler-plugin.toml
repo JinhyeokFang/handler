@@ -1,0 +1,40 @@
+id = "example.daemon"
+name = "Daemon Fixture"
+version = "1.0.0"
+description = "Uses every place a plugin can join the daemon"
+platforms = ["macos", "linux"]
+
+[daemon]
+script = "daemon.js"
+events = ["fixture.changed"]
+
+[[commands]]
+name = "fixture"
+script = "cli.js"
+help = "Says what the fixture knows"
+help_file = "help.json"
+
+[[actions]]
+id = "open"
+title = "Open the fixture"
+key = "prefix+i"
+config_key = "fixture_key"
+
+[[config_keys]]
+section = "fixture"
+key = "areas"
+type = "text_table"
+title = "Areas"
+
+[[config_keys]]
+section = "fixture"
+key = "since"
+type = "text"
+pattern = '^\d{4}-\d{2}-\d{2}$'
+default = "2026-01-01"
+
+[[config_keys]]
+section = "folders"
+key = "fixtures"
+type = "texts"
+folder = true

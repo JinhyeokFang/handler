@@ -1,0 +1,69 @@
+onboarding = false
+
+[theme]
+
+[keys]
+close_pane = "cmd+w"
+resize_mode = ""
+rename_tab = "prefix+r"
+split_vertical = "cmd+right"
+split_horizontal = "cmd+down"
+
+[ui]
+status_indicators = "symbols"
+
+[ui.toast]
+delivery = "system"
+
+[ui.sound]
+enabled = false
+
+[ui.sidebar.agents]
+rows = [["state_icon", "workspace", "tab", "$acct"], ["agent"]]
+
+[experimental]
+kitty_graphics = true
+allow_nested = true
+pane_history = false
+
+[[keys.command]]
+key = "prefix+y"
+type = "plugin_action"
+command = "handler.side.toggle"
+description = "사이드 칸 열기·닫기"
+
+[[keys.command]]
+key = "prefix+t"
+type = "plugin_action"
+command = "handler.side.folder-at"
+description = "이어 하기 목록"
+
+[[keys.command]]
+key = "prefix+f"
+type = "plugin_action"
+command = "handler.search.open"
+description = "검색 창"
+
+[[keys.command]]
+key = "prefix+d"
+type = "plugin_action"
+command = "handler.side.folder-tab"
+description = "문서 검토 창"
+
+[[keys.command]]
+key = "prefix+shift+h"
+type = "plugin_action"
+command = "handler.side.prev"
+description = "사이드 칸 이전 항목"
+
+[[keys.command]]
+key = "prefix+shift+l"
+type = "plugin_action"
+command = "handler.side.next"
+description = "사이드 칸 다음 항목"
+
+[[keys.command]]
+key = "prefix+shift+k"
+type = "plugin_action"
+command = "handler.side.folder-at-tab"
+description = "메모 관리"

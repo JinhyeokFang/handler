@@ -1,0 +1,86 @@
+.mcp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-row-sub.mcp-error {
+  color: color-mix(in srgb, var(--hd-red) 72%, var(--hd-text));
+}
+
+.mcp-body,
+.mcp-signing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.st-inline.mcp-actions,
+.st-item-body > .st-inline.mcp-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.mcp-tools {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mcp-tools li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.mcp-tool {
+  font-weight: 500;
+}
+
+.mcp-tools code {
+  flex: 1 1 100%;
+  font: 12px var(--hd-font-mono);
+  color: var(--hd-text-secondary);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ag-mcp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46vh;
+  margin: 8px 0;
+  overflow-y: auto;
+}
+
+.ag-mcp-list > * {
+  flex: none;
+}
+
+.ag-mcp-message {
+  font-size: 13px;
+  color: var(--hd-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ag-mcp-message.bad {
+  color: color-mix(in srgb, var(--hd-red) 72%, var(--hd-text));
+}
+
+.ag-mcp-list button:disabled {
+  opacity: 0.45;
+}
+
+.ag-mcp-list button.st-row-main:disabled {
+  opacity: 1;
+}
+
+.ag-mcp-list .st-row {
+  padding: 8px 12px;
+}

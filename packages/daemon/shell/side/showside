@@ -1,0 +1,172 @@
+#!/usr/bin/env python3 -I
+import fcntl, json, os, re, shutil, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from sidelib import agent_target, call, ensure_view, files_tab, handler, history, open_review, say, snapshot as session
+
+CHROMES = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+CHROME = next(filter(None, map(shutil.which, CHROMES)), None)
+SHELL = next((shell for shell in ("/bin/zsh", "/bin/bash") if os.access(shell, os.X_OK)), "/bin/sh")
+IMG = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".tiff")
+MEASURE = "<script>window.addEventListener('load',()=>setTimeout(()=>{document.body.setAttribute('data-h',Math.ceil(Math.max(document.body.getBoundingClientRect().bottom+parseFloat(getComputedStyle(document.body).marginBottom),document.documentElement.scrollHeight>innerHeight?document.documentElement.scrollHeight:0)));document.body.setAttribute('data-w',Math.ceil(document.documentElement.scrollWidth))},300))</script>"
+
+
+def css_width(h):
+    try:
+        with open(os.path.join(h, "winsz.json")) as f:
+            return max(400, json.load(f)["xpix"] // 2)
+    except (OSError, ValueError, KeyError):
+        return 890
+
+
+def render(page, png, width):
+    if CHROME is None:
+        return False
+    base = [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=5000"]
+    r = subprocess.run(base + [f"--window-size={width},1000", "--dump-dom", "file://" + page], capture_output=True, text=True)
+    m = re.search(r'data-h="(\d+)"', r.stdout)
+    height = int(m.group(1)) + 24 if m else 3000
+    mw = re.search(r'data-w="(\d+)"', r.stdout)
+    width = max(width, int(mw.group(1))) if mw else width
+    scale = min(2.0, 16000 / height)
+    subprocess.run(base + [f"--window-size={width},{height}", f"--force-device-scale-factor={scale:.3f}", f"--screenshot={png}", "file://" + page],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return os.path.exists(png)
+
+
+def inject(src, dst):
+    s = open(src, encoding="utf-8", errors="replace").read()
+    base = f'<base href="file://{os.path.dirname(src)}/">'
+    s = re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + base, s, count=1, flags=re.I) if re.search(r"<head[^>]*>", s, re.I) else base + s
+    open(dst, "w", encoding="utf-8").write(s + MEASURE)
+
+
+def add(h, entry):
+    with open(os.path.join(h, "index.jsonl"), "a+", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        entry["n"] = sum(1 for _ in f) + 1
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return entry["n"]
+
+
+def to_png(src, snap):
+    png = snap + ".png"
+    for command in (["sips", "-s", "format", "png", src, "--out", png], ["magick", src + "[0]", png], ["convert", src + "[0]", png]):
+        if shutil.which(command[0]):
+            subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return png if os.path.exists(png) or command[0] == "sips" else shutil.copyfile(src, snap)
+    return shutil.copyfile(src, snap)
+
+
+def snapshot(h, src):
+    base = os.path.basename(src)
+    snap = os.path.join(h, "snap", f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-{base}")
+    low = src.lower()
+    entry = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "src": src, "name": base, "snap": snap}
+    if low.endswith(IMG):
+        if low.endswith(".png"):
+            shutil.copyfile(src, snap)
+        else:
+            snap = to_png(src, snap)
+        entry.update(kind="image", snap=snap, png=snap)
+        return entry
+    shutil.copyfile(src, snap)
+    if low.endswith((".html", ".htm")):
+        page = snap + ".page.html"
+        inject(src, page)
+        png = snap + ".png"
+        entry.update(kind="doc", png=png if render(page, png, css_width(h)) else None)
+        return entry
+    entry["kind"] = "diff" if low.endswith((".diff", ".patch")) else "text"
+    return entry
+
+
+def command_output(h, cmd):
+    r = subprocess.run([SHELL, "-lc", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       env={**os.environ, "CLICOLOR_FORCE": "1", "FORCE_COLOR": "1"})
+    snap = os.path.join(h, "snap", f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-command.txt")
+    with open(snap, "wb") as f:
+        f.write(r.stdout)
+    return {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "src": "cmd:" + cmd, "name": say("showside.command", command=cmd), "snap": snap, "kind": "text"}
+
+
+def own_pane():
+    return os.environ.get("HANDLER_PANE_ID")
+
+
+def tab_of(me):
+    return handler("pane", "get", me).get("pane", {}).get("tab_id")
+
+
+def review(args, in_tab):
+    gate = "--gate" in args
+    targets = [a for a in args if not a.startswith("--")]
+    src = os.path.abspath(os.path.expanduser(targets[0] if targets else "."))
+    if not os.path.exists(src):
+        print(say("showside.no_file", path=src))
+        return
+    me = own_pane()
+    side = open_review(me, tab_of(me), src, gate, in_tab)
+    print(say(("showside.review_tab_with_approval" if gate else "showside.review_tab") if in_tab else "showside.review_with_approval" if gate else "showside.review", side=side, path=src))
+
+
+def main():
+    in_tab = "--tab" in sys.argv[1:2] or ("--tab" in sys.argv[1:] and "-c" not in sys.argv[1:2])
+    args = sys.argv[1:]
+    if in_tab:
+        args.remove("--tab")
+    if not args or args[0] in ("-h", "--help"):
+        print(say("showside.usage"))
+        return
+    if not own_pane():
+        print(say("showside.outside"))
+        if args[0] != "-c" and sys.platform == "darwin":
+            subprocess.run(["open", *args])
+        return
+    if args[0] == "--review":
+        review(args[1:], in_tab)
+        return
+    md = [a for a in args if args[0] != "-c" and a.lower().endswith((".md", ".markdown"))]
+    if md:
+        review(md[:1], in_tab)
+        if len(md) > 1:
+            print(say("showside.one_document", rest=" ".join(md[1:])))
+        return
+    me = own_pane()
+    tab = tab_of(me)
+    h = history(tab)
+    os.makedirs(os.path.join(h, "snap"), exist_ok=True)
+    nums = []
+    if args[0] == "-c":
+        cmd = " ".join(args[1:])
+        nums.append(add(h, command_output(h, cmd)))
+    else:
+        target = None
+        shown = []
+        for a in args:
+            src = os.path.abspath(os.path.expanduser(a))
+            if not os.path.isfile(src):
+                print(say("showside.no_file", path=a))
+                continue
+            entry = snapshot(h, src)
+            n = add(h, entry)
+            if entry["kind"] == "image" and not in_tab:
+                target = target or agent_target(session(), me, tab)
+                if target:
+                    reply = call("agent.ui.attach_image", pane_id=target, path=entry["png"], caption=entry["name"])
+                    if "result" in reply:
+                        shown.append((n, a))
+                        continue
+            nums.append(n)
+        if shown:
+            print(say("showside.in_conversation", pane=target, numbers=", ".join(str(n) for n, _ in shown), files=" ".join(a for _, a in shown)))
+        if not nums:
+            return
+    side = files_tab(tab) if in_tab else ensure_view(me, tab)
+    if nums:
+        files = " ".join(args) if args[0] == "-c" else " ".join(a for a in args if a not in [x for _, x in shown])
+        print(say("showside.in_tab" if in_tab else "showside.in_side_panel", side=side, numbers=", ".join(map(str, nums)), files=files))
+
+
+main()

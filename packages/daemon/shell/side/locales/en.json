@@ -1,0 +1,18 @@
+{
+  "showside.command": "Command: {command}",
+  "showside.in_conversation": "Shown in Claude conversation {pane} (history {numbers}): {files}",
+  "showside.in_side_panel": "Shown in side panel {side} (history {numbers}): {files}",
+  "showside.in_tab": "Shown in a tab, pane {side} (history {numbers}): {files}",
+  "showside.no_file": "File not found: {path}",
+  "showside.one_document": "Only one document can be reviewed at a time. Not opened: {rest}",
+  "showside.outside": "Not running in Handler. Opening with open.",
+  "showside.review": "Opened for review in side panel {side}: {path}. Comments arrive as the next message in this session.",
+  "showside.review_tab": "Opened for review in a tab, pane {side}: {path}. Comments arrive as the next message in this session.",
+  "showside.review_tab_with_approval": "Opened for review and approval in a tab, pane {side}: {path}. Comments arrive as the next message in this session.",
+  "showside.review_with_approval": "Opened for review and approval in side panel {side}: {path}. Comments arrive as the next message in this session.",
+  "showside.usage": "showside <file...>       Show files in the side panel of this session’s Handler tab and keep them in its history\nshowside -c '<command>'  Run the command once here and show its output in the side panel\nshowside --tab <file...>   Show files in a new tab instead of the side panel\n\n.md files open for review in the side panel. Comments arrive as the next message in this session.\nshowside --review <file> [--gate]  Open a file for review. --gate adds an approve button.\nImages are added to the Claude conversation in this tab, or to the side panel if there is no Claude pane.\n.html files are shown as an image. .diff, .patch, and other text files are shown as text.\nEverything is kept as it was when shown. Showing a file again after editing it adds a new version.\nSide panel keys: ←→ items  ↑↓ pages  [ ] versions of a file  d changes from the previous version  L list  o open  G latest",
+  "side.how_to_open": "Press prefix+y to open it",
+  "side.no_changes": "No changes.",
+  "side.none_in_tab": "This tab has no side panel",
+  "side.not_created": "Couldn’t create the side panel"
+}
