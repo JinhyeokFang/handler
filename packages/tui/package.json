@@ -13,6 +13,6 @@
     "@handler/shared": "0.1.0",
     "@xterm/addon-unicode11": "0.9.0",
     "@xterm/headless": "6.0.0",
-    "marked": "18.4.1"
+    "marked": "18.4.5"
   }
 }
