@@ -10,7 +10,7 @@ import { CORE_PARTS } from "./core-parts.js";
 import { chooseAction, runAction } from "./actions.js";
 import { bridge, requestFrom } from "./bridge.js";
 import { addIntercept, onInterceptFailed } from "./intercepts.js";
-import { registerLayout } from "./layouts.js";
+import { forgetSetAside, registerLayout } from "./layouts.js";
 import { setMenuBar } from "./menu-bar.js";
 import { registerPart, refreshPart } from "./parts.js";
 import { setPluginCovers, type Hider } from "./plugin-cover.js";
@@ -64,25 +64,26 @@ let syncing: Promise<void> | null = null;
 let again = false;
 let started = false;
 
-let probing = false;
+const probing = new Set<string>();
 
-function syntaxPlace(url: string): Promise<string | null> {
+function syntaxPlace(id: string, url: string): Promise<string | null> {
   return new Promise((resolve) => {
     const script = document.createElement("script");
     let place: string | null = null;
     const heard = (event: ErrorEvent) => {
+      if (pluginIn(event.filename) !== id) return;
       place ??= placeAt(event.filename, event.lineno);
       event.preventDefault();
     };
     const end = () => {
       clearTimeout(timer);
       window.removeEventListener("error", heard);
-      probing = false;
+      probing.delete(id);
       script.remove();
       resolve(place);
     };
     const timer = setTimeout(end, PROBE_LIMIT_MS);
-    probing = true;
+    probing.add(id);
     window.addEventListener("error", heard);
     script.addEventListener("load", end);
     script.addEventListener("error", end);
@@ -93,9 +94,8 @@ function syntaxPlace(url: string): Promise<string | null> {
 }
 
 window.addEventListener("error", (event) => {
-  if (probing) return;
   const plugin = pluginIn(event.filename);
-  if (plugin) reportPluginError(plugin, "uncaught error", event.error ?? new Error(event.message), placeAt(event.filename, event.lineno));
+  if (plugin && !probing.has(plugin)) reportPluginError(plugin, "uncaught error", event.error ?? new Error(event.message), placeAt(event.filename, event.lineno));
 });
 
 window.addEventListener("unhandledrejection", ({ reason }) => {
@@ -386,7 +386,7 @@ function activate(entry: PluginAppEntry): Promise<void> | void {
         if (typeof module.activate !== "function") throw new Error(tr("plugins.has_no_activate_function", { script: entry.script }));
         return run(module.activate as PluginActivate);
       })
-      .catch(async (error: unknown) => failed(error, error instanceof SyntaxError ? await syntaxPlace(`${urlOf(entry, entry.script!)}?${turn}-check`) : null));
+      .catch(async (error: unknown) => failed(error, error instanceof SyntaxError ? await syntaxPlace(id, `${urlOf(entry, entry.script!)}?${turn}-check`) : null));
   } catch (error) {
     failed(error);
   }
@@ -419,6 +419,7 @@ async function arrange(): Promise<void> {
     else settingsChanged(entry.plugin_id, entry.settings);
   }
   for (const id of [...problems.keys()]) if (!wanted.has(id)) problems.delete(id);
+  forgetSetAside(new Set(wanted.keys()));
   const loading = usable.filter((entry) => !active.has(entry.plugin_id)).map(activate);
   changed();
   await Promise.all(loading);
@@ -457,10 +458,14 @@ function tellFault(id: string, { what, text, place }: PluginFault): void {
   showToast({ title: tr("plugins.error_in", { name: plugin.entry.name }), body, kind: "request", position: store.config.ui.toast.handler.position });
 }
 
+export function tellSafeMode(): void {
+  bridge.request("plugin.safe_mode", { on: SAFE_MODE }).catch(() => undefined);
+}
+
 export function syncPlugins(): Promise<void> {
   if (!started) {
     startingPlugins();
-    bridge.request("plugin.safe_mode", { on: SAFE_MODE }).catch(() => undefined);
+    tellSafeMode();
   }
   started = true;
   again = true;

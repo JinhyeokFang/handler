@@ -19,16 +19,32 @@ interface Shown {
   mounts: Dispose[];
 }
 
-const PLAIN_KEY = "handler.layout.plain";
+const ASIDE_KEY = "handler.layout.aside";
 const ELEMENTS: Record<PluginLayoutPart, string> = { sidebar: "sidebar", tabs: "tabs", panes: "pane-wrap", main: "main" };
 const all: Given[] = [];
 const broken = new WeakSet<PluginLayout>();
 let shown: Shown | null = null;
 let changed: () => void = () => undefined;
 
+const keyOf = ({ owner, layout }: Given) => `${owner} ${layout.id}`;
+
+function setAside(): string[] {
+  return (prefs.getItem(ASIDE_KEY) ?? "").split("\n").filter(Boolean);
+}
+
+function putAside(keys: string[]): void {
+  prefs.setItem(ASIDE_KEY, keys.join("\n"));
+}
+
+export function forgetSetAside(installed: Set<string>): void {
+  const before = setAside();
+  const kept = before.filter((key) => installed.has(key.split(" ")[0]!));
+  if (kept.length < before.length) putAside(kept);
+}
+
 function wanted(): Given | null {
-  if (prefs.getItem(PLAIN_KEY) === "on") return null;
-  return [...all].filter(({ layout }) => !broken.has(layout)).sort((a, b) => (a.layout.order ?? MIDDLE_ORDER) - (b.layout.order ?? MIDDLE_ORDER) || a.owner.localeCompare(b.owner)).at(-1) ?? null;
+  const aside = new Set(setAside());
+  return [...all].filter((given) => !broken.has(given.layout) && !aside.has(keyOf(given))).sort((a, b) => (a.layout.order ?? MIDDLE_ORDER) - (b.layout.order ?? MIDDLE_ORDER) || a.owner.localeCompare(b.owner)).at(-1) ?? null;
 }
 
 const own = new Map<PluginLayoutPart, HTMLElement>();
@@ -65,7 +81,6 @@ function put(given: Given): void {
     const frame = h("div", { class: "layout-frame", id: "layout" }, view.element);
     document.getElementById("app")!.before(frame);
     document.body.classList.add("own-layout");
-    document.body.classList.toggle("layout-without-main", !taken.has("main"));
     shown = { given, view, taken, mounts };
   } catch (error) {
     restore(taken, mounts);
@@ -95,7 +110,7 @@ function takeDown(): void {
   }
   restore(taken, mounts);
   document.getElementById("layout")?.remove();
-  document.body.classList.remove("own-layout", "layout-without-main");
+  document.body.classList.remove("own-layout");
 }
 
 function arrange(): void {
@@ -129,16 +144,12 @@ export function registerLayout(owner: string, layout: PluginLayout): Dispose {
   };
 }
 
-export function layoutOwner(): string | null {
-  return shown?.given.owner ?? null;
-}
-
 export function initLayouts(afterChange: () => void): void {
   changed = afterChange;
   registerAppAction(
     "handler.layout.toggle",
     () => {
-      prefs.setItem(PLAIN_KEY, prefs.getItem(PLAIN_KEY) === "on" ? "" : "on");
+      putAside(shown ? all.map(keyOf) : []);
       arrange();
     },
     { screen: true, title: tr("plugins.switch_layout"), words: "layout" },

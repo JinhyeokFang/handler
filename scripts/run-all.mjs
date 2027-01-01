@@ -109,6 +109,10 @@ const TESTS = [
   node("smoke-agent-status.mjs"),
   node("smoke-agent-control.mjs"),
   node("e2e-tui.mjs"),
+  node("e2e-tui-tabs.mjs"),
+  node("e2e-tab-views.mjs"),
+  node("e2e-herdr-import.mjs"),
+  node("e2e-approval-attacks.mjs"),
   node("smoke-agent-typed-history.mjs"),
   node("smoke-agent-interrupt.mjs"),
   node("smoke-agent-rewind.mjs"),
@@ -131,7 +135,6 @@ const HELPERS = new Set(["test-env.mjs", "far-machine.mjs", "one-ssh.mjs", "note
 
 const STEP_LIMIT_MS = 20 * 60_000;
 const QUIET_LIMIT_MS = 3 * 60_000;
-const UNIT_TIMEOUT_MS = 120_000;
 const MAX_LANES = Number(option("lanes") ?? 5);
 const UNKNOWN_SECONDS = 60;
 const LOAD_LIMIT = cpus().length * 1.5;
@@ -140,7 +143,7 @@ const BEFORE = [
   { name: "check:rules", cmd: ["npm", "run", "-s", "check:rules"] },
   { name: "typecheck", cmd: ["npm", "run", "-s", "typecheck"] },
   { name: "build", cmd: ["npm", "run", "-s", "build"] },
-  { name: "unit tests", cmd: [process.execPath, "--import", "@handler/shared", "--test", `--test-timeout=${UNIT_TIMEOUT_MS}`, "packages/*/dist/**/*.test.js"], env: { HANDLER_UI_LANGUAGE: "ko" } },
+  { name: "unit tests", cmd: [process.execPath, join("scripts", "unit.mjs")] },
 ];
 const AFTER = [
   { name: "package", cmd: ["npm", "run", "-s", "package"] },

@@ -32,7 +32,8 @@ const FIXED: Record<string, string> = { all: "initial", display: "flex", "flex-d
 const SIDE_PX = 20;
 const BELOW_PX = 12;
 const WIDEST_PX = 976;
-const MOST_TALL = 0.72;
+const NARROWEST_PX = 40;
+export const MOST_TALL = 0.72;
 const LEAST_WIDE = 0.5;
 const LEAST_TALL = 0.35;
 const REMEASURE_MS = 1_000;
@@ -58,10 +59,12 @@ function within(place: Place, pane: DOMRect): boolean {
   return place.left >= pane.left - 2 && place.top >= pane.top - 2 && place.left + place.width <= pane.right + 2 && place.top + place.height <= pane.bottom + 2;
 }
 
+const leastIn = (pane: DOMRect) => Math.min(pane.width, NARROWEST_PX);
+
 function placeIn(pane: DOMRect, slot: DOMRect, natural: number): Place {
   const given: Place = { left: slot.left, top: slot.top, width: slot.width, height: slot.height };
-  if (within(given, pane) && given.width >= pane.width * LEAST_WIDE - SIDE_PX * 2 && given.height >= Math.min(natural - 2, pane.height * LEAST_TALL)) return given;
-  const width = Math.min(pane.width - SIDE_PX * 2, WIDEST_PX);
+  if (within(given, pane) && given.width >= Math.max(leastIn(pane), pane.width * LEAST_WIDE - SIDE_PX * 2) && given.height >= Math.min(natural - 2, pane.height * LEAST_TALL)) return given;
+  const width = Math.min(Math.max(pane.width - SIDE_PX * 2, leastIn(pane)), WIDEST_PX);
   const height = Math.min(natural, pane.height * MOST_TALL);
   return { left: pane.left + (pane.width - width) / 2, top: pane.bottom - BELOW_PX - height, width, height };
 }
@@ -110,7 +113,7 @@ function settle(box: ApprovalBox): void {
   if (!safe.matches(":popover-open")) safe.showPopover();
   const zoom = host.currentCSSZoom;
   if (Math.abs(safe.currentCSSZoom - 1) > 0.01) safe.style.zoom = String(1 / zoom);
-  measure(box, Math.min(host.getBoundingClientRect().width || room.width, room.width), room);
+  measure(box, Math.min(Math.max(host.getBoundingClientRect().width || room.width, leastIn(room)), room.width), room);
   const { left, top, width, height } = placeIn(room, host.getBoundingClientRect(), box.natural);
   const place = `${left} ${top} ${width} ${height}`;
   if (place === box.place) return;

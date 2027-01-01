@@ -23,7 +23,7 @@ import { ICONS, iconElement, statusElement } from "./icons.js";
 import { keyMatches, keyText, workingLabels, type Binding } from "./keys.js";
 import { confirmDialog, h, pushLayer, showToast, textField, type Layer } from "./layers.js";
 import { rendererFor } from "./panes-view.js";
-import { endPart, focusPart, steadyPart } from "./parts.js";
+import { endPart, focusPart, onPartsChanged, steadyPart } from "./parts.js";
 import { on, patch } from "./patch.js";
 import { prefs } from "./prefs.js";
 import { host, isEarly, isListedAction, namedActions, pluginSearches, reportPluginError, resolveActionId } from "./plugin-host.js";
@@ -1131,6 +1131,7 @@ export function showSearch(asked = "all"): void {
   });
 
   const unsubscribe = host().onSnapshot(refreshPlaces);
+  const unwatch = onPartsChanged((name) => name === "search" && showPart());
   const layer = pushLayer({
     element: panel,
     kind: "search",
@@ -1148,6 +1149,7 @@ export function showSearch(asked = "all"): void {
       asking.abort();
       seq += 1;
       unsubscribe();
+      unwatch();
       opened = null;
     },
   });

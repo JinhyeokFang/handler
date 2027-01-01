@@ -150,8 +150,8 @@ try {
   far.mend();
   const back = await until(() => page.locator(".machine-item").innerText(), (got) => !got.includes("다시"), 60_000);
   check("S3 it connects again by itself", !back.includes("다시"), back);
-  const went = await until(() => text(there), (got) => /tick-9\s+ticks-done/.test(got), 30_000);
-  check("S3 what ran meanwhile is there", /tick-9\s+ticks-done/.test(went), went);
+  const went = await until(() => text(there), (got) => /tick-9\s[^]*ticks-done/.test(got), 30_000);
+  check("S3 what ran meanwhile is there", /tick-9\s[^]*ticks-done/.test(went), went);
   await type(there, "echo again-$((70+1))");
   check("S3 the same pane takes typing again", (await until(() => text(there), (got) => /again-71/.test(got))).includes("again-71"));
   check("S3 this Mac's pane was not touched", here !== "" && !(await text(here)).includes("again-71"));

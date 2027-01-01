@@ -25,7 +25,7 @@ import { hasAppAction, host, isScreenAction, menuItems, onPluginScreensChanged, 
 import { openUsage } from "./usage-details.js";
 import { offerHerdrImport } from "./herdr-import.js";
 import { openOnboarding } from "./onboarding.js";
-import { initPlugins, pluginConfigChanged, pluginEvent, syncPlugins } from "./plugin-loader.js";
+import { initPlugins, pluginConfigChanged, pluginEvent, syncPlugins, tellSafeMode } from "./plugin-loader.js";
 import { initPluginScreens, openPluginScreen, togglePluginScreen } from "./plugin-screens.js";
 import { errorText } from "./kit/call.js";
 import { stayAwakeChanged } from "./dashboard-awake.js";
@@ -1479,6 +1479,7 @@ bridge.onReconnect(() => {
   void (async () => {
     const state = (await bridge.attach()) as unknown as ClientState;
     toldShown = null;
+    tellSafeMode();
     applyState(state);
     void loadMade();
     void syncPlugins();

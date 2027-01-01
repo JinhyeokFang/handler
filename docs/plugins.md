@@ -651,10 +651,10 @@ If `create`, `update`, or `when` throws an error, that part is removed and the o
 | `action` | `{ id, context }`. Shortcuts that switch by number are `switch_tab:3`, `switch_workspace:3`, and `focus_agent:3`. Search is `search` or `search:chat`. Pass another `id` to `next` to run that action instead, whether it belongs to Handler or to a plugin. A name that doesn’t exist shows an error | |
 | `message.send` | `{ paneId, text, images, priority }`. Everything a person writes arrives: the input box, messages to several sessions, answers from the dashboard, notes on approvals, comments on changes, edited messages, an edited plan that starts a fresh conversation, what you write after `/statusline`, and the first text of new tasks and duplicated conversations. `paneId` is `null` for a new conversation that has no pane yet | A promise |
 | `message.show` | `{ paneId, text }` | The text to draw, such as `next(value)` |
-| `pane.open` | `{ method, params }` | The answer from `next` |
+| `pane.open` | `{ method, params }` for every request that opens a workspace, tab, pane, or conversation, including `plugin.pane.open` | The answer from `next` |
 | `notification` | `{ title, body, paneId, kind }` | |
 | `menu` | `{ items }` | The items to show |
-| `request` | `{ method, params }`, without answers to approvals | The answer from `next` |
+| `request` | `{ method, params }`, without answers to approvals and names that start with `plugin.`, `client.`, or `server.` | The answer from `next` |
 
 `key`, `message.show`, `notification`, and `menu` don’t wait for promises. If you give `key`, `message.show`, or `menu` an `async` function, or return something other than text from `message.show` or a list from `menu`, only that function is skipped and the error is shown.
 
@@ -664,7 +664,7 @@ These points see what happens in this window. Text that the to-do list sends by 
 
 ### Layouts
 
-`create({ part, mountPane, host })` in `registerLayout({ id, title, order, create })` returns `element`, and optionally `render()` and `dispose()`. `part(name)` gives you Handler’s own `"sidebar"`, `"tabs"`, `"panes"`, or `"main"` to put where you like. If several layouts are on, the one with the highest `order` is used. People switch with “Switch to the default layout and back.” If `main` isn’t placed, the dashboard and Settings open over the layout.
+`create({ part, mountPane, host })` in `registerLayout({ id, title, order, create })` returns `element`, and optionally `render()` and `dispose()`. `part(name)` gives you Handler’s own `"sidebar"`, `"tabs"`, `"panes"`, or `"main"` to put where you like. If several layouts are on, the one with the highest `order` is used. People switch with “Switch to the default layout and back.” A layout turned on after that, or turned off and on again, is used. If `main` isn’t placed, the dashboard and Settings open over the layout.
 
 ### Services
 

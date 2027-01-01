@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { root, shotRoot, testEnv } from "./test-env.mjs";
 
 const only = process.argv.slice(2);
-const env = await testEnv("plugin-open", { freshHome: true });
+const env = await testEnv(["plugin-open", ...only].join("-"), { freshHome: true });
 const { requestOnce: call } = env.shared;
 const cwd = realpathSync(env.work("work"));
 const plugins = env.work("plugins");
@@ -196,6 +196,40 @@ write("agent", {
 }
 `,
 });
+
+const layout = (name, order = 0) => write(name, { "handler-plugin.toml": manifest(name), "app.js": `export function activate(api) {
+  api.registerLayout({ id: "${name}", title: "${name}", order: ${order}, create: ({ part }) => ({ element: api.ui.h("div", { class: "test-${name}", style: { display: "flex" } }, part("sidebar"), part("panes")) }) });
+}
+` });
+layout("first-layout", 20);
+layout("second-layout", 10);
+const TYPOS = Object.fromEntries([3, 7, 11, 16, 22, 29].map((line) => [`typo-${line}`, line]));
+for (const [name, lines] of Object.entries(TYPOS)) write(name, { "handler-plugin.toml": manifest(name), "app.js": `${"\n".repeat(lines - 1)}const = ${lines};\n` });
+write("blocker", { "handler-plugin.toml": manifest("blocker"), "app.js": `export function activate(api) {
+  api.intercept("request", () => undefined);
+  document.body.dataset.blocker = "on";
+  api.onDispose(() => delete document.body.dataset.blocker);
+}
+` });
+write("opener", { "handler-plugin.toml": manifest("opener", '\n[[panes]]\nid = "board"\ntitle = "시험 게시판"\nplacement = "tab"\n'), "app.js": `export function activate(api) {
+  window.__opened = [];
+  api.registerView("board", () => ({ element: api.ui.h("div", { class: "test-board" }, "게시판"), focus() {}, dispose() {} }), { tab: { title: "시험 게시판", icon: "folder" } });
+  api.intercept("pane.open", (value, next) => {
+    window.__opened.push(value.method);
+    return window.__closed ? undefined : next(value);
+  });
+}
+` });
+write("finder", { "handler-plugin.toml": manifest("finder"), "app.js": `export function activate(api) {
+  let word = "하나";
+  window.__word = (next) => ((word = next), api.refreshPart("search"));
+  api.registerPart("search", { create: () => ({ element: api.ui.h("div", { class: "test-finder" }, word), update() { this.element.textContent = word; } }) });
+}
+` });
+write("renames", { "handler-plugin.toml": `id = "test.renames"\nname = "renames"\nversion = "1.0.0"\nplatforms = ["macos", "linux"]\n\n[daemon]\nscript = "daemon.mjs"\n`, "daemon.mjs": `export function activate(api) {
+  api.intercept("tab.rename", ({ method, params, clientId }, next) => next({ method, clientId, params: { ...params, label: params.label + "?" } }));
+}
+` });
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -637,9 +671,9 @@ const parts = {
       await page.locator("#sidebar .workspace-item").last().click({ button: "right" });
       const menu = await until(() => window.app.evaluate(() => globalThis.openedMenu));
       check(`${name}: the right-click menu still opens with its own lines`, menu?.length > 2, menu);
-      check(`${name}: the plugin is named with the reason`, await until(async () => {
+      check(`${name}: the plugin and its line are named with the reason`, await until(async () => {
         const text = await page.locator("#toasts").innerText();
-        return text.includes(name) && text.includes(`menu 가로채기`) && text.includes(words);
+        return text.includes(name) && text.includes(`menu 가로채기`) && text.includes(words) && text.includes("app.js 2번째 줄");
       }, 4_000), await page.locator("#toasts").innerText());
       await shot(`menu-${name}`);
       await on(name, false);
@@ -781,6 +815,187 @@ const parts = {
     await on("roller", false);
     await call("plugin.disable", { plugin_id: "example.desk-layout" });
     check("the first arrangement comes back", await until(async () => (await page.locator("#sidebar").isVisible()) && (await page.locator("#tabs").isVisible()) && (await page.locator(".desk").count()) === 0));
+  },
+  async aside() {
+    const { page } = window;
+    await call("workspace.create", { cwd, label: "배치", focus: true });
+    await link(join(plugins, "roller"));
+    await until(() => page.evaluate(() => window.__run !== undefined));
+    const toggle = () => page.evaluate(() => window.__run("handler.layout.toggle"));
+    const shown = (name) => until(async () => (await page.locator(name ? `#layout .test-${name}` : "#layout").count()) === (name ? 1 : 0));
+    await toggle();
+    await link(join(plugins, "first-layout"));
+    check("the command does nothing while there is no layout to leave", await shown("first-layout"));
+    await toggle();
+    check("the default layout comes back", await shown(null));
+    await page.reload();
+    await page.waitForSelector("#panes");
+    await until(() => page.evaluate(() => window.__run !== undefined));
+    await sleep(500);
+    check("and stays after the window loads again", await shown(null));
+    await link(join(plugins, "second-layout"));
+    check("a layout turned on later is used", await shown("second-layout"));
+    await toggle();
+    check("the default layout comes back from both", await shown(null));
+    await toggle();
+    check("the same command brings back the layout", await shown("first-layout"));
+    await toggle();
+    await shown(null);
+    await on("first-layout", false);
+    await sleep(500);
+    await on("first-layout", true);
+    check("a layout turned off and on again is used", await shown("first-layout"));
+    await page.evaluate(() => {
+      document.body.classList.add("menu-in-window");
+      document.body.prepend(Object.assign(document.createElement("div"), { id: "title-bar" }));
+      document.querySelector('[data-key="dashboard"]').click();
+    });
+    await until(() => page.locator("#dash-view").isVisible());
+    const box = await page.locator("#app").boundingBox();
+    check("a screen over a layout without the main part leaves the menu row", box.y === 34 && box.y + box.height <= 781, box);
+    await page.keyboard.press("Escape");
+    for (const name of ["first-layout", "second-layout", "roller"]) await on(name, false);
+    await shown(null);
+    await page.reload();
+    await page.waitForSelector("#panes");
+  },
+  async told() {
+    const { page } = window;
+    const heard = (limit) => until(async () => {
+      const shown = await page.evaluate(() => window.__told ?? []);
+      return shown.length >= limit && shown;
+    });
+    await page.addInitScript(() => {
+      window.__told = [];
+      new MutationObserver((changes) => {
+        for (const { addedNodes } of changes) for (const node of addedNodes) for (const toast of node.matches?.(".toast") ? [node] : (node.querySelectorAll?.(".toast") ?? [])) window.__told.push(toast.innerText);
+      }).observe(document, { childList: true, subtree: true });
+    });
+    for (const name of Object.keys(TYPOS)) await link(join(plugins, name));
+    await sleep(1_000);
+    await page.reload();
+    await page.waitForSelector("#panes");
+    const told = await heard(Object.keys(TYPOS).length);
+    check("plugins with typos that load together are each told their own line", told && Object.entries(TYPOS).every(([name, line]) => told.some((text) => text.includes(name) && new RegExp(`(^|\\D)${line}(줄| ?번째)`).test(text.replaceAll(name, "")))), told);
+    for (const name of Object.keys(TYPOS)) await on(name, false);
+    await page.evaluate(() => document.querySelector(".sidebar-search").click());
+    await page.locator(".search-panel input").fill("알림");
+    await page.locator(".search-panel button", { hasText: "설정·명령" }).first().click();
+    await until(async () => (await page.locator(".search-panel .search-row").count()) > 0);
+    await sleep(1_500);
+    await link(join(plugins, "finder"));
+    check("an open search that looks for no places is changed by a plugin", await until(async () => (await page.locator(".test-finder").innerText()) === "하나", 3_000));
+    await page.evaluate(() => window.__word("둘"));
+    check("and again when the plugin asks", await until(async () => (await page.locator(".test-finder").innerText()) === "둘", 600));
+    await on("finder", false);
+    check("and comes back when the plugin is turned off", await until(async () => (await page.locator(".test-finder").count()) === 0 && (await page.locator(".search-panel input").isVisible()), 1_500));
+    await page.keyboard.press("Escape");
+  },
+  async narrow() {
+    const { page, shot } = window;
+    await call("workspace.create", { cwd, label: "좁은 칸", focus: true });
+    await link(join(plugins, "agent"));
+    await call("agent.ui.open", { agent: "sample-agent", placement: "tab", cwd, focus: true });
+    const chat = page.locator(".pane-agent").last();
+    await chat.locator("textarea.ag-input").fill("please edit");
+    await page.keyboard.press("Enter");
+    await chat.locator(".ag-permission").waitFor();
+    const pane = (await snapshot()).focused_pane_id;
+    const other = (await call("pane.split", { pane_id: pane, direction: "right", focus: false })).pane.pane_id;
+    await call("pane.split", { pane_id: pane, direction: "down", focus: false });
+    const ratio = (path, value) => call("layout.set_split_ratio", { pane_id: pane, path, ratio: value });
+    const wide = (width) => window.app.evaluate(({ BrowserWindow }, [w]) => {
+      const [one] = BrowserWindow.getAllWindows();
+      one.setMinimumSize(200, 200);
+      one.setContentSize(w, 780);
+    }, [width]);
+    for (const [width, row, column] of [[1240, 0.1, 0.5], [820, 0.1, 0.5], [700, 0.1, 0.5], [620, 0.1, 0.5], [1240, 0.5, 0.1], [700, 0.1, 0.1]]) {
+      await wide(width);
+      await ratio([], row);
+      await ratio([false], column);
+      await sleep(3_000);
+      const size = await chat.boundingBox();
+      const place = await page.evaluate(() => {
+        const box = [...document.querySelectorAll(".ag-sealed")].at(-1).shadowRoot.querySelector(".ag-safe").getBoundingClientRect();
+        const choices = [...document.querySelectorAll(".ag-sealed")].at(-1).shadowRoot.querySelectorAll(".ag-choice");
+        const seen = [...choices].filter((choice) => {
+          const list = choice.parentElement.getBoundingClientRect();
+          const { top, bottom } = choice.getBoundingClientRect();
+          return Math.min(bottom, list.bottom) - Math.max(top, list.top) > 16;
+        });
+        return [Math.round(box.left), Math.round(box.width), Math.round(box.height), seen.length];
+      });
+      if (size.height > 200) check(`and all its choices are seen in a ${Math.round(size.width)} by ${Math.round(size.height)} pane`, place[3] === 3, place);
+      check(`an approval in a ${Math.round(size.width)} by ${Math.round(size.height)} pane turns nothing off`, (await page.locator(".safe-bar").count()) === 0 && place[1] >= Math.min(40, Math.floor(size.width)) && place[0] >= size.x - 1, { size, place });
+      await shot(`narrow-${Math.round(size.width)}-${Math.round(size.height)}`);
+    }
+    await wide(1240);
+    await call("pane.close", { pane_id: other });
+    await chat.locator(".ag-permission .ag-choice").first().click();
+  },
+  async restart() {
+    const { page } = window;
+    await call("workspace.create", { cwd, label: "다시", focus: true });
+    await link(join(plugins, "renames"));
+    const named = async (label) => {
+      const tab = (await snapshot()).focused_tab_id;
+      await call("tab.rename", { tab_id: tab, label });
+      return (await snapshot()).tabs.find(({ tab_id }) => tab_id === tab).label;
+    };
+    check("a daemon plugin changes a request", await until(async () => (await named("가")).includes("?")));
+    await pressSafe(window.app);
+    await page.locator(".safe-bar").waitFor();
+    check("not in safe mode", await until(async () => !(await named("나")).includes("?")));
+    const pid = () => Number(readFileSync(env.shared.daemonPidPath(), "utf8"));
+    const before = pid();
+    process.kill(before, "SIGKILL");
+    await until(async () => pid() !== before && (await call("ping")), 30_000);
+    await sleep(1_500);
+    await until(async () => !(await page.evaluate(() => document.body.classList.contains("disconnected"))), 30_000);
+    await sleep(1_500);
+    check("and not after the daemon starts again", (await page.locator(".safe-bar").count()) === 1 && !(await named("다")).includes("?"), await named("다"));
+    await page.locator(".safe-bar button", { hasText: "모두 켜기" }).click();
+    await until(async () => (await page.locator(".safe-bar").count()) === 0);
+    check("and again once safe mode is left", await until(async () => (await named("라")).includes("?")));
+    await on("renames", false);
+  },
+  async opens() {
+    const { page } = window;
+    await call("workspace.create", { cwd, label: "열기", focus: true });
+    await link(join(plugins, "opener"));
+    await until(() => page.evaluate(() => window.__opened !== undefined));
+    const tabs = async () => (await snapshot()).tabs.length;
+    const choices = async () => {
+      await page.locator(".tab-new").click();
+      await page.locator(".launcher-row").first().waitFor();
+      return page.locator(".launcher-row").evaluateAll((rows) => rows.map((row) => row.dataset.choice));
+    };
+    const all = await choices();
+    await page.keyboard.press("Escape");
+    const wanted = ["folder", "changes", "console", all.find((choice) => choice?.includes("test.opener"))].filter((choice) => all.includes(choice));
+    check("the new tab menu offers files, changes, a console, and the plugin's tab", wanted.length === 4, all);
+    for (const closed of [false, true])
+      for (const choice of wanted) {
+        await page.evaluate((stop) => {
+          window.__closed = stop;
+          window.__opened = [];
+        }, closed);
+        const before = await tabs();
+        await choices();
+        await page.locator(`.launcher-row[data-choice="${choice}"]`).click();
+        const seen = await until(() => page.evaluate(() => window.__opened.length > 0 && window.__opened));
+        const more = closed ? (await sleep(600), (await tabs()) === before) : await until(async () => (await tabs()) === before + 1);
+        check(`pane.open ${closed ? "stops" : "sees"} a new ${choice} tab`, seen?.join() === (choice.includes("test.opener") ? "plugin.pane.open" : "side.tab") && more, { seen, before, now: await tabs() });
+      }
+    await on("opener", false);
+    await until(() => page.evaluate(() => window.__closed && document.querySelector(".test-board") === null));
+  },
+  async blocked() {
+    const { page } = window;
+    await link(join(plugins, "blocker"));
+    check("a plugin that stops every request is on", await until(() => page.evaluate(() => document.body.dataset.blocker === "on")));
+    await on("blocker", false);
+    check("a plugin that stops every request can still be turned off", await until(() => page.evaluate(() => document.body.dataset.blocker === undefined)));
   },
   async world() {
     const { page, shot } = window;

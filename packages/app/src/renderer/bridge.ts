@@ -4,6 +4,7 @@ import type { ThemeEntry } from "@handler/shared/theme-file";
 import type { StorageFolder } from "../main/storage.js";
 import type { NewVersion } from "../main/updates.js";
 import { tr } from "@handler/shared/i18n";
+import { NEVER_STOPPED, OPENING } from "@handler/shared/intercept-chain";
 import { intercepted, intercepting } from "./intercepts.js";
 import { leads, type WindowPlace, type WindowsState } from "./windows.js";
 import type { EventEnvelope, HandlerConfig, ResponseResult, MachineState } from "@handler/shared";
@@ -154,8 +155,6 @@ declare global {
 type RequestListener = (method: string, params: Record<string, unknown> | undefined, answer: Promise<unknown>) => void;
 
 const FOCUSING = new Set(["pane.focus", "tab.focus", "workspace.focus"]);
-const ANSWERS = new Set(["agent.ui.respond", "agent.ui.trust"]);
-const OPENING = new Set(["workspace.create", "tab.create", "tab.reopen", "pane.split", "agent.ui.open", "agent.ui.fork", "plugin.pane.open", "popup.open", "worktree.create", "worktree.open"]);
 const requestListeners = new Set<RequestListener>();
 
 function answered(given: unknown, method: string): Promise<ResponseResult> {
@@ -167,9 +166,10 @@ function answered(given: unknown, method: string): Promise<ResponseResult> {
 
 function send(method: string, params: Record<string, unknown> = {}, from?: string): Promise<ResponseResult> {
   const last = (value: { method: string; params: Record<string, unknown> }) => window.handler.request(value.method, value.params);
-  if (ANSWERS.has(method) || !(intercepting("request") || (intercepting("pane.open") && OPENING.has(method)))) return last({ method, params });
+  const asked = !NEVER_STOPPED.test(method) && intercepting("request");
+  if (!asked && !(intercepting("pane.open") && OPENING.has(method))) return last({ method, params });
   const open = (value: { method: string; params: Record<string, unknown> }) => (OPENING.has(value.method) ? intercepted("pane.open", value, last, from) : last(value));
-  return answered(intercepted("request", { method, params }, open, from), method);
+  return answered(asked ? intercepted("request", { method, params }, open, from) : open({ method, params }), method);
 }
 
 export function onRequest(listener: RequestListener): void {

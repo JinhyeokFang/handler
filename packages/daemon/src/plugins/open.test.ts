@@ -7,7 +7,7 @@ import { addProvider, listProviders, providerOf } from "../agent/providers/catal
 import { folderStamp } from "./app-files.js";
 import { pathToFileURL } from "node:url";
 import { placeIn } from "./place.js";
-import { nextAt } from "./schedule.js";
+import { nextAt, schedule } from "./schedule.js";
 import { syntaxPlace } from "./syntax.js";
 import { storageIn } from "./storage.js";
 
@@ -33,6 +33,17 @@ test("a schedule runs every so often or at a time of day", () => {
   assert.equal(new Date(nextAt({ at: "9:00" }, noon)).getDate(), 2);
   assert.throws(() => nextAt({ every: 10 }, noon), /at least/);
   assert.throws(() => nextAt({ at: "25:00" }, noon), /look like/);
+});
+
+test("a schedule stopped from inside its own run does not run again", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let runs = 0;
+  const stop = schedule({ every: 1_000 }, () => {
+    runs += 1;
+    if (runs === 2) stop();
+  });
+  for (let second = 0; second < 6; second += 1) context.mock.timers.tick(1_000);
+  assert.equal(runs, 2);
 });
 
 test("an agent from a plugin is listed while the plugin is on", () => {

@@ -1522,6 +1522,27 @@ button.ag-notice.error:not(.ag-pill) {
   }
 }
 
+@container ag-pane (max-width: 160px) {
+  .ag-safe > .ag-permission {
+    padding: var(--hd-space-4);
+  }
+
+  .ag-permission > .ag-hint,
+  .ag-permission .ag-choice > :is(.ag-key, .ag-choice-hint) {
+    display: none;
+  }
+
+  .ag-permission .ag-choices > .ag-choice {
+    padding: var(--hd-space-4) var(--hd-space-2);
+  }
+
+  .ag-permission .ag-choice > .ag-choice-label {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+
 .ag-plan {
   border-color: color-mix(in srgb, var(--ag-teal) 45%, var(--ag-sep));
 }

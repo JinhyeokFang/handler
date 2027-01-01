@@ -1,8 +1,12 @@
 import { MIDDLE_ORDER, type Dispose } from "./plugin-api.js";
 
+export const NEVER_STOPPED = /^(plugin|client|server)\.|^agent\.ui\.(respond|trust)$/;
+export const OPENING: ReadonlySet<string> = new Set(["workspace.create", "tab.create", "tab.reopen", "pane.split", "agent.ui.open", "agent.ui.fork", "plugin.pane.open", "popup.open", "worktree.create", "worktree.open", "side.tab", "layout.apply", "pane.edit_scrollback", "agent.ui.convert", "import.herdr.run"]);
+
 export interface Link {
   owner: string;
   order: number;
+  place: string | null;
   run(value: never, next: (value?: never) => unknown): unknown;
 }
 
@@ -17,10 +21,10 @@ export class InterceptChains {
   private readonly busy = new Map<string, Set<ReadonlySet<string>>>();
   paused = false;
 
-  constructor(private readonly failed: (owner: string, point: string, error: unknown) => void) {}
+  constructor(private readonly failed: (owner: string, point: string, error: unknown, place: string | null) => void) {}
 
-  add(owner: string, point: string, run: Link["run"], order = MIDDLE_ORDER): Dispose {
-    const link: Link = { owner, order, run };
+  add(owner: string, point: string, run: Link["run"], order = MIDDLE_ORDER, place: string | null = null): Dispose {
+    const link: Link = { owner, order, place, run };
     this.chains.set(point, [...(this.chains.get(point) ?? []), link].sort((a, b) => a.order - b.order || a.owner.localeCompare(b.owner)));
     return () => {
       const left = (this.chains.get(point) ?? []).filter((other) => other !== link);
@@ -69,20 +73,20 @@ export class InterceptChains {
     const recover = (error: unknown): A => {
       const done = below;
       if (done && "error" in done) {
-        if (done.error !== error) this.failed(link.owner, point, error);
+        if (done.error !== error) this.failed(link.owner, point, error, link.place);
         throw done.error;
       }
       if (!done) {
-        this.failed(link.owner, point, error);
+        this.failed(link.owner, point, error, link.place);
         return this.step(point, chain, at + 1, value, last, skip, wrong);
       }
       if (!(done.answer instanceof Promise)) {
-        this.failed(link.owner, point, error);
+        this.failed(link.owner, point, error, link.place);
         return done.answer;
       }
       done.answer.then(
-        () => this.failed(link.owner, point, error),
-        (own: unknown) => own === error || this.failed(link.owner, point, error),
+        () => this.failed(link.owner, point, error, link.place),
+        (own: unknown) => own === error || this.failed(link.owner, point, error, link.place),
       );
       return done.answer;
     };

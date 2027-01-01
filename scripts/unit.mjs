@@ -56,4 +56,4 @@ async function runOnWindows() {
   return broken.length === 0 ? 0 : 1;
 }
 
-process.exit(process.platform === "win32" ? await runOnWindows() : (spawnSync(process.execPath, ["--import", "@handler/shared", "--test", ...patterns], { cwd: root, env, stdio: "inherit" }).status ?? 1));
+process.exit(process.platform === "win32" ? await runOnWindows() : (spawnSync(process.execPath, ["--import", "@handler/shared", "--test", "--test-timeout=120000", ...patterns], { cwd: root, env, stdio: "inherit" }).status ?? 1));

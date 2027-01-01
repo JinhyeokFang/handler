@@ -20,6 +20,7 @@ export function nextAt(when: DaemonWhen, from: number): number {
 export function schedule(when: DaemonWhen, run: () => void): Dispose {
   let due = nextAt(when, Date.now());
   let timer: NodeJS.Timeout;
+  let stopped = false;
   const wait = () => {
     timer = setTimeout(
       () => {
@@ -27,12 +28,15 @@ export function schedule(when: DaemonWhen, run: () => void): Dispose {
           due = nextAt(when, Date.now());
           run();
         }
-        wait();
+        if (!stopped) wait();
       },
       Math.max(0, Math.min(due - Date.now(), LONGEST_WAIT_MS)),
     );
     timer.unref();
   };
   wait();
-  return () => clearTimeout(timer);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

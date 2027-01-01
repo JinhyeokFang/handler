@@ -651,10 +651,10 @@ api.registerPart("sidebar.team", {
 | `action` | `{ id, context }`. 번호로 바꾸는 단축키는 `switch_tab:3`, `switch_workspace:3`, `focus_agent:3`, 검색은 `search` 나 `search:chat` 이다. `next` 에 다른 `id` 를 넘기면 그 동작이 대신 일어난다. Handler 의 동작과 플러그인의 동작을 서로 바꿔도 된다. 없는 이름이면 오류를 알린다 | |
 | `message.send` | `{ paneId, text, images, priority }`. 사람이 쓴 글은 모두 온다: 입력창, 여러 세션에 보내는 말, 대시보드의 답, 승인 창의 메모, 변경에 단 의견, 고쳐 보낸 글, 고친 계획으로 새로 시작하는 글, `/statusline` 에 쓴 글, 새 작업과 복제한 대화의 첫 글. 아직 칸이 없는 새 대화면 `paneId` 가 `null` 이다 | 프로미스 |
 | `message.show` | `{ paneId, text }` | 그릴 글. 그대로 두려면 `next(value)` |
-| `pane.open` | `{ method, params }` | `next` 가 준 답 |
+| `pane.open` | `{ method, params }`. 새 워크스페이스, 탭, 칸, 대화를 여는 모든 요청. `plugin.pane.open` 도 온다 | `next` 가 준 답 |
 | `notification` | `{ title, body, paneId, kind }` | |
 | `menu` | `{ items }` | 보일 줄들 |
-| `request` | `{ method, params }`. 승인에 답하는 것은 빠진다 | `next` 가 준 답 |
+| `request` | `{ method, params }`. 승인에 답하는 것과 `plugin.`, `client.`, `server.` 로 시작하는 것은 빠진다 | `next` 가 준 답 |
 
 `key`, `message.show`, `notification`, `menu` 는 프로미스를 기다리지 않는다. `key`, `message.show`, `menu` 에 `async` 함수를 주거나 `message.show` 가 글이 아닌 것, `menu` 가 목록이 아닌 것을 돌려주면 그 함수만 건너뛰고 오류를 알린다.
 
@@ -664,7 +664,7 @@ api.registerPart("sidebar.team", {
 
 ### 배치
 
-`registerLayout({ id, title, order, create })` 의 `create({ part, mountPane, host })` 는 `element` 를 돌려주고, 필요하면 `render()` 와 `dispose()` 를 더한다. `part(이름)` 은 Handler 의 `"sidebar"`, `"tabs"`, `"panes"`, `"main"` 을 그대로 준다. 원하는 곳에 놓는다. 켜진 배치가 여럿이면 `order` 가 가장 큰 것을 쓴다. 사용자는 「기본 배치로 바꾸기」로 오간다. `main` 을 놓지 않으면 대시보드와 설정이 배치 위에 열린다.
+`registerLayout({ id, title, order, create })` 의 `create({ part, mountPane, host })` 는 `element` 를 돌려주고, 필요하면 `render()` 와 `dispose()` 를 더한다. `part(이름)` 은 Handler 의 `"sidebar"`, `"tabs"`, `"panes"`, `"main"` 을 그대로 준다. 원하는 곳에 놓는다. 켜진 배치가 여럿이면 `order` 가 가장 큰 것을 쓴다. 사용자는 「기본 배치로 바꾸기」로 오간다. 그 뒤에 새로 켜거나 껐다 켠 배치는 다시 쓰인다. `main` 을 놓지 않으면 대시보드와 설정이 배치 위에 열린다.
 
 ### 기능 주고받기
 

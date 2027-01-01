@@ -17,7 +17,7 @@ body.own-layout #app {
 
 body.own-layout.layout-screen #app {
   position: fixed;
-  inset: 0;
+  inset: var(--title-bar-h, 0px) 0 0;
   z-index: 30;
   display: flex;
 }

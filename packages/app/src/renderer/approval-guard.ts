@@ -1,9 +1,10 @@
-import { boxOf, raise, type ApprovalBox } from "./approval-box.js";
+import { boxOf, MOST_TALL, raise, type ApprovalBox } from "./approval-box.js";
 import { onPluginCovers, type Hider } from "./plugin-cover.js";
 import { SAFE_MODE } from "./themes/saved.js";
 import { shownLook } from "./themes/index.js";
 
 interface Surface {
+  pane: HTMLElement;
   host: HTMLElement;
   shown: HTMLElement;
   box: ApprovalBox | null;
@@ -14,6 +15,7 @@ type Sheet = HTMLLinkElement | HTMLStyleElement;
 const LOOK_MS = 500;
 const KEEP_MS = 10_000;
 const LEAST_PX = 20;
+const AROUND_PX = 41;
 const MOST_CHANGED_LINES = 40;
 const OWN = "#app, #layout, #layers, #toasts, #title-bar, .safe-bar, .mirror-stage, .part-inspect, .theme-scene, .theme-stage";
 const WORDS = ".ag-choice-label, .ag-dialog-title, .ag-dialog-question, .ag-dialog-call, .ag-dialog-desc, .ag-dialog-reason, .ag-pre, .ag-plan-body";
@@ -22,12 +24,17 @@ function surfaceOf(host: HTMLElement): Surface | null {
   const pane = host.closest<HTMLElement>(".pane-agent");
   if (!pane || pane.closest("[inert]") || !seen(pane)) return null;
   const box = boxOf(host);
-  return { host, box, shown: box?.safe ?? host };
+  return { pane, host, box, shown: box?.safe ?? host };
 }
 
-function seen(element: Element, faded = true): boolean {
+function seen(element: Element, faded = true, room = { width: LEAST_PX, height: LEAST_PX }): boolean {
   const box = element.getBoundingClientRect();
-  return element.checkVisibility({ visibilityProperty: true, opacityProperty: faded }) && box.width >= LEAST_PX && box.height >= LEAST_PX;
+  return element.checkVisibility({ visibilityProperty: true, opacityProperty: faded }) && box.width >= Math.min(LEAST_PX, room.width) && box.height >= Math.min(LEAST_PX, room.height);
+}
+
+function roomIn(pane: HTMLElement): { width: number; height: number } {
+  const { width, height } = pane.getBoundingClientRect();
+  return { width: width - AROUND_PX, height: height * MOST_TALL - 1 };
 }
 
 function shownPart(element: Element, outermost: Element): DOMRect | null {
@@ -61,7 +68,7 @@ function ownerOf(cover: Element): string | null {
 }
 
 function troubleOf(surface: Surface): string | null {
-  if (!seen(surface.shown, !surface.box?.up)) return "hidden";
+  if (!seen(surface.shown, !surface.box?.up, roomIn(surface.pane))) return "hidden";
   const cover = surface.box?.up === false ? null : coverOn(surface);
   const owner = cover && ownerOf(cover);
   if (owner === null) return surface.box && cover ? "under" : null;

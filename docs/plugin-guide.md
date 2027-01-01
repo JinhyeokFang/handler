@@ -1041,10 +1041,10 @@ export function activate(api) {
 | `action` | Any action of Handler or a plugin, including shortcuts that switch tabs by number and opening search |
 | `message.send` | What a person wrote, before it goes to an agent: the input box, and also answers from the dashboard, notes on approvals, and the first text of a new task |
 | `message.show` | An answer before it’s drawn |
-| `pane.open` | A new workspace, tab, split, or conversation |
+| `pane.open` | A new workspace, tab, split, or conversation, including plugin tabs and file, folder, changes, and console tabs. Moving a pane that is already open and opening the side panel aren’t included |
 | `notification` | A notification |
 | `menu` | The items of a right-click menu |
-| `request` | Anything the window asks the daemon. Answers to approvals aren’t included |
+| `request` | Anything the window asks the daemon. Answers to approvals and names that start with `plugin.`, `client.`, or `server.` aren’t included |
 
 - To catch things that come from the command line or another window too, use `api.intercept(method, handler)` in daemon code.
 - **Common mistake:** forgetting `return` or `await` before `next`. What comes after it then runs too early.

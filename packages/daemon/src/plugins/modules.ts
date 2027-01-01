@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { addTalkPatterns, configDir, configSection, language, recordError, sessionDataDir, tr, translator, type EventEnvelope } from "@handler/shared";
 import type { Dispose } from "@handler/shared/plugin-api";
-import type { Link } from "@handler/shared/intercept-chain";
+import { NEVER_STOPPED, type Link } from "@handler/shared/intercept-chain";
 import { PluginServices } from "@handler/shared/plugin-services";
 import type { DaemonApi, DaemonPaneKind, DaemonMethod, DaemonMethodOptions, DaemonModule, DaemonTerminal } from "@handler/shared/plugin-daemon";
 import { talksFor } from "../agent/talks.js";
@@ -38,7 +38,6 @@ import type { WatchData, WatchedCode } from "./watch-main.js";
 const ACTIVATE_LIMIT_MS = 10_000;
 const BEAT_MS = 500;
 const SAVE_LIMIT_MS = 1_000;
-const NEVER_STOPPED = /^(plugin|client|server)\.|^agent\.ui\.(respond|trust)$/;
 const ERROR_CODE = /^[a-z][a-z0-9_]*$/;
 
 interface Running {
