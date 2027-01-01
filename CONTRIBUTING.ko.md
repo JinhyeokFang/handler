@@ -2,9 +2,32 @@
 
 [English](CONTRIBUTING.md) · 한국어
 
+버그 신고, 번역, 문서, 플러그인, 코드 모두 도움이 된다. 한국어와 영어 가운데 편한 말로 쓴다.
+
+- [처음 참여한다면](#처음-참여한다면)
+- [준비](#준비)
+- [떼어 놓고 띄우기](#떼어-놓고-띄우기)
+- [시험](#시험)
+- [저장소 규칙](#저장소-규칙)
+- [번역](#번역)
+- [본체에 넣을 것과 플러그인으로 만들 것](#본체에-넣을-것과-플러그인으로-만들-것)
+- [커밋과 변경 기록](#커밋과-변경-기록)
+- [PR 보내기](#pr-보내기)
+
+## 처음 참여한다면
+
+코드를 몰라도 할 수 있는 일이 많다.
+
+- **버그를 알린다.** 원인을 짐작한 글보다 다시 일으키는 순서가 더 도움이 된다. [버그 양식](https://github.com/jinhyeokfang/handler/issues/new?template=bug.yml)에 적는다.
+- **Claude 말고 다른 에이전트나, 시험하지 못한 컴퓨터에서 써 본다.** 실제 프로그램으로 시험한 에이전트는 Claude 뿐이고, Intel 맥용 앱은 Intel 맥에서 켜 보지 못했다. 잘 된다는 소식도 반갑다.
+- **번역을 고치거나 언어를 더한다.** [번역](#번역)을 본다.
+- **문서를 고친다.** 작은 것은 GitHub 의 연필 단추로 고쳐도 된다.
+
+코드를 고치려면 [good first issue](https://github.com/jinhyeokfang/handler/labels/good%20first%20issue) 가 붙은 이슈를 먼저 보고, 맡겠다고 이슈에 적는다. 어느 폴더에 무엇이 있는지는 [docs/architecture.md](docs/architecture.md#폴더) 에 있다.
+
 ## 준비
 
-macOS, Node.js 24 이상, git, `python3` 가 있어야 한다. `python3` 와 git 은 `xcode-select --install` 로 설치한다.
+Node.js 24 이상, git, `python3` 가 있어야 한다. macOS 에서는 `xcode-select --install` 로 `python3` 와 git 을 설치한다. 타입 검사, 저장소 규칙 검사, 단위 시험은 macOS, Linux, Windows 에서 돈다. 화면 시험은 macOS 에서 돌린다.
 
 ```sh
 git clone https://github.com/jinhyeokfang/handler.git
@@ -40,7 +63,7 @@ HANDLER_CONFIG_DIR="$PWD/.tmp/dev" node packages/cli/dist/main.js server stop
 | `node scripts/e2e-editor.mjs` | 화면 시험 하나. `scripts/e2e-*.mjs`, `scripts/smoke-*.mjs` 를 하나씩 돌릴 수 있다 |
 | `npm run test:all` | 위의 것을 모두 돌리고 앱까지 묶는다. 오래 걸린다 |
 
-PR 을 올리면 GitHub 가 리눅스와 윈도에서 타입 검사, 저장소 규칙 검사, 단위 시험을 돌린다.
+PR 을 올리면 GitHub 가 리눅스, 윈도, macOS 에서 타입 검사, 저장소 규칙 검사, 단위 시험을 돌린다. CodeQL 로 코드의 보안 문제를 찾고, 새로 더한 패키지에 알려진 취약점이 있는지도 본다.
 
 화면 시험은 먼저 `npm run build` 를 해야 하고 창을 띄운다. 설정 폴더와 홈 폴더를 `.tmp` 에 따로 만들어 쓰므로 쓰던 앱은 건드리지 않는다. Claude 가 필요한 시험은 가짜 서버(`scripts/mock-anthropic.mjs`)에 붙어서 사용량을 쓰지 않는다. 진짜 로그인이 있어야 하는 시험은 `scripts/needs-login.txt` 에 적혀 있고 `test:all` 이 건너뛴다. 따로 돌리면 내 계정의 사용량을 쓴다.
 
@@ -54,6 +77,7 @@ PR 을 올리면 GitHub 가 리눅스와 윈도에서 타입 검사, 저장소 �
 - 시험은 실제 설정 폴더를 가리키지 않는다.
 - 사람이 보는 글은 번역 파일을 거친다.
 - 앱에 들어가는 npm 패키지의 라이선스는 `scripts/licenses.mjs` 의 목록에 있는 것이어야 한다.
+- `docs/cli.md` 와 `docs/configuration.md` 는 원본과 같아야 한다. `packages/cli/assets` 의 `help.json` 이나 `default-config.toml` 을 고쳤으면 `node scripts/docs-reference.mjs` 를 돌린다.
 
 검사하지 않지만 지키는 것도 있다.
 
@@ -96,6 +120,13 @@ PR 을 올리면 GitHub 가 리눅스와 윈도에서 타입 검사, 저장소 �
 | 여러 플러그인이 쓸 연결 자리 | 없어도 본체를 쓰는 데 지장이 없는 화면과 명령 |
 
 어느 쪽인지 애매하면 플러그인으로 먼저 만든다. 만드는 법은 [docs/plugins.ko.md](docs/plugins.ko.md) 에 있다. 플러그인으로 할 수 없는 일이면 어떤 연결 자리가 필요한지 이슈에 적는다.
+
+## 커밋과 변경 기록
+
+- 커밋 메시지는 영어로 쓰고, 무엇이 바뀌는지 말하는 동사로 시작한다(예: “Show the branch in the tab menu”). 첫 줄은 70자 안쪽으로 쓴다. 까닭이 뻔하지 않으면 한 줄 띄우고 적는다.
+- 상관없는 변경은 PR 을 나눈다. PR 은 커밋 하나로 합쳐지고 PR 제목이 커밋 메시지가 된다.
+- Handler 를 쓰거나 플러그인을 만드는 사람이 알아챌 변경이면 [CHANGELOG.md](CHANGELOG.md) 의 “Unreleased” 아래에 영어로 한 줄을 더한다. 고친 파일이 아니라 이제 무엇을 할 수 있는지, 무엇이 제대로 되는지를 쓴다.
+- git 은 커밋마다 이름과 메일 주소를 남기고 이 저장소는 공개돼 있다. 주소를 보이고 싶지 않으면 [GitHub 가 주는 주소](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address)를 쓴다.
 
 ## PR 보내기
 

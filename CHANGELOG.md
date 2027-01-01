@@ -4,6 +4,10 @@ Changes that matter to people who use Handler or write plugins for it. The newes
 
 ## Unreleased
 
+- Documentation: pages for troubleshooting, running on a server, every command, and every setting
+
+## [0.1.0](https://github.com/jinhyeokfang/handler/releases/tag/v0.1.0) - 2027-01-01
+
 The first public version.
 
 - Apps and installers for macOS, Windows, and Linux, on x64 and arm64

@@ -1,5 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Question
+    url: https://github.com/jinhyeokfang/handler/discussions/new?category=q-a
+    about: Ask how something works, in English or Korean.
+  - name: Troubleshooting
+    url: https://github.com/jinhyeokfang/handler/blob/main/docs/troubleshooting.md
+    about: Things that often go wrong, and where the logs are.
   - name: Security problem
     url: https://github.com/jinhyeokfang/handler/security/advisories/new
     about: Report it privately. Only the maintainers can read it.

@@ -59,8 +59,12 @@
 # Stable builds default to "stable". Windows preview builds default to "preview"
 # so existing preview installs stay there until explicitly switched.
 # channel = "stable"
-# Accepted for Herdr configuration files. Handler has no release feed to check yet.
+# Check the address in `releases` for new versions in the background.
 # version_check = true
+# List of releases in the format of the GitHub API. Empty means Handler doesn't
+# look for new versions. Handler publishes its releases at
+# "https://api.github.com/repos/jinhyeokfang/handler/releases".
+# releases = ""
 # Check the catalog below for agent-detection manifest updates in the background.
 # manifest_check = true
 # Catalog URL. Empty uses the manifests that come with Handler. Herdr publishes

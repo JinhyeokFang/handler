@@ -2,6 +2,10 @@
 
 English · [한국어](README.ko.md)
 
+[![CI](https://github.com/jinhyeokfang/handler/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jinhyeokfang/handler/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/jinhyeokfang/handler)](https://github.com/jinhyeokfang/handler/releases/latest)
+[![License](https://img.shields.io/github/license/jinhyeokfang/handler)](LICENSE)
+
 Handler is an app for macOS, Windows, and Linux for running many terminals and Claude Code sessions in one window. Split the window into workspaces, tabs, and panes, and see at a glance which conversations are working and which are waiting for you.
 
 ![A Claude conversation with its changed files next to it](docs/images/window.png)
@@ -12,6 +16,25 @@ Handler is an app for macOS, Windows, and Linux for running many terminals and C
 - **Gives other agents the same interface.** Choose from 23 more agents, including Codex, Gemini, Cursor, Copilot, and OpenCode. Install and sign in to each one yourself. Only Claude has been tested with the real program; the others were tested against fake servers that follow their published protocols.
 - **Works from the command line.** Anything you do in the app is also available through the `handler` command and a socket API, so scripts and Claude itself can create panes and send messages.
 - **Grows with plugins.** Plugins add screens, commands, shortcuts, and settings. herdr plugins work too.
+
+## Contents
+
+- [How it relates to herdr](#how-it-relates-to-herdr)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Build from source](#build-from-source)
+- [First launch](#first-launch)
+- [The Claude Agent SDK](#the-claude-agent-sdk)
+- [Running on a server](#running-on-a-server)
+- [Language](#language)
+- [Commands](#commands)
+- [Settings](#settings)
+- [Permissions](#permissions)
+- [Plugins](#plugins)
+- [Documentation](#documentation)
+- [Getting help](#getting-help)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## How it relates to herdr
 
@@ -50,11 +73,22 @@ The files aren’t signed with an Apple or Microsoft certificate, so your system
 
 On Windows and with the deb, the `handler` command works in terminals you open after installing. The AppImage links it in `~/.local/bin`, which also works in terminals you open afterwards. If that folder isn’t in `PATH`, it adds one line to your shell’s startup files, such as `~/.bashrc`, and `--remove` takes the line out. On macOS it is inside the app, so link it once; `~/.local/bin` has to be in `PATH` here too: `mkdir -p ~/.local/bin && ln -s /Applications/Handler.app/Contents/Resources/bin/handler ~/.local/bin/handler`
 
-To update the deb, install the new one with the same command. Open windows and panes carry on in the new version. Removing the deb also ends Handler and the programs in its panes.
-
-To uninstall, move the app to the Trash on macOS, or remove it from Installed apps in Settings on Windows. Run the AppImage with `--remove`, or run `sudo apt remove handler` for the deb. Your settings and conversations stay in `~/.config/handler` and `~/.claude`.
-
 On distributions that block user namespaces, such as Ubuntu 24.04, an app installed from the AppImage runs without the Chromium sandbox. Install the deb to keep the sandbox on.
+
+### Updating
+
+Handler doesn’t look for new versions until you give it an address. To get them from this repository, add this to `~/.config/handler/config.toml`, run `handler server reload-config`, and choose “Check for Updates” in the menu. After that it also checks by itself every six hours.
+
+```toml
+[update]
+releases = "https://api.github.com/repos/jinhyeokfang/handler/releases"
+```
+
+You can also download a new version and install it over the old one. To update the deb, install the new one with the same command. Open windows and panes carry on in the new version.
+
+### Uninstalling
+
+Move the app to the Trash on macOS, or remove it from Installed apps in Settings on Windows. Run the AppImage with `--remove`, or run `sudo apt remove handler` for the deb, which also ends Handler and the programs in its panes. Your settings and conversations stay in `~/.config/handler` and `~/.claude`.
 
 ## Build from source
 
@@ -123,69 +157,7 @@ Typing `claude` in a terminal pane runs Claude Code itself, the same as in any o
 
 ## Running on a server
 
-You can run Handler without a window on a computer that stays on, and connect to it over ssh from your phone or another computer. Handler opens no network ports. Only people who can ssh into the server can use it.
-
-It runs on Linux (x64 or arm64, glibc 2.28 or newer) and macOS. It doesn’t run on Linux systems that use musl, such as Alpine. It’s tested on Ubuntu (x64) and Amazon Linux 2023 (arm64). Handler uses about 200 MB of memory. Claude Code itself asks for 4 GB or more.
-
-### Install
-
-On a Linux server, download `handler-server-<version>-linux-x64.tar.gz`, or `-linux-arm64.tar.gz` for Arm, from the [releases page](https://github.com/jinhyeokfang/handler/releases). In the folder with the file, this installs it without administrator rights. The bundle includes Node, so the server doesn’t need it installed.
-
-```sh
-rm -rf handler-server && tar xzf handler-server-<version>-linux-x64.tar.gz && ./handler-server/install.sh
-```
-
-For a macOS server, or to use your own build, make the bundle on a computer that has the source and copy it over. The build downloads Node for the server from nodejs.org.
-
-```sh
-npm run package:server -- --target linux-x64
-scp dist-server/handler-server-0.1.0-linux-x64.tar.gz server:handler-server.tar.gz
-```
-
-The build prints the name of the file it made. `--target` takes `linux-x64`, `linux-arm64`, `darwin-x64`, or `darwin-arm64`. On the server, install it with the same line.
-
-```sh
-rm -rf handler-server && tar xzf handler-server.tar.gz && ./handler-server/install.sh
-```
-
-Handler goes into `~/.local/share/handler/server`, and you run it as `~/.local/bin/handler`. It starts right away, and you can delete the unpacked folder.
-
-- **Linux**: Handler is registered as a systemd user service and starts with the computer, even if no one logs in. Without systemd it can’t start by itself, so add `handler server start` to your startup script.
-- **macOS**: Handler starts when you log in. To start it before anyone logs in, install with `install.sh --at-boot` and run the two `sudo` commands it prints. macOS only lets an administrator register programs that run before login. Until you run them, Handler starts when you log in.
-
-To update, put a new bundle on the server and run the same line. If you publish server bundles at the `releases` address under `[update]` in `config.toml`, `handler update` downloads and installs the new one. This address is empty at first. Either way, running commands and conversations aren’t interrupted.
-
-### Setting up Claude
-
-Install [Claude Code](https://code.claude.com/docs) on the server and set up an API key or a cloud provider there, as described in [Signing in to Claude](#signing-in-to-claude). To sign in with `claude auth login` on a server without a browser, open the address it prints in a browser on your phone or another computer, and paste the code into the server’s terminal. Other agents have their own login commands.
-
-### Connecting from your phone
-
-Connect with an ssh app and type `handler`. A full-screen view opens inside the terminal, showing one pane at a time on a narrow screen. Work on the server continues when you close the app or lose the connection.
-
-### Connecting from a window on another computer
-
-On your Mac, `handler machine add <ssh address>` adds the server, and its workspaces appear in your window. To open only the server, use `handler --remote <ssh address>`. Neither has been tried over a real ssh connection since the way they connect was last changed.
-
-The server refuses plugin features that only accept calls from a window (`windowOnly`), because it can’t tell whether a person is looking at the window that sent the call.
-
-### Backup
-
-Copy three folders.
-
-- `~/.config/handler`: settings, workspaces, tabs, and plugins
-- `~/.local/state/handler`: data your plugins keep, such as notes
-- `~/.claude/projects`: Claude conversations
-
-Leave your logins out of the backup. Don’t copy `~/.claude/.credentials.json`, and check whether your plugins keep logins in `~/.config/handler` or `~/.local/state/handler/plugins`.
-
-### Uninstall
-
-```sh
-handler server uninstall
-```
-
-This removes the program and its startup entry and ends running sessions. Settings and conversations stay. To remove the settings too, delete `~/.config/handler` and `~/.local/state/handler`. Both can hold logins, so delete them before you hand the server to someone else.
+Handler also runs without a window on a Linux or macOS computer that stays on. You connect to it over ssh from your phone or another computer, and it opens no network ports. [docs/server.md](docs/server.md) covers installing, connecting, backup, and uninstalling.
 
 ## Language
 
@@ -207,11 +179,11 @@ handler agent prompt --help
 handler --help
 ```
 
-Commands that list or create things print one line of JSON. To teach Claude how to use them, give it the output of `handler --skill`.
+[docs/cli.md](docs/cli.md) lists every command. Commands that list or create things print one line of JSON. To teach Claude how to use them, give it the output of `handler --skill`.
 
 ## Settings
 
-Settings are in `~/.config/handler/config.toml`. Handler uses the defaults if the file doesn’t exist. Run `handler --default-config` to see every setting, and `handler config check` to find mistakes in your file.
+Settings are in `~/.config/handler/config.toml`. Handler uses the defaults if the file doesn’t exist. [docs/configuration.md](docs/configuration.md) lists every setting, `handler --default-config` prints the same list, and `handler config check` finds mistakes in your file.
 
 To turn ticket numbers in conversations and documents into links, add the following. No links are made if you leave it out.
 
@@ -251,9 +223,26 @@ Plugins with a `min_herdr_version` above 0.9.5 can’t be installed. Differences
 
 Plugins run with your account’s permissions. Install only the ones you trust.
 
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Troubleshooting](docs/troubleshooting.md) | Things that go wrong, and where the logs are |
+| [Running on a server](docs/server.md) | Handler without a window, over ssh |
+| [Command reference](docs/cli.md) | Every `handler` command |
+| [Configuration reference](docs/configuration.md) | Every setting |
+| [Plugins](docs/plugins.md) | Writing, installing, and sharing plugins |
+| [Overview of the code](docs/overview.md) | For people who want to change Handler |
+
+[docs/README.md](docs/README.md) has the full list. Changes between versions are in [CHANGELOG.md](CHANGELOG.md).
+
+## Getting help
+
+Look in [Troubleshooting](docs/troubleshooting.md) first. [SUPPORT.md](SUPPORT.md) says where to ask a question, report a bug, or suggest something. For a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
+
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing, repository rules, and pull requests. The structure is described in [docs/architecture.md](docs/architecture.md), and how each feature works inside in [docs/internals.md](docs/internals.md). Both are in Korean for now. Changes between versions are in [CHANGELOG.md](CHANGELOG.md). Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
+Bug reports, translations, documentation, and code are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, tests, repository rules, and pull requests, and has a section for your first contribution. Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

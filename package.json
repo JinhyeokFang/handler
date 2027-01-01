@@ -2,6 +2,14 @@
   "name": "handler",
   "version": "0.1.0",
   "private": true,
+  "description": "Run many terminals and Claude Code sessions in one window",
+  "keywords": ["terminal", "terminal-multiplexer", "claude-code", "ai-agents", "electron", "herdr"],
+  "homepage": "https://github.com/jinhyeokfang/handler#readme",
+  "bugs": "https://github.com/jinhyeokfang/handler/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jinhyeokfang/handler.git"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
@@ -28,7 +36,7 @@
     "smoke": "node scripts/smoke-app.mjs",
     "install:app": "bash scripts/install-app.sh",
     "audit:css": "npm run build -w @handler/app && python3 -I scripts/audit-css.py",
-    "check:rules": "python3 -I scripts/check-rules.py && node scripts/check-i18n.mjs && node scripts/check-machines.mjs && node scripts/licenses.mjs",
+    "check:rules": "python3 -I scripts/check-rules.py && node scripts/check-i18n.mjs && node scripts/check-machines.mjs && node scripts/licenses.mjs && node scripts/docs-reference.mjs --check",
     "test:all": "node scripts/run-all.mjs"
   },
   "devDependencies": {
