@@ -33,6 +33,12 @@ test("files stay inside the folder and must exist", () => {
   assert.equal(problems.length, 2);
 });
 
+test("a font file can't take a name the system uses", () => {
+  const { look, problems } = read('[fonts]\nfiles = [{ family = "ui-monospace", file = "f.woff" }, { family = "Monospace", file = "f.woff" }, { family = "Dots", file = "f.woff" }]\n');
+  assert.deepEqual(look.fonts.faces.map(({ family }) => family), ["Dots"]);
+  assert.equal(problems.length, 2);
+});
+
 test("a value cannot carry other rules", () => {
   const { look, problems } = read('[colors]\ntext = "red;} body{display:none"\naccent = "url(http://x)"\n');
   assert.deepEqual(look.colors, {});

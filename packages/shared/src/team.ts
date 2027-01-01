@@ -13,9 +13,10 @@ export interface TeamSettings {
   color?: string;
   icon?: string;
   cwd?: string;
+  agent?: string;
   model?: string;
-  effort?: "low" | "medium" | "high" | "xhigh" | "max";
-  permission_mode?: "default" | "acceptEdits" | "bypassPermissions" | "plan" | "dontAsk" | "auto";
+  effort?: string;
+  permission_mode?: string;
   instructions?: string;
   muted?: boolean;
   theme?: string[];

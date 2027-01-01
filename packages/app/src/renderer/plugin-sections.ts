@@ -2,10 +2,11 @@ import { tr } from "@handler/shared/i18n";
 import type { PluginDashboard, PluginSectionSlot, PluginSectionView } from "@handler/shared/plugin-api";
 import { h } from "./layers.js";
 import { patch } from "./patch.js";
-import { brokenPart, guarded, host, onSectionsChanged, reportPluginError, sectionsOf, type RegisteredSection } from "./plugin-host.js";
+import { brokenPart, guarded, hostFor, onSectionsChanged, reportPluginError, sectionsOf, type RegisteredSection } from "./plugin-host.js";
 import "./plugin-sections.css";
 
 interface Mounted {
+  release(): void;
   entry: RegisteredSection;
   view: PluginSectionView;
   frame: HTMLElement;
@@ -79,6 +80,7 @@ export class SectionPlace {
       if (entries.includes(old.entry)) continue;
       saved.set(old.entry.key, old.view.save?.());
       old.view.dispose?.();
+      old.release();
       old.frame.remove();
     }
     this.mounted = entries.map((entry) => this.mounted.find((known) => known.entry === entry) ?? this.mount(entry));
@@ -88,10 +90,11 @@ export class SectionPlace {
 
   private mount(entry: RegisteredSection): Mounted {
     const { section, pluginId, key, slot } = entry;
+    const { host, release } = hostFor(pluginId);
     let made: PluginSectionView;
     try {
       made = section.create({
-        host: host(),
+        host,
         slot,
         saved: saved.get(key) ?? null,
         changed: () => this.render(),
@@ -99,6 +102,7 @@ export class SectionPlace {
         dashboard: this.options.dashboard ? { ...this.options.dashboard, reveal: () => this.options.reveal?.(key), showPage: (id: string) => this.options.showPage?.(pluginId, id) } : null,
       });
     } catch (error) {
+      release();
       reportPluginError(pluginId, `section ${section.id}`, error);
       made = { element: brokenPart(tr("plugins.couldnt_be_shown_because_of_a")) };
     }
@@ -108,7 +112,7 @@ export class SectionPlace {
     frame.className = "plugin-section";
     frame.append(head, view.element);
     if (this.shown) view.shown?.(true);
-    return { entry, view, frame };
+    return { entry, view, frame, release };
   }
 }
 

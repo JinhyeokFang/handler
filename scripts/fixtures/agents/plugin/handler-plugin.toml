@@ -1,0 +1,8 @@
+id = "example.agents"
+name = "Agents Fixture"
+version = "1.0.0"
+description = "Adds accounts for every agent and an agent of its own"
+platforms = ["macos", "linux"]
+
+[daemon]
+script = "daemon.js"

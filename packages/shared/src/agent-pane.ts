@@ -1,3 +1,4 @@
+import type { AgentUiFeatures } from "./agent-features.js";
 import { tr, type MessageKey } from "./i18n.js";
 import type { PaneInfo } from "./protocol.js";
 import { talkPatterns } from "./talk-patterns.js";
@@ -35,14 +36,8 @@ export interface AgentUiMode {
   id: string;
   name: string;
   description: string | null;
-}
-
-export interface AgentUiFeatures {
-  images: boolean;
-  resume: boolean;
-  sessions: boolean;
-  fork: boolean;
-  compact: boolean;
+  skipped?: boolean;
+  hidden?: boolean;
 }
 
 export interface AgentUiProvider {
@@ -56,6 +51,7 @@ export interface AgentUiProvider {
 export interface AgentUiProvidersResult {
   type: "agent_providers";
   providers: AgentUiProvider[];
+  default?: string;
 }
 
 export interface AgentUiQueued {
@@ -208,6 +204,7 @@ export interface AgentUiRemote {
   url: string | null;
   name: string | null;
   reason: string | null;
+  code?: string | null;
 }
 
 export interface AgentUiEnd {
@@ -254,6 +251,7 @@ export interface AgentUiState {
   approval?: "never" | "own" | null;
   efforts?: string[];
   features?: AgentUiFeatures;
+  plan_mode?: string | null;
 }
 
 export interface AgentUiMessage {
@@ -333,6 +331,7 @@ export interface AgentUiForkInfo {
   model: string | null;
   effort: string | null;
   permission_mode: string;
+  permission_name?: string;
   draft: string | null;
   busy: boolean;
   prompts: number;
@@ -413,11 +412,19 @@ export interface AgentUiMemoryFile {
   excluded: boolean;
 }
 
+export interface AgentUiConfigFile {
+  kind: "settings" | "mcp" | "hooks" | "permissions";
+  scope: "user" | "project";
+  path: string;
+  exists: boolean;
+}
+
 export interface AgentUiSettingsResult {
   type: "agent_settings";
   cwd: string;
   files: AgentUiSettingsFile[];
   memory: AgentUiMemoryFile[];
+  configs?: AgentUiConfigFile[];
   keybindings: { path: string; exists: boolean };
   added_directories: string[];
 }

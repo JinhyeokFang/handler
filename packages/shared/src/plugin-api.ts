@@ -194,7 +194,7 @@ export interface PluginPart<N extends PluginPartName = PluginPartName> {
 export interface PluginIntercepts {
   key: { value: { event: KeyboardEvent; keys: string[] }; answer: boolean };
   action: { value: { id: string; context: InvocationContext | null }; answer: void | Promise<void> };
-  "message.send": { value: { paneId: string; text: string; images: unknown[]; priority: string | null }; answer: Promise<void> };
+  "message.send": { value: { paneId: string | null; text: string; images: unknown[]; priority: string | null }; answer: Promise<void> };
   "message.show": { value: { paneId: string; text: string }; answer: string };
   "pane.open": { value: { method: string; params: Record<string, unknown> }; answer: Promise<unknown> };
   notification: { value: { title: string; body: string | null; paneId: string | null; kind: string }; answer: void };
@@ -496,7 +496,7 @@ export interface PluginNewTaskOption {
   create(context: PluginNewTaskContext): PluginNewTaskView;
 }
 
-export interface PluginClaudeProfiles {
+export interface PluginAgentProfiles {
   title: string;
   hint: string;
   change: string;
@@ -504,6 +504,8 @@ export interface PluginClaudeProfiles {
   pick(paneId: string): void;
   loginCommand?(profile: string | null): string | null;
 }
+
+export type PluginClaudeProfiles = PluginAgentProfiles;
 
 export interface PluginSettingsContext {
   render(): void;
@@ -727,6 +729,7 @@ export interface PluginApi {
   registerTextMenu(menu: PluginTextMenu): Dispose;
   registerNewTaskOption(option: PluginNewTaskOption): Dispose;
   registerTeamField(field: PluginTeamField): Dispose;
+  registerAgentProfiles(agent: string, profiles: PluginAgentProfiles): Dispose;
   registerClaudeProfiles(profiles: PluginClaudeProfiles): Dispose;
   registerSettingsPage(page: PluginSettingsPage): Dispose;
   runAction(id: string): void;

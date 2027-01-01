@@ -4,6 +4,7 @@ import { envName, HANDLER_VERSION } from "@handler/shared";
 import { profileEnv } from "../agent/runtime/profiles.js";
 import { claudeMissing } from "../agent/runtime/executable.js";
 import { isChildAgentEnvKey } from "../child-env.js";
+import type { McpSeat } from "@handler/shared/agent-link";
 import { ApiFailure } from "../state.js";
 
 const PROBE_IDLE_MS = 60_000;
@@ -19,6 +20,7 @@ export interface LiveSession {
 
 export interface SettingsPort {
   sessions(): LiveSession[];
+  seat?(paneId: string): McpSeat | null;
   ended(paneId: string): boolean;
   claudeExecutable: () => string | null;
 }

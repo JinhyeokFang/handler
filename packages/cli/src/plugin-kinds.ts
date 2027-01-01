@@ -66,7 +66,8 @@ style = "style.css"
 .my-words {
   display: flex;
   gap: 6px;
-  padding: 4px 16px;
+  margin: 0 max(20px, calc((100% - 884px) / 2));
+  padding: 4px 0;
 }
 
 .my-word {

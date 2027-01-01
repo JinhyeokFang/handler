@@ -1,4 +1,6 @@
 import { tr } from "@handler/shared/i18n";
+import { agentCan } from "@handler/shared/agent-features";
+import { agentDisplayName } from "@handler/shared/agent-names";
 import type { Drafts } from "../drafts.js";
 import { inside, type Grid, type Rect } from "../grid.js";
 import type { KeyPress, MousePress } from "../input.js";
@@ -196,7 +198,7 @@ export class TalkView {
   private statusLine(width: number, theme: Theme): { line: Line; hits: { from: number; to: number; run(): void }[] } {
     const { talk } = this;
     const parts: { text: string; style: number; run?(): void }[] = [];
-    if (talk.modeText()) parts.push({ text: talk.modeText(), style: theme.on(talk.mode === "plan" ? "teal" : talk.mode === "bypassPermissions" ? "red" : "accent"), run: () => this.pickMode() });
+    if (talk.modeText()) parts.push({ text: talk.modeText(), style: theme.on(talk.mode === (talk.state?.plan_mode ?? "plan") ? "teal" : talk.mode === "bypassPermissions" ? "red" : "accent"), run: () => this.pickMode() });
     if (talk.model) parts.push({ text: talk.model, style: theme.soft, run: () => this.pickModel() });
     const left = talk.contextLeft;
     if (left !== null) parts.push({ text: tr("chat.left", { left }), style: left <= 20 ? theme.on("red") : theme.faint, run: () => this.showUsage() });
@@ -268,7 +270,7 @@ export class TalkView {
       y = bottom - 1 - shown;
       grid.fill({ x: area.x, y, width: area.width, height: shown }, theme.on("text", theme.color("surface0")));
       const look = theme.on("text", theme.color("surface0"));
-      if (!editor.text) grid.put(area.x + pad + 2, y, cut(talk.transcript.suggestion ?? tr("window.tell_claude_what_to_do"), inner - 2), theme.on("overlay1", theme.color("surface0")));
+      if (!editor.text) grid.put(area.x + pad + 2, y, cut(talk.transcript.suggestion ?? tr("window.tell_agent_what_to_do", { agent: talk.agentName }), inner - 2), theme.on("overlay1", theme.color("surface0")));
       grid.put(area.x + pad, y, "›", theme.on(focused ? "accent" : "overlay1", theme.color("surface0")));
       rows.slice(top, top + shown).forEach((each, at) => grid.put(area.x + pad + 2, y + at, each.text, look));
       if (focused && this.pickId === null) grid.cursor = { x: Math.min(area.x + area.width - 1, area.x + pad + 2 + col), y: y + row - top, shape: 6 };
@@ -372,12 +374,14 @@ export class TalkView {
   }
 
   private handles(name: string): boolean {
-    const { state, other, commands } = this.talk;
-    if (!other) return true;
-    if (name === "resume" || name === "continue") return !!state?.features?.sessions;
+    const { state, commands } = this.talk;
+    if (this.talk.can("settings")) return true;
+    if (name === "resume" || name === "continue") return this.talk.can("sessions");
+    if (name === "plan") return this.talk.can("plan");
+    if (name === "mcp") return this.talk.can("mcp");
     if (name === "model") return !!state?.model;
     if (name === "effort") return !!state?.efforts?.length;
-    return ["copy", "exit", "quit"].includes(name) && !commands.some((command) => command.name === name);
+    return ["copy", "exit", "quit", ...(this.talk.can("limits") ? ["usage"] : [])].includes(name) && !commands.some((command) => command.name === name);
   }
 
   private known(): SlashCommand[] {
@@ -461,7 +465,7 @@ export class TalkView {
         else this.pickEffort();
         return true;
       case "plan":
-        talk.setMode("plan");
+        talk.setMode(talk.state?.plan_mode ?? "plan");
         if (rest) talk.send(rest);
         return true;
       case "resume":
@@ -712,12 +716,18 @@ export class TalkView {
     if (text || key.length > 1 || mods.ctrl || mods.alt) editor.key(press);
   }
 
+  private takesImages(): boolean {
+    const { state } = this.talk;
+    return !state || state.status === "starting" || state.status === "exited" || agentCan(state, "images");
+  }
+
   attach({ media_type, data }: Attached): void {
+    if (!this.takesImages()) return this.talk.tell(tr("agent.no_images", { agent: agentDisplayName(this.talk.state?.agent) }));
     this.attached = [...this.attached, { media_type, data }];
   }
 
   attachWhen(reading: Promise<Attached | null>, otherwise = ""): void {
-    const coming: Promise<Attached | string> = reading.then((image) => (image ? { media_type: image.media_type, data: image.data } : otherwise), () => otherwise);
+    const coming: Promise<Attached | string> = reading.then((image) => (image && (this.takesImages() || !otherwise) ? { media_type: image.media_type, data: image.data } : otherwise), () => otherwise);
     this.coming = [...this.coming, coming];
     void coming.then((got) => {
       if (!this.coming.includes(coming)) return;

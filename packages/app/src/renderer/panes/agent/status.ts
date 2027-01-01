@@ -1,7 +1,9 @@
 import { tr } from "@handler/shared/i18n";
-import type { AgentUiPlanItem, AgentUiRemote, AgentUiState } from "@handler/shared";
+import type { AgentUiMode, AgentUiPlanItem, AgentUiRemote, AgentUiState } from "@handler/shared";
 import type { PluginTalkLine } from "@handler/shared/plugin-api";
+import { agentCan, PERCENT_WINDOW } from "@handler/shared/agent-features";
 import { agentDisplayName } from "@handler/shared/agent-names";
+import { claudeModes } from "@handler/shared/claude-modes";
 import { backgroundText } from "@handler/shared/agent-pane";
 import type { HandlerBridge } from "../../bridge.js";
 import type { Transcript } from "./transcript.js";
@@ -11,22 +13,13 @@ import { morph, on, patch } from "../../patch.js";
 import { icon, spinner } from "./icons.js";
 import { AGENT_UI_METHODS } from "./constants.js";
 import { runStatusLine, statusLineOf } from "./claude-settings.js";
-import { pluginClaudeProfiles, pluginTalkLines } from "../../plugin-host.js";
+import { pluginAgentProfiles, pluginTalkLines } from "../../plugin-host.js";
 import { isSeen } from "../../seen.js";
 import { store } from "../../store.js";
 import type { Output } from "./outputs.js";
 import { pullRequestOf, type PullRequest } from "./pull-request.js";
 import { lasted } from "./times.js";
 import { el, renderTodos, toolLabel } from "./view.js";
-
-const MODE_TEXT: Record<string, string> = {
-  default: tr("chat.ask_before_edits"),
-  acceptEdits: tr("chat.accept_edits"),
-  plan: tr("chat.plan_mode"),
-  auto: tr("chat.auto_mode"),
-  bypassPermissions: tr("chat.bypass_permissions"),
-  dontAsk: tr("chat.deny_if_approval_is_needed"),
-};
 
 const REMOTE_TEXT: Record<AgentUiRemote["status"], string> = {
   off: tr("chat.remote_control"),
@@ -36,11 +29,9 @@ const REMOTE_TEXT: Record<AgentUiRemote["status"], string> = {
   failed: tr("chat.remote_off"),
 };
 
-export function otherAgent(state: AgentUiState | null): AgentUiState | null {
-  return state?.agent && state.agent !== "claude" ? state : null;
-}
+export const modesOf = (state: AgentUiState | null): AgentUiMode[] => state?.modes ?? claudeModes();
 
-export const MODE_CYCLE = ["default", "acceptEdits", "plan", "auto"];
+export const listsModes = (state: AgentUiState | null): boolean => modesOf(state).some((mode) => mode.skipped && !mode.hidden) || modesOf(state).filter((mode) => !mode.skipped).length < 2;
 
 function formatTokens(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
@@ -193,10 +184,6 @@ export class StatusArea {
     window.clearTimeout(this.statusLineTimer);
   }
 
-  private get other(): AgentUiState | null {
-    return otherAgent(this.state());
-  }
-
   private working(): boolean {
     const status = this.state()?.status;
     return status === "working" || this.transcript.compacting;
@@ -283,7 +270,7 @@ export class StatusArea {
     } else if ((status === "exited" || error) && !this.state()?.trust_required) {
       const box = el("div", "ag-system ag-exited");
       box.append(icon("stop"), el("span", "ag-system-text", status === "exited" ? tr("chat.the_session_ended", { detail: error ? `: ${error}` : "" }) : error!));
-      if (this.state()?.session_id || this.other) {
+      if (this.state()?.session_id || agentCan(this.state(), "blankStart")) {
         const reopen = el("button", undefined, tr("chat.reopen"));
         reopen.type = "button";
         on(reopen, "click", () => this.actions.reopen());
@@ -354,32 +341,31 @@ export class StatusArea {
       return button;
     };
     const mode = state?.permission_mode ?? this.transcript.info.permissionMode ?? "default";
-    const other = this.other;
-    if (!other) {
-      const modeButton = pill(`ag-mode ag-mode-${mode}`, MODE_TEXT[mode] ?? mode, tr("chat.permission_mode_tab_to_change"), () => this.actions.cycleMode());
-      modeButton.prepend(icon(mode === "plan" ? "plan" : "shield"));
-      parts.push({ key: "mode", node: modeButton });
-    } else if (other.modes?.length) {
-      const picked = other.modes.find(({ id }) => id === mode);
-      const modeButton = pill("ag-mode", picked?.name ?? mode, tr("chat.run_mode_hint"), () => this.actions.pickMode());
-      modeButton.prepend(icon("shield"));
+    const modes = modesOf(state);
+    if (modes.length > 0) {
+      const picked = modes.find(({ id }) => id === mode);
+      const plans = mode === (state?.plan_mode ?? "plan");
+      const look = plans ? "plan" : picked?.skipped && !picked.hidden ? "bypassPermissions" : mode;
+      const lists = listsModes(state);
+      const modeButton = pill(`ag-mode ag-mode-${look}`, picked?.name ?? mode, tr(lists ? "chat.run_mode_hint" : "chat.permission_mode_tab_to_change"), () => (lists ? this.actions.pickMode() : this.actions.cycleMode()));
+      modeButton.prepend(icon(plans ? "plan" : "shield"));
       parts.push({ key: "mode", node: modeButton });
     }
-    const before = other?.turn_mode ? other.modes?.find(({ id }) => id === other.turn_mode) : null;
+    const before = state?.turn_mode ? modes.find(({ id }) => id === state.turn_mode) : null;
     if (before) {
       const still = el("span", "ag-pill ag-turn-mode", tr("chat.this_answer_still_runs_as", { mode: before.name }));
       still.title = tr("chat.new_mode_starts_with_the_next_answer");
       parts.push({ key: "turn-mode", node: still });
     }
-    if (other?.approval) {
-      const agent = agentDisplayName(other.agent!);
-      const never = other.approval === "never";
-      const asks = el("span", `ag-pill ag-approval ${other.approval}`, tr(never ? "chat.runs_without_asking" : "chat.asks_by_its_own_settings", { agent }));
+    if (state?.approval) {
+      const agent = agentDisplayName(state.agent);
+      const never = state.approval === "never";
+      const asks = el("span", `ag-pill ag-approval ${state.approval}`, tr(never ? "chat.runs_without_asking" : "chat.asks_by_its_own_settings", { agent }));
       asks.title = tr(never ? "chat.runs_without_asking_detail" : "chat.asks_by_its_own_settings_detail", { agent });
       parts.push({ key: "approval", node: asks });
     }
     const model = [shortModel(state?.model ?? this.transcript.info.model) || tr("chat.select_a_model"), state?.effort].filter(Boolean).join(" · ");
-    if (!other || other.model) parts.push({
+    if (!agentCan(state, "blankStart") || state?.model) parts.push({
       key: "model",
       label: tr("chat.model"),
       node: pill("ag-model", model, tr("chat.click_to_change_the_model_or"), (event) => (event.altKey ? this.actions.pickEffort() : this.actions.pickModel())),
@@ -387,7 +373,7 @@ export class StatusArea {
     if (totals.contextWindow && totals.contextTokens) {
       const left = Math.max(0, Math.round(100 - (totals.contextTokens / totals.contextWindow) * 100));
       const meter = el("span", `ag-context${left <= 20 ? " low" : ""}`);
-      meter.title = tr("chat.of_tokens_used", { tokens: formatTokens(totals.contextWindow), total: formatTokens(totals.contextTokens) });
+      if (totals.contextWindow !== PERCENT_WINDOW) meter.title = tr("chat.of_tokens_used", { tokens: formatTokens(totals.contextWindow), total: formatTokens(totals.contextTokens) });
       const bar = el("span", "ag-meter");
       const fill = el("span", "ag-meter-fill");
       fill.style.width = `${left}%`;
@@ -403,7 +389,7 @@ export class StatusArea {
       on(line, "click", () => this.toggleMore());
       parts.push({ key: "notice", label: tr("chat.notifications"), node: line });
     }
-    const remote = other ? null : state?.remote;
+    const remote = agentCan(state, "remote") ? state?.remote : null;
     if (remote) {
       const button = pill(`ag-remote-pill ${remote.status}`, REMOTE_TEXT[remote.status], remote.reason ?? (remote.status === "off" ? tr("chat.continue_this_conversation_on_your_phone_2") : tr("chat.see_the_url_to_open_or")), () => this.actions.remote());
       button.prepend(icon("remote"));
@@ -430,13 +416,13 @@ export class StatusArea {
     if (this.related) {
       parts.push({ key: "related", label: tr("chat.sessions"), node: pill("ag-related", tr("chat.related_sessions_2", { related: this.related }), tr("chat.other_sessions_on_the_same_ticket"), () => this.actions.related()) });
     }
-    const own = pluginClaudeProfiles();
-    if (own && state && !other && (this.profiles.length > 1 || state.profile)) {
+    const own = pluginAgentProfiles(state?.agent ?? "claude");
+    if (own && state && agentCan(state, "profiles") && (this.profiles.length > 1 || state.profile)) {
       parts.push({ key: "profile", label: own.title, node: pill("ag-profile", state.profile ?? "default", own.hint, () => this.actions.pickProfile()) });
     }
     if (totals.costUsd && totals.costUsd >= 0.005) parts.push({ key: "cost", label: tr("chat.cost"), node: el("span", "ag-cost", `$${totals.costUsd.toFixed(2)}`) });
     const cwd = state?.cwd ?? this.transcript.info.cwd;
-    if (cwd && other) {
+    if (cwd && !agentCan(state, "move")) {
       const folder = el("span", "ag-pill ag-cwd");
       folder.append(el("span", undefined, shortenHome(cwd)));
       folder.title = cwd;
@@ -544,7 +530,7 @@ export class StatusArea {
   }
 
   async refreshStatusLine(force = false): Promise<void> {
-    const config = this.other ? null : await statusLineOf(this.bridge);
+    const config = agentCan(this.state(), "statusLine") ? await statusLineOf(this.bridge) : null;
     if (!config) {
       window.clearTimeout(this.statusLineTimer);
       if (this.statusLineText) {

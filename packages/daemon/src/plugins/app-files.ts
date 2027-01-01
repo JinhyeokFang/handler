@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, statSync, watch, type FSWatcher } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import type { PluginAppEntry } from "@handler/shared/plugin-api";
+import { PLUGIN_FILE_TYPES } from "@handler/shared/plugin-files";
 import { options } from "../options.js";
 import { aliasTable } from "./aliases.js";
 import { fileInside } from "./extension.js";
@@ -12,9 +13,6 @@ import { missingTools } from "./tools.js";
 import { eventKind, type InstalledPluginInfo } from "./types.js";
 
 const SETTLE_MS = 400;
-const WATCHED = /\.(js|mjs|css|json|toml|svg)$/;
-
-const WATCHED_BELOW = /\.(js|mjs|css|svg|png|jpe?g|webp|gif|wasm|glsl|wgsl|glb|woff2?|ttf|otf|wav|mp3|ogg)$/;
 const MOST_DEEP = 5;
 const MOST_FILES = 2_000;
 
@@ -24,7 +22,7 @@ export function watchedFiles(folder: string, below = "", depth = 0): string[] {
     const path = below ? join(below, entry.name) : entry.name;
     if (entry.isDirectory()) {
       if (depth < MOST_DEEP && !entry.name.startsWith(".") && entry.name !== "node_modules") found.push(...watchedFiles(folder, path, depth + 1));
-    } else if (WATCHED_BELOW.test(entry.name) || ((depth === 0 || below === "locales") && WATCHED.test(entry.name))) found.push(path);
+    } else if (extname(entry.name).toLowerCase() in PLUGIN_FILE_TYPES || (depth === 0 && entry.name.endsWith(".toml"))) found.push(path);
     if (found.length >= MOST_FILES) break;
   }
   return found;

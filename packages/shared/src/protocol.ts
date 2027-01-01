@@ -162,6 +162,7 @@ export interface PaneInfo {
   agent_stuck?: AgentUiStuck | null;
   agent_limit?: AgentUiLimit;
   agent_end?: AgentUiEnd;
+  agent_features?: string[];
   parent_pane_id?: string | null;
 }
 

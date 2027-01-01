@@ -1,6 +1,7 @@
 import { tr } from "@handler/shared/i18n";
 import type { HostApi } from "../plugin-host.js";
 import { errorText, paneOf } from "../kit/call.js";
+import { passMessage } from "../message-send.js";
 
 export type DeliveryMode = "paste" | "send";
 
@@ -26,7 +27,7 @@ export async function deliverToAgent(host: HostApi, paneId: string | null, text:
   const refused = readyRefusal(host, paneId);
   if (refused) return refused;
   try {
-    if (mode === "send") await host.bridge.request("agent.prompt", { target: paneId, text });
+    if (mode === "send") await passMessage({ paneId, text }, (message) => host.bridge.request("agent.prompt", { target: paneId, text: message.text }));
     else await host.bridge.request("agent.ui.draft", { pane_id: paneId, text, mode: "append" });
     return null;
   } catch (error) {

@@ -83,6 +83,7 @@ export function toolIcon(name: string): string {
       return "list";
     case "AskUserQuestion":
       return "question";
+    case "Plan":
     case "ExitPlanMode":
       return "plan";
     default:

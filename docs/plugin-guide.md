@@ -1015,7 +1015,7 @@ export function activate(api) {
 - `when(props)` picks single cases. With `when: ({ kind }) => kind === "tool"`, a `chat.message` part changes only the lines about tools.
 - CSS can use the same names: `[data-part="sidebar.team"] { … }`. They stay the same between versions, unlike class names.
 - If your part throws an error, Handler removes only that part, puts the original back, and shows the file and line.
-- The approval window (`chat.approval`) takes only `before` and `after`, so nobody can hide or reword “Allow” and “Deny.”
+- The approval window (`chat.approval`) takes only `before` and `after`. CSS and pictures can’t hide or reword “Allow” and “Deny.” Code that means harm can’t be stopped, so install plugins only from people you trust.
 - **Common mistake:** drawing everything again in `update`. It runs whenever a value changes. Change only the text that’s different.
 
 ### Step in before something happens
@@ -1038,8 +1038,8 @@ export function activate(api) {
 | Point | You get |
 |---|---|
 | `key` | A key, before the app uses it. Return `true` to keep it |
-| `action` | Any action of Handler or a plugin |
-| `message.send` | A message before it goes to an agent |
+| `action` | Any action of Handler or a plugin, including shortcuts that switch tabs by number and opening search |
+| `message.send` | What a person wrote, before it goes to an agent: the input box, and also answers from the dashboard, notes on approvals, and the first text of a new task |
 | `message.show` | An answer before it’s drawn |
 | `pane.open` | A new workspace, tab, split, or conversation |
 | `notification` | A notification |
@@ -1048,7 +1048,7 @@ export function activate(api) {
 
 - To catch things that come from the command line or another window too, use `api.intercept(method, handler)` in daemon code.
 - **Common mistake:** forgetting `return` or `await` before `next`. What comes after it then runs too early.
-- **Common mistake:** slow work in `key`, `message.show`, `notification`, or `menu`. They don’t wait for promises.
+- **Common mistake:** slow work in `key`, `message.show`, `notification`, or `menu`, or an `async` function there. They don’t wait for promises. An `async` function for `key`, `message.show`, or `menu` is skipped, and the error is shown.
 
 ### A layout of your own
 
@@ -1451,7 +1451,7 @@ export function activate(api) {
 }
 ```
 
-- `registerAgent` works with any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com). It gets Handler’s full conversation view. A `command` that starts with `./` is in your plugin’s folder, so put your own program there as `gardener`.
+- `registerAgent` works with any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com). For a program that speaks something else, add `connect` and write the connection in your plugin. See [the reference](plugins.md#code-inside-the-daemon). It gets Handler’s full conversation view. A `command` that starts with `./` is in your plugin’s folder, so put your own program there as `gardener`.
 - `registerPaneKind` takes the `id` of one of your `[[panes]]`. The function you return runs when that pane closes.
 
 The daemon also lets a plugin follow conversations (`talks.attach`), add to their instructions (`talks.rules`), give tabs a role (`registerTabRoles`), recognize messages that sessions send each other (`registerTalkPatterns`), and provide Claude configuration folders and usage data. Those are described in the [reference](plugins.md#code-inside-the-daemon).

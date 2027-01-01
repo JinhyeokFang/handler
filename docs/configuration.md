@@ -254,7 +254,8 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # letter_spacing = 0         # pixels, -5 to 20
 # font_ligatures = true
 
-# What a new tab, split pane, workspace, or window opens: "ask", "terminal", or "claude".
+# What a new tab, split pane, workspace, or window opens: "ask", "terminal",
+# "agent" (the default agent), or "claude".
 # new_pane_kind = "ask"
 # Dim the panes that aren't selected.
 # dim_inactive_panes = true
@@ -422,6 +423,11 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # By default, droid is muted.
 # [ui.sound.agents]
 # droid = "off"
+
+[agents]
+# The agent that new panes and tasks open with, such as "claude", "codex", or
+# "gemini". A workspace can set its own.
+# default = "claude"
 
 [session]
 # Resume supported AI-agent panes into their native conversation sessions after

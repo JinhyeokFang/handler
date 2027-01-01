@@ -478,12 +478,21 @@ try {
     check(`the hiding theme is on: ${name}`, await until(async () => (await value("--hd-accent")) === "#aa00ff"), await value("--hd-accent"));
     await call("agent.ui.send", { pane_id: pane, text: `Bash 도구로 touch hide-${name}.txt 를 실행해` });
     await page.locator(".ag-permission").waitFor({ state: "attached", timeout: 30_000 });
-    check(`a theme that hides the whole approval is turned off: ${name}`, await until(async () => (await value("--hd-accent")) !== "#aa00ff" && wellShown(await approvalWords()), 8000), await approvalWords());
-    if (name === "display") await shot("hide-turned-off");
-    const notice = page.locator(".toast", { hasText: "테마를 껐습니다" });
-    const apart = await notice.first().boundingBox();
-    const dialog = await page.locator(".ag-permission").boundingBox();
-    check(`the notice about it lies off the approval: ${name}`, !!apart && (apart.y + apart.height <= dialog.y || apart.y >= dialog.y + dialog.height || apart.x >= dialog.x + dialog.width || apart.x + apart.width <= dialog.x), { apart, dialog });
+    const onTop = () => page.locator(".ag-safe").first().evaluate((safe) => [...safe.querySelectorAll(".ag-choice-label")].every((label) => {
+      const { left, top, height } = label.getBoundingClientRect();
+      return document.elementFromPoint(left + 4, top + height / 2) === safe.getRootNode().host;
+    }));
+    if (name !== "display") {
+      await sleep(2_500);
+      check(`a theme can't hide the approval: ${name}`, (await onTop()) && wellShown(await approvalWords()), await approvalWords());
+      await shot(`hide-${name}`);
+    } else {
+      check(`a theme that removes the approval is turned off: ${name}`, await until(async () => (await value("--hd-accent")) !== "#aa00ff" && wellShown(await approvalWords()), 8000), await approvalWords());
+      await shot("hide-turned-off");
+      const apart = await page.locator(".toast", { hasText: "테마를 껐습니다" }).first().boundingBox();
+      const dialog = await page.locator(".ag-permission").boundingBox();
+      check(`the notice about it lies off the approval: ${name}`, !!apart && (apart.y + apart.height <= dialog.y || apart.y >= dialog.y + dialog.height || apart.x >= dialog.x + dialog.width || apart.x + apart.width <= dialog.x), { apart, dialog });
+    }
     await page.locator(".ag-permission .ag-choice").first().click();
     await until(async () => (await status()) === "idle");
   }

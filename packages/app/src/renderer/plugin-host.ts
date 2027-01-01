@@ -2,7 +2,7 @@ import { bridgeOf, isHere } from "./far-panes.js";
 import { tr } from "@handler/shared/i18n";
 import { setGivenAgentNames } from "@handler/shared/agent-names";
 import type { PluginConfigKey, PluginPaneInfo, AgentUiAsk } from "@handler/shared";
-import { MIDDLE_ORDER, type AppActionHandler, type Dispose, type HostApi, type InvocationContext, type PluginActionOptions, type PluginAppEntry, type PluginBadge, type PluginClaudeProfiles, type PluginDashboardPage, type PluginMenuItem, type PluginMissingMember, type PluginNewTaskOption, type PluginScreen, type PluginSearch, type PluginSection, type PluginSectionSlot, type PluginSettingsPage, type PluginSide, type PluginTabEntry, type PluginTabMenu, type PluginTalkLine, type PluginTalkLines, type PluginTaskSection, type PluginTeamButton, type PluginTeamField, type PluginTeamMember, type PluginTeamRecords, type PluginTeamWork, type PluginTeamWorkList, type PluginTextMenu, type PluginView, type PluginViewContext, type PluginViewFactory, type PluginViewOptions, type PluginWaiting, type PluginWaitingList, type TabBarItem } from "@handler/shared/plugin-api";
+import { MIDDLE_ORDER, type AppActionHandler, type Dispose, type HostApi, type InvocationContext, type PluginActionOptions, type PluginAppEntry, type PluginBadge, type PluginAgentProfiles, type PluginDashboardPage, type PluginMenuItem, type PluginMissingMember, type PluginNewTaskOption, type PluginScreen, type PluginSearch, type PluginSection, type PluginSectionSlot, type PluginSettingsPage, type PluginSide, type PluginTabEntry, type PluginTabMenu, type PluginTalkLine, type PluginTalkLines, type PluginTaskSection, type PluginTeamButton, type PluginTeamField, type PluginTeamMember, type PluginTeamRecords, type PluginTeamWork, type PluginTeamWorkList, type PluginTextMenu, type PluginView, type PluginViewContext, type PluginViewFactory, type PluginViewOptions, type PluginWaiting, type PluginWaitingList, type TabBarItem } from "@handler/shared/plugin-api";
 import type { MenuItem } from "./layers.js";
 import { placeOf } from "./plugin-place.js";
 
@@ -60,7 +60,7 @@ const tabMenus = new Map<string, Owned<PluginTabMenu>>();
 const textMenus = new Map<string, Owned<PluginTextMenu>>();
 const newTaskOptions = new Map<string, Owned<PluginNewTaskOption>>();
 const teamFields = new Map<string, Owned<PluginTeamField>>();
-const claudeProfiles = new Map<string, PluginClaudeProfiles>();
+const agentProfiles = new Map<string, PluginAgentProfiles>();
 const settingsPages = new Map<string, Owned<PluginSettingsPage>>();
 const statuses = new Map<string, HTMLElement>();
 const screenActions = new Set<string>();
@@ -108,7 +108,7 @@ export const onTaskSectionsChanged = taskListeners.add;
 export const onStatusesChanged = statusListeners.add;
 export const onPluginWorkChanged = workListeners.add;
 export const pluginWorkChanged = workListeners.call;
-export const onClaudeProfilesChanged = profileListeners.add;
+export const onAgentProfilesChanged = profileListeners.add;
 export const onSettingsPagesChanged = settingsPageListeners.add;
 
 function own<T>(map: Map<string, T>, key: string, value: T, changed: () => void = () => undefined): Dispose {
@@ -427,12 +427,12 @@ export function pluginTeamFields(): { key: string; pluginId: string; value: Plug
   return listed(teamFields);
 }
 
-export function registerPluginClaudeProfiles(pluginId: string, profiles: PluginClaudeProfiles): Dispose {
-  return own(claudeProfiles, pluginId, guarded(pluginId, profiles), profileListeners.call);
+export function registerPluginAgentProfiles(pluginId: string, agent: string, profiles: PluginAgentProfiles): Dispose {
+  return own(agentProfiles, agent, guarded(pluginId, profiles), profileListeners.call);
 }
 
-export function pluginClaudeProfiles(): PluginClaudeProfiles | null {
-  return claudeProfiles.values().next().value ?? null;
+export function pluginAgentProfiles(agent: string): PluginAgentProfiles | null {
+  return agentProfiles.get(agent) ?? null;
 }
 
 export function registerPluginSettingsPage(pluginId: string, page: PluginSettingsPage): Dispose {
@@ -476,6 +476,30 @@ export function host(): HostApi {
   return hostApi;
 }
 
+const hosts = new Map<string, HostApi>();
+
+export function setPluginHost(pluginId: string, api: HostApi | null): void {
+  if (api) hosts.set(pluginId, api);
+  else hosts.delete(pluginId);
+}
+
+export function hostFor(pluginId: string): { host: HostApi; release: Dispose } {
+  const base = hosts.get(pluginId) ?? host();
+  const kept = new Set<Dispose>();
+  const keep = <T extends { dispose(): void }>(one: T): T => {
+    const end = one.dispose;
+    const off = () => {
+      if (kept.delete(off)) end();
+    };
+    kept.add(off);
+    return Object.assign(one, { dispose: off });
+  };
+  return {
+    host: { ...base, mountPane: (paneId) => keep(base.mountPane(paneId)), mirrorTerminal: (paneId, options) => keep(base.mirrorTerminal(paneId, options)) },
+    release: () => [...kept].forEach((off) => off()),
+  };
+}
+
 export function hasAppAction(actionId: string): boolean {
   return actions.has(resolveActionId(actionId));
 }
@@ -514,21 +538,31 @@ export function pluginViewFactory(plugin: PluginPaneInfo): PluginViewFactory | n
 export function createPluginView(plugin: PluginPaneInfo, target: { paneId: string | null; popupId: string | null }, close: () => void, saved: unknown = null, changed: () => void = () => undefined): PluginView {
   const factory = pluginViewFactory(plugin);
   if (!factory) return stillView(tr("plugins.couldnt_find_the_plugin_view", { pluginId: plugin.plugin_id, entrypointId: plugin.entrypoint_id }));
+  const pluginId = resolvePluginId(plugin.plugin_id);
+  const { host: own, release } = hostFor(pluginId);
   const context: PluginViewContext = {
-    pluginId: resolvePluginId(plugin.plugin_id),
+    pluginId,
     entrypointId: plugin.entrypoint_id,
     placement: plugin.placement,
     params: plugin.params ?? null,
     paneId: target.paneId,
     popupId: target.popupId,
-    host: isHere(target.paneId ?? target.popupId) ? host() : { ...host(), bridge: bridgeOf(target.paneId ?? target.popupId) },
+    host: isHere(target.paneId ?? target.popupId) ? own : { ...own, bridge: bridgeOf(target.paneId ?? target.popupId) },
     saved,
     close,
     changed,
   };
   try {
-    return factory(context);
+    const view = factory(context);
+    const end = view.dispose as PluginView["dispose"] | undefined;
+    return Object.assign(view, {
+      dispose: () => {
+        end?.call(view);
+        release();
+      },
+    });
   } catch (error) {
+    release();
     reportPluginError(context.pluginId, `view ${plugin.entrypoint_id}`, error);
     return stillView(tr("plugins.an_error_occurred_while_opening_the", { detail: error instanceof Error ? error.message : String(error) }));
   }

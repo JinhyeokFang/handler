@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { McpList } from "@handler/shared";
 import type { ClaudeProfiles } from "@handler/shared/plugin-daemon";
-import { setClaudeProfiles } from "../agent/runtime/profiles.js";
+import { setAgentProfiles } from "../agent/runtime/profiles.js";
 import type { LiveSession } from "./live.js";
 import { isDenied } from "./scan.js";
 import { mcpMethods, mergeServers, toolFullName, withoutSecrets } from "./mcp.js";
@@ -315,7 +315,7 @@ test("a claude.ai connector opens the page a plugin gives, or the connector list
   const call = desk([claude.session("p1", "a")]);
   const signIn = () => call("mcp.sign_in", { pane_id: "p1", name: "claude.ai Big Drive" });
   assert.deepEqual(await signIn(), { type: "mcp_sign_in", url: "https://claude.ai/customize/connectors" });
-  const forget = setClaudeProfiles({ connectorPage: (id: string, profile: string | null) => `https://claude.ai/start/${profile}/${id}` } as unknown as ClaudeProfiles);
+  const forget = setAgentProfiles("claude", { connectorPage: (id: string, profile: string | null) => `https://claude.ai/start/${profile}/${id}` } as unknown as ClaudeProfiles);
   t.after(forget);
   assert.deepEqual(await signIn(), { type: "mcp_sign_in", url: "https://claude.ai/start/a/mcpsrv_9" });
   await call("mcp.cancel_sign_in", { pane_id: "p1", name: "claude.ai Big Drive" });

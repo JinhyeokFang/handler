@@ -90,9 +90,10 @@ const settings = shaped<TeamSettings>({
   color: orNone(label),
   icon: orNone(label),
   cwd: orNone(path),
+  agent: orNone(label),
   model: orNone(label),
-  effort: orNone(oneOf("low", "medium", "high", "xhigh", "max")),
-  permission_mode: orNone(oneOf("default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto")),
+  effort: orNone(label),
+  permission_mode: orNone(label),
   instructions: orNone(line),
   muted: orNone(flag),
   theme: orNone(listOf(label, MOST_ITEMS)),
@@ -166,6 +167,7 @@ const paneFields: Fields<PaneInfo> = {
   agent_stuck: orNull(shaped<AgentUiStuck>({ kind: oneOf("repeat", "quiet"), tool: or(label, null), count: or(number, null), since: or(label, null) })),
   agent_limit: orNone(limit),
   agent_end: orNone(shaped<AgentUiEnd>({ failed: no, typed: no })),
+  agent_features: orNone(listOf(label, MOST_ITEMS)),
   parent_pane_id: maybeId,
 };
 const pane = shaped<PaneInfo>(paneFields);

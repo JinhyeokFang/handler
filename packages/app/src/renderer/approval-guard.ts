@@ -1,100 +1,38 @@
-import { boxOf, type ApprovalBox } from "./approval-box.js";
+import { boxOf, raise, type ApprovalBox } from "./approval-box.js";
 import { onPluginCovers, type Hider } from "./plugin-cover.js";
+import { SAFE_MODE } from "./themes/saved.js";
 import { shownLook } from "./themes/index.js";
 
 interface Surface {
   host: HTMLElement;
-  pane: HTMLElement;
-  texts: HTMLElement[];
-  holds(top: Element): boolean;
+  shown: HTMLElement;
+  box: ApprovalBox | null;
 }
+
+type Sheet = HTMLLinkElement | HTMLStyleElement;
 
 const LOOK_MS = 500;
 const KEEP_MS = 10_000;
-const LEAST_STRENGTH = 0.5;
 const LEAST_PX = 20;
-const LEAST_SCALE = 0.5;
-const MOST_LEAN = 0.3;
-const MOST_LEAN_DEGREES = 17;
-const MOST_TEXTS = 40;
-const OWN = "#app, #layout, #layers, #toasts, #title-bar, .safe-bar, .mirror-stage, .part-inspect, .theme-scene";
-const TEXTS = ".ag-choice-label, .ag-dialog-title, .ag-dialog-question, .ag-dialog-call, .ag-dialog-desc, .ag-dialog-reason, .ag-pre, .ag-diff-row, .ag-plan-body";
-const REACH = "@layer handler-reach { *, *::before, *::after { pointer-events: auto !important; } }";
-const STILL = "@layer handler-still { *, *::before, *::after { transition: none !important; animation: none !important; } }";
-
-function withStyle<T>(text: string, run: () => T): T {
-  const style = document.createElement("style");
-  style.textContent = text;
-  document.head.prepend(style);
-  try {
-    return run();
-  } finally {
-    style.remove();
-  }
-}
+const MOST_CHANGED_LINES = 40;
+const OWN = "#app, #layout, #layers, #toasts, #title-bar, .safe-bar, .mirror-stage, .part-inspect, .theme-scene, .theme-stage";
+const WORDS = ".ag-choice-label, .ag-dialog-title, .ag-dialog-question, .ag-dialog-call, .ag-dialog-desc, .ag-dialog-reason, .ag-pre, .ag-plan-body";
 
 function surfaceOf(host: HTMLElement): Surface | null {
   const pane = host.closest<HTMLElement>(".pane-agent");
-  if (!pane || pane.closest("[inert]")) return null;
+  if (!pane || pane.closest("[inert]") || !seen(pane)) return null;
   const box = boxOf(host);
-  const within: ApprovalBox["root"] | HTMLElement = box?.root ?? host;
-  const texts = [...within.querySelectorAll<HTMLElement>(box ? TEXTS : ".ag-choice, button")].slice(0, MOST_TEXTS);
-  return { host, pane, texts, holds: (top) => (box ? top === host : host.contains(top)) };
+  return { host, box, shown: box?.safe ?? host };
 }
 
-function seen(element: Element, within: Element | null): boolean {
-  if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
-  let strength = 1;
-  for (let at: Element | null = element; at && at !== within; at = at.parentElement) strength *= Number(getComputedStyle(at).opacity);
+function seen(element: Element, faded = true): boolean {
   const box = element.getBoundingClientRect();
-  return strength >= LEAST_STRENGTH && box.width >= LEAST_PX && box.height >= LEAST_PX;
+  return element.checkVisibility({ visibilityProperty: true, opacityProperty: faded }) && box.width >= LEAST_PX && box.height >= LEAST_PX;
 }
 
-function amount(filter: string, name: string): number | null {
-  const found = new RegExp(`${name}\\(([\\d.]+)`).exec(filter)?.[1];
-  return found === undefined ? null : Number(found);
-}
-
-function dims(filter: string): boolean {
-  if (filter === "none") return false;
-  const least = (name: string, limit: number) => (amount(filter, name) ?? 1) < limit;
-  return filter.includes("url(") || (amount(filter, "blur") ?? 0) > 1 || least("opacity", LEAST_STRENGTH) || least("contrast", LEAST_STRENGTH) || least("brightness", LEAST_STRENGTH) || (amount(filter, "brightness") ?? 1) > 2;
-}
-
-function turned(style: CSSStyleDeclaration): boolean {
-  if (Math.abs(parseFloat(style.rotate) || 0) > MOST_LEAN_DEGREES || style.scale.includes("-")) return true;
-  const { a, b, d } = new DOMMatrixReadOnly(style.transform === "none" ? "" : style.transform);
-  return a < LEAST_SCALE || d < LEAST_SCALE || Math.abs(b) > MOST_LEAN;
-}
-
-function pseudos(element: Element): boolean {
-  return ["::before", "::after"].some((pseudo) => !/^(none|normal)$/.test(getComputedStyle(element, pseudo).content));
-}
-
-function nameOf(element: Element | null): string {
-  return element?.id || element?.getAttribute("class") || element?.tagName || "nothing";
-}
-
-function bent({ host, pane }: Surface): string[] {
-  const found: string[] = [];
-  let inPane = true;
-  let depth = 0;
-  for (let at = host.parentElement; at; at = at.parentElement) {
-    const style = getComputedStyle(at);
-    if (dims(style.filter)) found.push(`filter ${depth}`);
-    if (turned(style)) found.push(`turned ${depth}`);
-    if (inPane && (style.maskImage !== "none" || style.mixBlendMode !== "normal")) found.push(`mixed ${depth}`);
-    if (at === pane) inPane = false;
-    depth += 1;
-  }
-  if (pseudos(host)) found.push("drawn on it");
-  if (host.offsetWidth > 0 && host.getBoundingClientRect().width / host.offsetWidth < LEAST_SCALE) found.push("small");
-  return found;
-}
-
-function shownPart(element: HTMLElement, host: HTMLElement): DOMRect | null {
+function shownPart(element: Element, outermost: Element): DOMRect | null {
   let { left, top, right, bottom } = element.getBoundingClientRect();
-  for (let at = element.parentElement; at && at !== host; at = at.parentElement) {
+  for (let at = element.parentElement; at && at !== outermost; at = at.parentElement) {
     if (getComputedStyle(at).overflowY === "visible") continue;
     const box = at.getBoundingClientRect();
     [left, top, right, bottom] = [Math.max(left, box.left), Math.max(top, box.top), Math.min(right, box.right), Math.min(bottom, box.bottom)];
@@ -102,10 +40,18 @@ function shownPart(element: HTMLElement, host: HTMLElement): DOMRect | null {
   return right - left > 4 && bottom - top > 4 ? new DOMRect(left, top, right - left, bottom - top) : null;
 }
 
-function paints(element: Element): boolean {
-  const style = getComputedStyle(element);
-  const alpha = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style.backgroundColor)?.[1];
-  return style.backgroundImage !== "none" || element instanceof HTMLImageElement || (alpha === undefined ? true : Number(alpha) > LEAST_STRENGTH) || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim() !== "");
+function coverOn({ host, shown, box }: Surface): Element | null {
+  const words = [...shown.querySelectorAll(box ? WORDS : ".ag-choice, button")];
+  const lines = box ? [...shown.querySelectorAll(".ag-diff-row")].slice(0, MOST_CHANGED_LINES) : [];
+  for (const element of [...words, ...lines]) {
+    const part = shownPart(element, shown);
+    if (!part) continue;
+    for (const x of [part.left + 3, part.left + part.width / 2, part.right - 3]) {
+      const top = document.elementFromPoint(x, part.top + part.height / 2);
+      if (top && top !== host && !host.contains(top)) return top;
+    }
+  }
+  return null;
 }
 
 function ownerOf(cover: Element): string | null {
@@ -114,94 +60,69 @@ function ownerOf(cover: Element): string | null {
   return cover.closest(OWN) ? null : "";
 }
 
-function inView(element: Element): boolean {
-  const { left, top, width, height } = element.getBoundingClientRect();
-  const [x, y] = [left + width / 2, top + height / 2];
-  return x > 0 && y > 0 && x < innerWidth && y < innerHeight;
+function troubleOf(surface: Surface): string | null {
+  if (!seen(surface.shown, !surface.box?.up)) return "hidden";
+  const cover = surface.box?.up === false ? null : coverOn(surface);
+  const owner = cover && ownerOf(cover);
+  if (owner === null) return surface.box && cover ? "under" : null;
+  return `cover ${owner}`;
 }
 
-function covers({ host, pane, texts, holds }: Surface): string[] {
-  const points = texts.flatMap((element) => {
-    const box = shownPart(element, host);
-    return box ? [box.left + 3, box.left + box.width / 2, box.right - 3].map((x) => [x, box.top + box.height / 2] as const) : [];
+interface Given {
+  sheet: CSSStyleSheet;
+  hider: Hider;
+}
+
+function sheetsOf(): Given[] {
+  const css = shownLook()?.css ?? [];
+  return [...document.querySelectorAll<Sheet>('link[rel="stylesheet"], style')].flatMap((element): Given[] => {
+    const sheet = element.sheet;
+    if (!sheet || sheet.disabled) return [];
+    if (element.dataset.plugin) return [{ sheet, hider: { plugin: element.dataset.plugin } }];
+    if (element.id === "theme-look" || (element instanceof HTMLLinkElement && css.includes(element.href))) return [{ sheet, hider: "theme" }];
+    return element.closest(".xterm") || element.getAttribute("href") === "renderer.css" ? [] : [{ sheet, hider: null }];
   });
-  if (points.length === 0) return ["nothing to see"];
-  const near = (each: Element) => pane.contains(each) || each.contains(host);
-  const found = new Set<string>();
-  const open: (readonly [number, number])[] = [];
-  for (const [x, y] of points) {
-    const top = document.elementFromPoint(x, y);
-    const owner = top && !holds(top) ? ownerOf(top) : null;
-    if (owner !== null) found.add(`cover ${owner}`);
-    else if (!top) inView(pane) && found.add("out of the window");
-    else if (near(top)) {
-      if (!holds(top)) found.add(`under ${nameOf(top)}`);
-      open.push([x, y]);
-    }
-  }
-  withStyle(REACH, () => {
-    for (const [x, y] of open) {
-      const stack = document.elementsFromPoint(x, y);
-      for (const each of stack.slice(0, Math.max(stack.findIndex(holds), 0))) {
-        if (pseudos(each) && (near(each) || each.parentElement === document.body)) found.add(`drawn on ${nameOf(each)}`);
-        if (!paints(each)) continue;
-        const owner = ownerOf(each);
-        if (owner !== null) found.add(`cover ${owner}`);
-        else if (near(each)) found.add(`under ${nameOf(each)}`);
-      }
-    }
-  });
-  return [...found];
 }
 
-function troubles(surface: Surface): string[] {
-  const { host, pane } = surface;
-  if (!seen(pane, null)) return [];
-  if (!seen(host, pane)) return ["hidden", ...bent(surface)];
-  return [...bent(surface), ...covers(surface)];
+function without(sheets: CSSStyleSheet[], surface: Surface): boolean {
+  for (const sheet of sheets) sheet.disabled = true;
+  const fine = troubleOf(surface) === null;
+  for (const sheet of sheets) sheet.disabled = false;
+  return fine;
 }
 
-function hiderIn(surface: Surface): Hider | undefined {
-  const before = troubles(surface);
-  for (const sheet of document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style')) {
-    const plugin = sheet.dataset.plugin;
-    const themed = sheet.id === "theme-look" || (sheet instanceof HTMLLinkElement && (shownLook()?.css.includes(sheet.href) ?? false));
-    if ((!plugin && !themed) || sheet.disabled) continue;
-    sheet.disabled = true;
-    const now = troubles(surface);
-    sheet.disabled = false;
-    if (before.some((each) => !now.includes(each))) return plugin ? { plugin } : "theme";
-  }
-  return undefined;
-}
-
-function hiderOf(surface: Surface, found: string[]): Hider | undefined {
-  const owner = found.find((each) => each.startsWith("cover "))?.slice("cover ".length);
-  if (owner) return { plugin: owner };
-  const hider = hiderIn(surface) ?? withStyle(STILL, () => hiderIn(surface));
-  if (hider !== undefined) return hider;
-  return owner === "" || found.includes("hidden") ? null : undefined;
+function hiderOf(surface: Surface): Hider | undefined {
+  const sheets = sheetsOf();
+  const one = sheets.find(({ sheet }) => without([sheet], surface));
+  if (one) return one.hider;
+  return without(sheets.map(({ sheet }) => sheet), surface) ? null : undefined;
 }
 
 export function guardApprovals(): void {
+  if (SAFE_MODE) return;
   const before = new WeakMap<Element, string>();
-  const harmless = new WeakMap<Element, { found: string; until: number }>();
+  const harmless = new WeakMap<Element, { trouble: string; until: number }>();
   setInterval(() => {
     for (const host of document.querySelectorAll<HTMLElement>(".ag-dialog-area > *")) {
       const surface = surfaceOf(host);
-      const found = surface ? troubles(surface) : [];
-      const now = found.join("|");
-      const again = now !== "" && before.get(host) === now;
-      before.set(host, now);
+      const trouble = surface && troubleOf(surface);
+      const again = trouble !== null && before.get(host) === trouble;
+      before.set(host, trouble ?? "");
+      if (!surface || !trouble) continue;
+      if (!again) {
+        if (surface.box && trouble !== "hidden") raise(surface.box);
+        continue;
+      }
       const known = harmless.get(host);
-      if (!surface || !again || (known?.found === now && performance.now() < known.until)) continue;
-      const hider = hiderOf(surface, found);
-      if (hider === undefined) {
-        harmless.set(host, { found: now, until: performance.now() + KEEP_MS });
+      if (known?.trouble === trouble && performance.now() < known.until) continue;
+      const owner = trouble.startsWith("cover ") ? trouble.slice("cover ".length) : null;
+      const hider = owner ? { plugin: owner } : hiderOf(surface);
+      if (hider === undefined && trouble === "under") {
+        harmless.set(host, { trouble, until: performance.now() + KEEP_MS });
         continue;
       }
       before.delete(host);
-      onPluginCovers(hider);
+      onPluginCovers(hider ?? null);
       return;
     }
   }, LOOK_MS);

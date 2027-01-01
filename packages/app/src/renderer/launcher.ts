@@ -8,9 +8,9 @@ import { newTabViews } from "./side/tab.js";
 import { store } from "./store.js";
 import { ICONS, iconElement } from "./icons.js";
 import { agentDisplayName } from "@handler/shared/agent-names";
-import { lastAgent } from "./agents.js";
+import { defaultAgent, lastAgent } from "./agents.js";
 
-export type PaneKindChoice = { kind: "terminal" | "claude" } | { agent: string | null } | { task: true } | { command: number } | { view: string };
+export type PaneKindChoice = { kind: "terminal" | "agent" | "claude" } | { agent: string | null } | { task: true } | { command: number } | { view: string };
 
 interface Option {
   key: string;
@@ -31,8 +31,8 @@ interface View {
 const LAST_KEY = "handler.lastPaneKind";
 let open: Layer | null = null;
 
-function lastKind(): "terminal" | "claude" {
-  return prefs.getItem(LAST_KEY) === "claude" ? "claude" : "terminal";
+function lastKind(): "terminal" | "agent" {
+  return ["agent", "claude"].includes(prefs.getItem(LAST_KEY) ?? "") ? "agent" : "terminal";
 }
 
 function viewsFor(tabId: string): View[] {
@@ -57,19 +57,20 @@ function withKeys(views: View[], taken: string[]): View[] {
 
 const COLUMNS = 2;
 
-export function choosePaneKind(opts: { anchor: HTMLElement | null; title: string; commands: boolean; viewsFor?: string }): Promise<PaneKindChoice | null> {
+export function choosePaneKind(opts: { anchor: HTMLElement | null; title: string; commands: boolean; viewsFor?: string; workspaceId?: string }): Promise<PaneKindChoice | null> {
   const setting = store.config.ui.new_pane_kind;
-  if (setting === "terminal" || setting === "claude") {
+  if (setting !== "ask") {
     if (!opts.commands) return Promise.resolve({ kind: setting });
   }
   open?.close();
+  const own = defaultAgent(opts.workspaceId);
   const options: Option[] = [
     { key: "T", label: tr("window.terminal"), detail: tr("window.open_a_shell_in_the_current"), image: iconElement(ICONS.terminal), choice: { kind: "terminal" } },
-    { key: "C", label: "Claude", detail: tr("window.start_a_new_session_in_the"), image: iconElement(ICONS.sparkle), choice: { kind: "claude" } },
-    { key: "N", label: tr("window.give_claude_a_task"), detail: tr("window.choose_a_folder_first_prompt_and"), image: iconElement(ICONS.sparkle), choice: { task: true } },
+    { key: "C", label: agentDisplayName(own), detail: tr("window.start_a_new_session_in_the"), image: iconElement(ICONS.sparkle), choice: { kind: "agent" } },
+    { key: "N", label: tr("window.give_claude_a_task", { agent: agentDisplayName(own) }), detail: tr("window.choose_a_folder_first_prompt_and"), image: iconElement(ICONS.sparkle), choice: { task: true } },
   ];
   const recent = lastAgent();
-  if (recent) options.push({ key: "G", label: agentDisplayName(recent), detail: tr("window.start_a_new_session_in_the"), image: iconElement(ICONS.sparkle), choice: { agent: recent } });
+  if (recent && recent !== own) options.push({ key: "G", label: agentDisplayName(recent), detail: tr("window.start_a_new_session_in_the"), image: iconElement(ICONS.sparkle), choice: { agent: recent } });
   options.push({ key: "A", label: tr("window.other_agents"), detail: tr("window.other_agents_detail"), image: iconElement(ICONS.sparkle), choice: { agent: null } });
   const firstView = options.length;
   if (opts.viewsFor !== undefined) options.push(...withKeys(viewsFor(opts.viewsFor), [...options.map(({ key }) => key)]).map(({ view, ...rest }) => ({ ...rest, choice: { view } })));

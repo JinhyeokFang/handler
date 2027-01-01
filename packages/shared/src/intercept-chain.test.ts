@@ -41,6 +41,51 @@ test("an error of the last step passes through and is not blamed on the plugin",
   assert.throws(() => new InterceptChains(() => undefined).run("say", "x", () => { throw new Error("own"); }), /own/);
 });
 
+test("what a plugin asks for inside its own link skips that link, and not those of others", async () => {
+  const chains = new InterceptChains(() => assert.fail("nothing fails here"));
+  const seen: string[] = [];
+  chains.add("a", "say", as(async (value, next) => {
+    await null;
+    await chains.run("say", `${value}a`, (given) => (seen.push(given), given), { from: "a" });
+    return next();
+  }), 1);
+  chains.add("b", "say", as(async (value, next) => {
+    await null;
+    await chains.run("say", `${value}b`, (given) => (seen.push(given), given), { from: "b" });
+    return next();
+  }), 2);
+  await chains.run("say", "-", async (given) => (seen.push(given), given));
+  assert.deepEqual(seen, ["-ab", "-a", "-ba", "-b", "-"]);
+});
+
+test("a step inside another reaches the link again only when the link passed it on", () => {
+  const chains = new InterceptChains(() => assert.fail("nothing fails here"));
+  const seen: string[] = [];
+  chains.add("a", "do", as((value, next) => {
+    seen.push(value);
+    if (value === "outer") chains.run("do", "own", (given) => given);
+    return next();
+  }));
+  chains.run("do", "outer", () => chains.run("do", "inner", (given) => given));
+  assert.deepEqual(seen, ["outer", "inner"]);
+});
+
+test("an answer of the wrong kind is replaced by the one below and told", () => {
+  const failed: string[] = [];
+  const chains = new InterceptChains((owner, _point, error) => failed.push(`${owner} ${(error as Error).message}`));
+  const wrong = (answer: unknown) => (answer instanceof Promise ? "no waiting" : typeof answer === "string" ? null : "not text");
+  const say = () => chains.run("say", "x", (value) => value, { wrong });
+  const late = chains.add("late", "say", as(async (value, next) => next(`${value}1`)));
+  assert.equal(say(), "x1");
+  late();
+  const lost = chains.add("lost", "say", as(() => 7));
+  assert.equal(say(), "x");
+  lost();
+  chains.add("fine", "say", as((_value, next) => `${next() as string}!`));
+  assert.equal(say(), "x!");
+  assert.deepEqual(failed, ["late no waiting", "lost not text"]);
+});
+
 test("services match by version and tell listeners when they come and go", () => {
   assert.equal(versionFits("1.4.0", "1.2"), true);
   assert.equal(versionFits("2.0.0", "1.2"), false);

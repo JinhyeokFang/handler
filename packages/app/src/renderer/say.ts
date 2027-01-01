@@ -2,6 +2,7 @@ import { tr } from "@handler/shared/i18n";
 import type { SessionSnapshot } from "@handler/shared";
 import { errorText } from "./kit/call.js";
 import { bridge } from "./bridge.js";
+import { passMessage } from "./message-send.js";
 import { sessionsOf, STATUS_LABEL } from "./dashboard-model.js";
 import { statusElement } from "./icons.js";
 import { h, layerOfKind, pushLayer } from "./layers.js";
@@ -66,7 +67,7 @@ export function openSayDialog(checked: string[] = []): void {
     sending = true;
     problem.textContent = "";
     paint();
-    const results = await Promise.allSettled(targets.map((paneId) => bridge.request("agent.ui.send", { pane_id: paneId, text, images: [], typed: true })));
+    const results = await Promise.allSettled(targets.map((paneId) => passMessage({ paneId, text }, (message) => bridge.request("agent.ui.send", { pane_id: paneId, text: message.text, images: message.images, typed: true }))));
     sending = false;
     let failed = 0;
     results.forEach((result, index) => {

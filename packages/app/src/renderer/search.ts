@@ -1,7 +1,8 @@
 import { isAbsolutePath, lastPart, pathIn } from "@handler/shared/talk/home";
 import { keySigns } from "@handler/shared/os-text";
-import { AGENT_NAMES, agentDisplayName } from "@handler/shared/agent-names";
+import { agentChoices, agentDisplayName } from "@handler/shared/agent-names";
 import { openAgentTab } from "./actions.js";
+import { defaultAgent } from "./agents.js";
 import { formatDate, formatNumber, formatTime, tr } from "@handler/shared/i18n";
 import type { PaneInfo, SessionSnapshot } from "@handler/shared";
 import { fileName, matchFiles, type FileName } from "@handler/shared/file-names";
@@ -13,7 +14,7 @@ import { findItems, marksOf, placeItems, recentItems, remember, SIGILS, type Ite
 import { recentFiles } from "./side/recent.js";
 import { workFolder } from "./side/follow.js";
 import { openFile } from "./side/side.js";
-import { chooseAction, focusPane, renameTab } from "./actions.js";
+import { chooseAction, focusPane, renameTab, runAction } from "./actions.js";
 import { computerOf, placeFor, type PlacedChat } from "./chat-place.js";
 import { bridge } from "./bridge.js";
 import { STATUS_LABEL, type ShownStatus } from "./dashboard-model.js";
@@ -545,7 +546,7 @@ function commandList(): Command[] {
     ...[...km.actions].flatMap(([action, bindings]) => (KEY_LABELS[action] && action !== "remote_image_paste" ? [{ key: `action ${action}`, title: KEY_LABELS[action], where: keyText(labels(bindings)), keys: labels(bindings), words: action, icon: ICONS.bolt, open: () => chooseAction(action) }] : [])),
     { key: "menu schedules", title: tr("search.schedules"), where: "", words: "schedules", icon: ICONS.bolt, open: () => hooks.menu("schedules") },
     { key: "menu claude-usage", title: tr("search.claude_usage"), where: "", words: "claude-usage", icon: ICONS.bolt, open: () => hooks.menu("claude-usage") },
-    ...Object.entries(AGENT_NAMES).flatMap(([agent, name]) => (agent === "claude" ? [] : [{ key: `agent ${agent}`, title: tr("window.new_tab_with", { agent: name }), where: "", words: agent, icon: ICONS.sparkle, open: () => openAgentTab(agent) }])),
+    ...agentChoices().flatMap(([agent, name]) => (agent === defaultAgent() ? [] : [{ key: `agent ${agent}`, title: tr("window.new_tab_with", { agent: name }), where: "", words: agent, icon: ICONS.sparkle, open: () => openAgentTab(agent) }])),
     ...[...own.values()].map((command) => ({ ...command, where: keyText(labels(command.bindings)), keys: labels(command.bindings) })),
     ...namedActions().flatMap(({ id, title, words }) => (own.has(id) || isSearchCommand(id) || !isListedAction(id) || CORE_ACTIONS.some((prefix) => id.startsWith(prefix)) ? [] : [{ key: `command ${id}`, title, where: "", words: `${id} ${words}`, icon: ICONS.bolt, open: () => hooks.pluginAction(id) }])),
     ...pages.map((page) => settingCommand(page.id, tr("search.settings_2", { group: page.group }), page.title, page.words, "")),
@@ -580,6 +581,11 @@ function commandRow(command: Command, words: string[]): Row {
 }
 
 export function openSearch(first: Scope = "all"): void {
+  runAction(first === "all" ? "search" : `search:${first}`);
+}
+
+export function showSearch(asked = "all"): void {
+  const first = [...scopes(), ...PLACE_SCOPES].find(([scope]) => scope === asked)?.[0] ?? "all";
   if (opened) {
     opened.choose(first);
     return;

@@ -10,7 +10,7 @@ import { safeMarkdown } from "./sanitize.js";
 import { OpenCode, openFence } from "./open-code.js";
 import { settledLength } from "./settled.js";
 import type { StopAction } from "./stops.js";
-import { pluginClaudeProfiles } from "../../plugin-host.js";
+import { pluginAgentProfiles } from "../../plugin-host.js";
 import { intercepting } from "../../intercepts.js";
 import { morph, on, patch } from "../../patch.js";
 import { letters, quoted, splitQuote } from "@handler/shared/quote";
@@ -69,6 +69,7 @@ export function toolSummary(name: string, input: Json, cwd: string | null): stri
       return "";
     case "AskUserQuestion":
       return Array.isArray(input.questions) ? input.questions.map((q: Json) => String(q.question ?? "")).join(" · ") : "";
+    case "Plan":
     case "ExitPlanMode":
       return "";
     default: {
@@ -190,7 +191,9 @@ export interface RenderContext {
   limit?: AgentUiLimit | null;
   working?: boolean;
   edits?: boolean;
+  skipsEdit?: (text: string) => boolean;
   forks?: boolean;
+  agent?: string;
   afterStop?: (action: StopAction) => void;
   resumeLimit?: (on: boolean) => void;
   copy?: (text: string) => void;
@@ -566,7 +569,7 @@ function holdsSelection(node: HTMLElement): boolean {
   return !!selection && !selection.isCollapsed && selection.containsNode(node, true);
 }
 
-const stopLabel = (action: StopAction): string | null => (action === "resume" ? tr("chat.continue_2") : (pluginClaudeProfiles()?.change ?? null));
+const stopLabel = (action: StopAction): string | null => (action === "resume" ? tr("chat.continue_2") : (pluginAgentProfiles("claude")?.change ?? null));
 const SYSTEM_ICONS: Record<string, string> = { info: "info", notice: "info", suggestion: "info", warning: "warning", error: "warning" };
 
 export function renderItem(item: Item, ctx: RenderContext, renderChildren: (items: Item[], into: HTMLElement) => void): HTMLElement {
@@ -574,7 +577,7 @@ export function renderItem(item: Item, ctx: RenderContext, renderChildren: (item
     case "user": {
       if (/^\[Request interrupted by user/.test(item.text)) {
         const box = el("div", "ag-interrupted");
-        box.append(icon("stop"), el("span", undefined, item.text.includes("tool use") ? tr("chat.stopped_tell_claude_what_to_do") : tr("chat.stopped")));
+        box.append(icon("stop"), el("span", undefined, item.text.includes("tool use") ? tr("chat.stopped_tell_claude_what_to_do", { agent: ctx.agent ?? "Claude" }) : tr("chat.stopped")));
         return box;
       }
       const box = el("div", "ag-user");
@@ -1130,7 +1133,7 @@ export class TranscriptView {
       actions.appendChild(reply);
     }
     if (item.kind === "user") {
-      if (this.context().edits !== false) {
+      if (this.context().edits !== false && !this.context().skipsEdit?.(item.text)) {
         const edit = el("button", "ag-edit-open");
         edit.type = "button";
         edit.title = tr("chat.edit_and_resend");

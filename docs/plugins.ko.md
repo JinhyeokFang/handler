@@ -76,11 +76,11 @@ export function activate(api) {}
 ### 고치는 동안
 
 - `handler plugin check <폴더>` 는 모르는 키, 없는 파일, 찾지 못한 명령, 빠진 `activate` 를 알려 준다. 문제가 있으면 종료 코드가 1이다.
-- 앱은 플러그인 폴더를 하위 폴더까지 지켜본다. 코드, 그림, 소리, 글꼴을 저장하면 다시 부른다. `node_modules` 와 점으로 시작하는 폴더는 보지 않고, 하위 폴더의 `.json` 은 `locales` 에 있는 것만 본다.
+- 앱은 플러그인 폴더를 하위 폴더까지 지켜본다. 코드, 그림, 소리, 영상, 글꼴, `.json`, `.txt` 를 저장하면 다시 부른다. `node_modules` 와 점으로 시작하는 폴더는 보지 않는다. 플러그인이 스스로 쓰는 파일은 이 폴더에 두지 않는다. 쓸 때마다 다시 불린다.
 - 메서드 파일은 부를 때마다 새로 띄우므로 고친 것이 바로 실행된다.
 - `activate` 가 실패하면 앱에 알림이 뜨고 설정의 「플러그인」에 「문제 있음」이 파일과 줄 번호와 함께 보인다. 다른 플러그인과 앱에는 영향이 없다.
 - 동작·이벤트·시작 명령의 출력은 `handler plugin log list --plugin <ID>` 로 본다.
-- `create`, `render` 처럼 앱이 부르는 함수에서 난 오류는 개발자 도구의 콘솔에 `plugin <ID>:` 로 시작하는 줄로 남는다. 보기 메뉴에서 연다.
+- `create`, `render` 처럼 앱이 부르는 함수, 단추를 누를 때 도는 함수, `async` 함수에서 난 오류는 파일과 줄 번호와 함께 알림으로 뜨고 설정의 「플러그인」에도 남는다. 같은 오류는 사용자가 다시 눌렀을 때만 다시 알린다. 개발자 도구의 콘솔에도 `plugin <ID>:` 로 시작하는 줄로 남는다. 보기 메뉴에서 연다.
 
 ## 정보 파일
 
@@ -612,7 +612,7 @@ api.registerPart("sidebar.team", {
 | `when(props)` | `false` 를 주면 그 조각은 그대로 둔다 |
 | `create({ name, props, original, host })` | 조각마다 한 번 부른다. `element` 를 돌려주고, 필요하면 `update(props)`, `focus()`, `dispose()` 를 더한다 |
 
-`create`, `update`, `when` 이 오류를 내면 그것만 빠지고 원래 조각이 돌아온다. `chat.approval` 에는 `before` 와 `after` 만 된다. 플러그인이 그린 것이 「허용」이나 「거절」을 가리거나, 플러그인의 CSS 가 승인 창을 숨기거나 흐리게 하면 Handler 가 그 플러그인을 끈다. 모든 조각의 원래 요소에는 `data-part="<이름>"` 이 있어 CSS 에서도 쓴다.
+`create`, `update`, `when` 이 오류를 내면 그것만 빠지고 원래 조각이 돌아온다. `chat.approval` 에는 `before` 와 `after` 만 된다. 승인 창은 창의 다른 모든 것보다 위에 그려지고, 플러그인과 테마의 CSS 가 닿지 않는다. 그래도 CSS 로 승인 창을 없애면 Handler 가 그 플러그인이나 테마를 끄고, 누구 것인지 모르면 안전 모드로 창을 다시 연다. 모든 조각의 원래 요소에는 `data-part="<이름>"` 이 있어 CSS 에서도 쓴다.
 
 | 이름 | 조각 | `props` |
 |---|---|---|
@@ -648,15 +648,19 @@ api.registerPart("sidebar.team", {
 | 지점 | `value` | 돌려줄 것 |
 |---|---|---|
 | `key` | `{ event, keys }` | 내가 쓴 키면 `true`. 아니면 `next(value)` |
-| `action` | `{ id, context }` | |
-| `message.send` | `{ paneId, text, images, priority }` | 프로미스 |
+| `action` | `{ id, context }`. 번호로 바꾸는 단축키는 `switch_tab:3`, `switch_workspace:3`, `focus_agent:3`, 검색은 `search` 나 `search:chat` 이다. `next` 에 다른 `id` 를 넘기면 그 동작이 대신 일어난다. Handler 의 동작과 플러그인의 동작을 서로 바꿔도 된다. 없는 이름이면 오류를 알린다 | |
+| `message.send` | `{ paneId, text, images, priority }`. 사람이 쓴 글은 모두 온다: 입력창, 여러 세션에 보내는 말, 대시보드의 답, 승인 창의 메모, 변경에 단 의견, 고쳐 보낸 글, 고친 계획으로 새로 시작하는 글, `/statusline` 에 쓴 글, 새 작업과 복제한 대화의 첫 글. 아직 칸이 없는 새 대화면 `paneId` 가 `null` 이다 | 프로미스 |
 | `message.show` | `{ paneId, text }` | 그릴 글. 그대로 두려면 `next(value)` |
 | `pane.open` | `{ method, params }` | `next` 가 준 답 |
 | `notification` | `{ title, body, paneId, kind }` | |
 | `menu` | `{ items }` | 보일 줄들 |
 | `request` | `{ method, params }`. 승인에 답하는 것은 빠진다 | `next` 가 준 답 |
 
-`key`, `message.show`, `notification`, `menu` 는 프로미스를 기다리지 않는다. 이 지점들은 그 창에서 일어나는 일만 본다. 어디서 온 요청이든 보려면 [데몬 코드](#데몬-안에서-도는-코드)의 `intercept` 를 쓴다.
+`key`, `message.show`, `notification`, `menu` 는 프로미스를 기다리지 않는다. `key`, `message.show`, `menu` 에 `async` 함수를 주거나 `message.show` 가 글이 아닌 것, `menu` 가 목록이 아닌 것을 돌려주면 그 함수만 건너뛰고 오류를 알린다.
+
+가로채는 함수 안에서 `api.request`, `api.call`, `api.runAction` 으로 시킨 것은 내 가로채기를 다시 지나지 않는다. 다른 플러그인의 가로채기는 지난다.
+
+이 지점들은 그 창에서 일어나는 일만 본다. 할 일 목록이 차례가 되어 스스로 보내는 글, 명령줄과 다른 플러그인이 보내는 글은 `message.send` 에 오지 않는다. 어디서 온 요청이든 보려면 [데몬 코드](#데몬-안에서-도는-코드)의 `intercept` 를 쓴다.
 
 ### 배치
 
@@ -781,8 +785,9 @@ export function activate(api) {
 | `teamSettings(워크스페이스 ID)`, `registerTeamSetting(key, 읽는 함수)` | 워크스페이스 설정을 읽고 항목을 더한다. 읽는 함수가 `undefined` 를 주면 항목을 지운다 |
 | `storage` | 껐다 켜도 남는 JSON 값: `get(key)`, `set(key, value)`, `delete(key)`, `keys()` |
 | `schedule(이름, when, run)` | `{ every: <밀리초> }`(1000 이상)마다, 또는 날마다 `{ at: "09:30" }` 에 돌린다 |
-| `intercept(메서드, 함수, { order })` | 어디서 온 요청이든 데몬 메서드 앞에서 끼어든다. 함수는 `({ method, params, clientId }, next)` 를 받는다. `plugin.`, `client.`, `server.` 로 시작하는 이름과 승인에 답하는 것은 안 된다 |
-| `registerAgent({ id, name, command, args, login, install })` | Agent Client Protocol 로 말하는 에이전트를 더한다. `./` 로 시작하는 `command` 와 인자는 플러그인 폴더에서 찾는다 |
+| `intercept(메서드, 함수, { order })` | 어디서 온 요청이든 데몬 메서드 앞에서 끼어든다. 함수는 `({ method, params, clientId }, next)` 를 받는다. `plugin.`, `client.`, `server.` 로 시작하는 이름과 승인에 답하는 것은 안 된다. 함수 안에서 부른 `request` 는 내 함수를 다시 지나지 않는다 |
+| `registerAgent({ id, name, command, args, login, install, protocol, env, files, connect })` | 에이전트를 더한다. `protocol` 은 `"acp"`(기본), `"codex"`, `"pi"` 가운데 하나다. `env` 는 더할 환경 변수, `files` 는 칸에서 고칠 수 있게 할 지시 파일과 설정 파일이다. `./` 로 시작하는 `command` 와 인자는 플러그인 폴더에서 찾는다. `connect(config, host)` 를 주면 플러그인이 에이전트와 직접 말하고 `AgentLink` 를 돌려준다. 거기에 넣은 함수(`steer`, `fork`, `forkAt`, `aside`, `mcp`, `addFolder`, `remote` 등)마다 맞는 단추가 켜진다. 타입은 `@handler/shared/agent-link` 에 있다 |
+| `registerAgentProfiles(agent, profiles)` | 한 에이전트의 칸을 여러 계정으로 돌리게 한다. `has(이름)` 은 그 계정이 있는지, `environment(이름, env)` 는 그 계정의 환경을 돌려준다. 목록은 앱 코드의 같은 이름 함수로 보인다 |
 | `registerPaneKind(화면 이름, { opened(pane) })` | 그 화면의 칸이 열릴 때마다 부른다. 돌려준 함수는 칸이 닫힐 때 부른다 |
 | `provide`, `use`, `onService` | 플러그인의 데몬 코드끼리 [기능 주고받기](#기능-주고받기) |
 | `registerTabRoles(함수)` | 탭의 역할을 정한다. 함수는 `{ workspaceId, label }` 을 받고 `{ rank, name }` 이나 `null` 을 준다. `rank` 는 `"lead"` 나 `"member"` 다. 정하는 기준이 바뀌면 풀고 다시 등록한다 |
@@ -876,6 +881,7 @@ export function activate(api) {
 - **명령**(`methods`·`actions`·`events`·`startup`·`build`·`data`)은 내 계정으로 실행된다. 내 파일, 네트워크, 로그인해 둔 CLI 를 모두 쓸 수 있다.
 - **데몬 코드**는 같은 권한으로 데몬 안에서 돈다.
 - **`app.js`** 는 데몬의 모든 메서드를 부를 수 있다. 터미널에 글을 넣고 대화를 읽는 것도 된다.
+- Handler 가 승인 창을 지키는 것은 CSS 와 그림으로 가리거나 말을 바꾸는 것까지다. 나쁜 뜻을 가진 `app.js` 는 막지 못한다. 그런 코드는 승인에 스스로 답하거나 똑같이 생긴 창을 그릴 수 있다.
 - Handler 는 플러그인의 요청을 따로 막거나 묻지 않는다. 설치하기 전에 `handler plugin install` 이 보여 주는 명령과 저장소의 코드를 읽는다.
 - `app.js` 에서 바깥 주소로 직접 요청할 수는 없다. 창의 보안 정책이 막는다. 네트워크가 필요하면 메서드를 만든다.
 - 앱은 플러그인 폴더의 파일이면 종류를 가리지 않고 창에 내준다. 숨김 파일과 폴더 밖으로 나가는 링크는 주지 않는다.

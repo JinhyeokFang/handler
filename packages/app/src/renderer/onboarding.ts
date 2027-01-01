@@ -1,5 +1,7 @@
 import { tr } from "@handler/shared/i18n";
 import { errorText } from "./kit/call.js";
+import type { AgentUiProvider } from "@handler/shared";
+import { loadAgents } from "./agents.js";
 import { bridge } from "./bridge.js";
 import { LANGUAGES } from "./language.js";
 import { h, layerOfKind, pushLayer, showToast } from "./layers.js";
@@ -14,6 +16,7 @@ const OWN_COLORS = "";
 export function openOnboarding(): void {
   if (layerOfKind(KIND)) return;
   let integrations: Integration[] | null = null;
+  let providers: AgentUiProvider[] = [];
   let installing: string | null = null;
   const body = h("div", { class: "onboarding-body" });
   const start = h("button", { class: "dialog-button primary", type: "button", onclick: () => void finish() }, tr("onboarding.start"));
@@ -49,6 +52,22 @@ export function openOnboarding(): void {
     );
   };
 
+  const defaults = () => {
+    const current = store.config.agents.default;
+    return h(
+      "div",
+      { class: "onboarding-themes", role: "radiogroup", "aria-label": tr("onboarding.default_agent") },
+      ...providers.map(({ agent, name, view }) =>
+        h(
+          "button",
+          { type: "button", role: "radio", class: `onboarding-theme onboarding-agent${agent === current ? " on" : ""}`, "aria-checked": String(agent === current), dataset: { agent }, onclick: () => void write("agents", "default", agent) },
+          name,
+          view === "missing" ? h("span", { class: "onboarding-missing" }, tr("onboarding.not_installed")) : null,
+        ),
+      ),
+    );
+  };
+
   const install = async (target: string) => {
     installing = target;
     paint();
@@ -75,10 +94,11 @@ export function openOnboarding(): void {
 
   function paint(): void {
     const { scrollTop } = body;
-    const label = document.activeElement?.closest<HTMLElement>("[data-theme], [data-value]");
-    const wanted = label && body.contains(label) ? (label.dataset.theme === undefined ? `[data-value="${label.dataset.value}"]` : `[data-theme="${label.dataset.theme}"]`) : null;
+    const label = document.activeElement?.closest<HTMLElement>("[data-theme], [data-value], [data-agent]");
+    const wanted = label && body.contains(label) ? (label.dataset.agent !== undefined ? `[data-agent="${label.dataset.agent}"]` : label.dataset.theme === undefined ? `[data-value="${label.dataset.value}"]` : `[data-theme="${label.dataset.theme}"]`) : null;
     body.replaceChildren(
       card(field(tr("settings.app_language"), null, languages())),
+      ...(providers.length > 0 ? [h("h3", {}, tr("onboarding.default_agent")), h("p", { class: "onboarding-note" }, tr("settings.default_agent_help")), defaults()] : []),
       h("h3", {}, tr("settings.theme")),
       themes(),
       h("h3", {}, tr("settings.agent_integrations")),
@@ -90,7 +110,9 @@ export function openOnboarding(): void {
   }
 
   async function load(): Promise<void> {
-    integrations = await loadIntegrations().catch(() => []);
+    [integrations, providers] = await Promise.all([loadIntegrations().catch(() => []), loadAgents(null).catch(() => [])]);
+    const ready = providers.find(({ view }) => view === "chat");
+    if (ready && providers.find(({ agent }) => agent === store.config.agents.default)?.view === "missing") await write("agents", "default", ready.agent);
     if (panel.isConnected) paint();
   }
 

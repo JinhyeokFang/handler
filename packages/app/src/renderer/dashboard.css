@@ -145,6 +145,10 @@ body.sidebar-narrow .dash-header {
   margin-top: var(--hd-space-36);
 }
 
+.dash-columns:has(.dash-usage:empty):not(:has(.dash-side > :not(.dash-usage) > *)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .dash-side {
   display: flex;
   flex-direction: column;

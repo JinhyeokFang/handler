@@ -1360,7 +1360,7 @@ button.ag-notice.error:not(.ag-pill) {
   outline: none;
 }
 
-.ag-dialog-area:has(> :is(.ag-sealed-permission, .ag-sealed-plan)) {
+.ag-dialog-area:has(> .ag-sealed) {
   display: flex;
   flex-direction: column;
   max-height: max(72%, 260px);

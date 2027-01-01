@@ -445,14 +445,18 @@ Codex, Gemini 처럼 Claude 가 아닌 에이전트의 대화 칸은 `packages/d
 | 파일 | 하는 일 |
 |---|---|
 | `catalog.ts` | 에이전트 표. 실행 파일, 인자, 연결 종류, 로그인 명령, 설치 안내 주소를 한 줄에 적는다 |
-| `link.ts` | 연결이 지킬 약속. `acp-link.ts`(ACP), `codex-link.ts`(`codex app-server`), `pi-link.ts`(`pi --mode rpc`)가 지킨다 |
+| `packages/shared/src/agent-link.ts` | 연결이 지킬 약속. 플러그인도 이 타입으로 연결을 만든다. `acp-link.ts`(ACP), `codex-link.ts`(`codex app-server`), `pi-link.ts`(`pi --mode rpc`)가 지킨다 |
+| `acp-extras.ts` | ACP 에 없는 그 에이전트만의 확장(Grok, Amp, Antigravity, Qwen Code, Kiro) |
+| `agent-files.ts` | 에이전트마다 지시 파일과 설정 파일이 있는 자리 |
 | `talk-writer.ts` | 연결이 받은 것을 Claude 칸과 같은 메시지 모양으로 바꾼다. 그래서 창은 한 가지 모양만 그린다 |
 | `session.ts` | 대기 줄, 승인, 중단, 할 일, 이어 열기. 어느 연결이든 같다 |
 | `panes.ts` | 칸을 열고 닫고 저장한다. `host.ts` 가 이 칸들의 `agent.ui.*` 요청을 여기로 넘긴다 |
 
 ACP 를 지원하는 에이전트를 더하려면 `agents.ts` 에 이름을, `packages/shared/src/agent-names.ts` 에 화면 이름을, `catalog.ts` 에 한 줄을 더한다.
 
-에이전트마다 할 수 있는 일이 다르다. 연결이 `AgentUiState` 의 `features`, `modes`, `efforts` 로 알리고, 창은 없는 기능의 버튼을 그리지 않는다. 데몬은 못 하는 요청에 `unsupported` 로 답한다. 승인 카드에는 에이전트가 준 선택지(`AgentUiRequest.choices`)가 그대로 나온다. Codex 는 명령과 파일 수정마다 묻는 방식으로 연다. 답하는 중에 실행 방식을 바꾸면 그 답은 앞 방식으로 끝난다(`turn_mode`). 그 사이에 보낸 말은 하던 답에 붙이지 않고 다음 답으로 보낸다.
+에이전트마다 할 수 있는 일이 다르다. 기능 이름은 `packages/shared/src/agent-features.ts` 한 곳에 있다. 연결은 기능을 따로 선언하지 않는다. `AgentLink` 에 그 일을 하는 함수가 있으면 기능이 켜지고, `session.ts` 의 `features` 가 그것을 `AgentUiState.features` 로 낸다. Claude 칸도 같은 값을 낸다. 창과 터미널 화면은 어느 에이전트인지 묻지 않고 `agentCan(state, 기능)` 을 묻는다. 데몬은 `agent/desk.ts` 로 칸의 주인을 찾아 부르고, 그 칸에 없는 요청에는 `unsupported` 로 답한다.
+
+거절할 때 쓴 글은 에이전트가 일하는 중에 말을 읽을 수 있으면 먼저 넣고 거절한다. 읽을 수 없으면 거절한 뒤 대기 줄 맨 앞에 둔다. 답까지 멈추는 거절이면 언제나 대기 줄 맨 앞에 두고 멈춘 뒤에 보낸다. 대화에 남기지 않고 묻기(`/btw`, `/report`)는 대화를 복제해 묻고 복제한 것을 지운다. 이때 온 승인은 모두 거절한다. Codex 의 되돌리기는 그 메시지 앞까지만 담은 새 대화를 만들어 옮긴다. 파일은 되돌리지 않는다. 답하는 도중에 끼워 넣은 말과 압축은 에이전트가 세는 차례에 들지 않으므로 빼고 센다. 대화를 다시 열 때 말에 번호를 붙이지 않는 에이전트는 글 조각 하나를 말 하나로 본다. 에이전트의 `/` 명령은 글 맨 앞에 와야 하므로 지침과 메모를 붙이지 않고 그대로 보낸다. 워크스페이스 지침이 바뀌면 다음 말에 한 번 붙인다. 그림을 돌려주지 않는 에이전트가 있어 ACP 칸에 붙인 그림은 `<세션>/agent-pictures` 에 30일 둔다. 승인 카드에는 에이전트가 준 선택지(`AgentUiRequest.choices`)가 그대로 나온다. Codex 는 명령과 파일 수정마다 묻는 방식으로 연다. 답하는 중에 실행 방식을 바꾸면 그 답은 앞 방식으로 끝난다(`turn_mode`). 그 사이에 보낸 말은 하던 답에 붙이지 않고 다음 답으로 보낸다.
 
 승인 카드에는 명령과 인자, 실행 폴더, 고칠 파일과 내용이 모두 나온다. 아는 자리에 들지 않는 값은 받은 그대로 카드에 붙인다(`acp-tools.ts` 의 `rest`).
 
@@ -464,7 +468,9 @@ ACP 를 지원하는 에이전트를 더하려면 `agents.ts` 에 이름을, `pa
 
 실행 파일이 없으면 설치 안내를 보인다. 본체는 있고 연결 프로그램만 없는 에이전트(Amp, Letta Code)는 터미널 칸으로 연다. `handler agent start --kind <종류>` 는 herdr 처럼 터미널 칸에서 띄우고, `--view chat` 을 주면 대화 칸으로 연다. `--kind claude` 는 늘 대화 칸이다.
 
-시험은 `providers/fake/` 의 가짜 서버로 한다. `scripts/smoke-agent-kinds.mjs` 는 데몬까지, `scripts/e2e-agent-kinds.mjs` 는 창까지 본다.
+에이전트마다 되는 것의 표는 `scripts/fixtures/agents/parity.json` 에 있다. `scripts/smoke-agent-parity.mjs` 는 에이전트마다 가짜 서버를 띄워 표의 「됨」을 모두 해 보고, 표와 다르거나 오간 메시지가 공개 스키마와 다르면 실패한다. `docs/agents.md` 는 `node scripts/agent-table.mjs` 가 이 표에서 만든다.
+
+시험은 `providers/fake/` 의 가짜 서버로도 한다. `scripts/smoke-agent-kinds.mjs` 는 데몬까지, `scripts/e2e-agent-kinds.mjs` 는 창까지 본다.
 
 ### `agent.ui.*` 메서드와 이벤트
 
@@ -488,7 +494,7 @@ ACP 를 지원하는 에이전트를 더하려면 `agents.ts` 에 이름을, `pa
 | `agent.ui.remote_all` | enabled | `agent_remote_all` {changed, failed}. 떠 있는 Claude 칸을 하나씩 모두 켜거나 끈다 |
 | `agent.ui.commands` | pane_id | `agent_commands` {commands, models} |
 | `agent.ui.unqueue` | pane_id | `agent_unqueued` {texts, images}. 아직 모델이 읽지 않은 글과 그림을 되찾는다 |
-| `agent.ui.rewind` | pane_id, user_message_uuid, mode?(both·conversation·code), text?, typed? | ok. 기록 파일의 그 메시지 `parentUuid` 에서 `resumeSessionAt` 으로 다시 열고, `both` 면 `rewindFiles` 도 부르고, 그 글을 입력창으로 되돌린다. `text` 를 주면 입력창을 건드리지 않고 그 글을 원래 메시지의 그림과 함께 이어서 보낸다. 압축 전 메시지면 `forkSession` 으로 그 앞까지 새 세션에 복사해 연다 |
+| `agent.ui.rewind` | pane_id, user_message_uuid, mode?(both·conversation·code), text?, typed? | ok {draft?}. `draft` 는 Claude 가 아닌 칸에서 입력창에 돌려줄 글이다. 답하는 도중에 끼워 넣은 말이면 그 차례의 앞 말을 함께 담는다. 기록 파일의 그 메시지 `parentUuid` 에서 `resumeSessionAt` 으로 다시 열고, `both` 면 `rewindFiles` 도 부르고, 그 글을 입력창으로 되돌린다. `text` 를 주면 입력창을 건드리지 않고 그 글을 원래 메시지의 그림과 함께 이어서 보낸다. 압축 전 메시지면 `forkSession` 으로 그 앞까지 새 세션에 복사해 연다 |
 | `agent.ui.files` | pane_id, query, limit | `agent_files`(다운로드 폴더의 최근 파일은 `downloaded_at` 이 붙어 앞에 온다) |
 | `agent.ui.input_history` | pane_id, limit | `agent_input_history` |
 | `agent.ui.trust` | pane_id, accept | ok. 폴더 신뢰 전에는 세션을 열지 않는다(state.trust_required) |

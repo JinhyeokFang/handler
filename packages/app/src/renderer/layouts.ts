@@ -2,7 +2,7 @@ import { tr } from "@handler/shared/i18n";
 import { MIDDLE_ORDER, type Dispose, type PluginLayout, type PluginLayoutPart, type PluginLayoutView } from "@handler/shared/plugin-api";
 import { h } from "./layers.js";
 import { mountPane } from "./pane-mounts.js";
-import { registerAppAction, host, reportPluginError } from "./plugin-host.js";
+import { registerAppAction, hostFor, reportPluginError } from "./plugin-host.js";
 import { prefs } from "./prefs.js";
 import { store } from "./store.js";
 import "./layouts.css";
@@ -56,8 +56,10 @@ function put(given: Given): void {
     mounts.push(mount.dispose);
     return mount;
   };
+  const { host, release } = hostFor(given.owner);
+  mounts.push(release);
   try {
-    const view = given.layout.create({ host: host(), part, mountPane: ownMount });
+    const view = given.layout.create({ host, part, mountPane: ownMount });
     if (!(view?.element instanceof HTMLElement)) throw new Error("create must return { element }");
     view.element.dataset.partView = given.owner;
     const frame = h("div", { class: "layout-frame", id: "layout" }, view.element);

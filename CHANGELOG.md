@@ -4,6 +4,9 @@ Changes that matter to people who use Handler or write plugins for it. The newes
 
 ## 0.2.0 - Unreleased
 
+- Other agents use the conversation view the way Claude does: plan mode, denying with a reason, subagents, duplicating, asking without adding to the conversation, reports, instruction files, and more where the agent has the feature. Codex also gets rewinding, MCP servers, background tasks, and continuing after a limit resets. [What each agent can do](docs/agents.md) has the full table. None of it has been tested with the real programs
+- Choose the agent that new panes and tasks open with, for everything or for one workspace
+- Plugins: `registerAgent` takes a connection of your own, and `registerAgentProfiles` adds accounts for any agent
 - Search also finds conversations of 13 agents besides Claude, and shows a live preview of the selected pane
 - The full-screen view inside a terminal shows workspaces of other computers and, in terminals with kitty graphics, pictures
 - `handler machine add` also works from Windows. It hasn’t been tried there yet

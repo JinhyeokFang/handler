@@ -1015,7 +1015,7 @@ export function activate(api) {
 - `when(props)` 로 한 경우만 고른다. `when: ({ kind }) => kind === "tool"` 을 준 `chat.message` 조각은 도구 줄만 바꾼다.
 - CSS 에서도 같은 이름을 쓴다: `[data-part="sidebar.team"] { … }`. 클래스 이름과 달리 판이 바뀌어도 그대로다.
 - 조각이 오류를 내면 Handler 가 그 조각만 빼고 원래 것을 되돌린 뒤 파일과 줄 번호를 알려 준다.
-- 승인 창(`chat.approval`)에는 `before` 와 `after` 만 된다. 아무도 「허용」과 「거절」을 가리거나 다른 말로 바꿀 수 없다.
+- 승인 창(`chat.approval`)에는 `before` 와 `after` 만 된다. CSS 나 그림으로는 「허용」과 「거절」을 가리거나 다른 말로 바꿀 수 없다. 나쁜 뜻을 가진 코드까지 막지는 못하니, 플러그인은 믿는 곳에서만 받는다.
 - **흔한 실수:** `update` 에서 모두 새로 그린다. 값이 바뀔 때마다 돈다. 달라진 글만 바꾼다.
 
 ### 일어나기 전에 끼어들기
@@ -1038,8 +1038,8 @@ export function activate(api) {
 | 지점 | 받는 것 |
 |---|---|
 | `key` | 앱이 쓰기 전의 키. `true` 를 주면 내가 갖는다 |
-| `action` | Handler 와 플러그인의 모든 동작 |
-| `message.send` | 에이전트에게 가기 전의 글 |
+| `action` | Handler 와 플러그인의 모든 동작. 번호로 탭을 바꾸는 단축키와 검색 열기도 온다 |
+| `message.send` | 사람이 쓴 글이 에이전트에게 가기 전. 입력창뿐 아니라 대시보드의 답, 승인 창의 메모, 새 작업의 첫 글도 온다 |
 | `message.show` | 그리기 전의 답 |
 | `pane.open` | 새 워크스페이스, 탭, 칸 나누기, 대화 |
 | `notification` | 알림 |
@@ -1048,7 +1048,7 @@ export function activate(api) {
 
 - 명령줄이나 다른 창에서 온 것까지 잡으려면 데몬 코드에서 `api.intercept(메서드, 함수)` 를 쓴다.
 - **흔한 실수:** `next` 앞에 `return` 이나 `await` 를 빠뜨린다. 그 뒤의 코드가 너무 일찍 돈다.
-- **흔한 실수:** `key`, `message.show`, `notification`, `menu` 에서 오래 걸리는 일을 한다. 프로미스를 기다려 주지 않는다.
+- **흔한 실수:** `key`, `message.show`, `notification`, `menu` 에서 오래 걸리는 일을 하거나 `async` 함수를 쓴다. 프로미스를 기다려 주지 않는다. `key`, `message.show`, `menu` 의 `async` 함수는 건너뛰고 오류를 알린다.
 
 ### 내 배치
 
@@ -1451,7 +1451,7 @@ export function activate(api) {
 }
 ```
 
-- `registerAgent` 는 [Agent Client Protocol](https://agentclientprotocol.com) 로 말하는 프로그램이면 된다. Handler 의 대화 화면을 그대로 쓴다. `./` 로 시작하는 `command` 는 플러그인 폴더에서 찾으므로, 내가 만든 프로그램을 `gardener` 라는 이름으로 거기에 둔다.
+- `registerAgent` 는 [Agent Client Protocol](https://agentclientprotocol.com) 로 말하는 프로그램이면 된다. 다른 방식으로 말하는 프로그램은 `connect` 를 더해 연결을 플러그인에서 쓴다([참고서](plugins.ko.md#데몬-안에서-도는-코드)). Handler 의 대화 화면을 그대로 쓴다. `./` 로 시작하는 `command` 는 플러그인 폴더에서 찾으므로, 내가 만든 프로그램을 `gardener` 라는 이름으로 거기에 둔다.
 - `registerPaneKind` 에는 내 `[[panes]]` 의 `id` 를 준다. 돌려준 함수는 그 칸이 닫힐 때 돈다.
 
 대화를 따라가거나(`talks.attach`), 대화의 지침에 글을 더하거나(`talks.rules`), 탭에 역할을 주거나(`registerTabRoles`), 세션끼리 주고받은 말을 알아보게 하거나(`registerTalkPatterns`), Claude 설정 폴더와 사용량 자료를 대 주는 것도 데몬에서 한다. 이것들은 [참고서](plugins.ko.md#데몬-안에서-도는-코드)에 있다.

@@ -27,7 +27,7 @@ import { pluginMessages } from "./locales.js";
 import { manifestAvailable } from "./registry.js";
 import { platformSupported } from "./manifest.js";
 import { usageReadings } from "../usage-readings.js";
-import { setClaudeProfiles } from "../agent/runtime/profiles.js";
+import { setAgentProfiles } from "../agent/runtime/profiles.js";
 import { setUsageSource } from "../ext/usage.js";
 import { ensurePluginUserDirs, pluginConfigDir, pluginStateDir } from "./paths.js";
 import { baseEnvironment } from "./runtime.js";
@@ -344,10 +344,10 @@ export class DaemonModules {
         return this.track(module, this.daemon.intercepts.add(id, method, handler as unknown as Link["run"], given?.order));
       },
       schedule: (name, when, run) => this.track(module, schedule(when, () => this.guard(id, `schedule ${name}`, run))),
-      registerAgent: ({ id: agent, name, command, args = [], login = null, install = "" }) => {
+      registerAgent: ({ id: agent, name, command, args = [], login = null, install = "", protocol = "acp", env, files, connect }) => {
         if (!/^[a-z][a-z0-9-]{0,39}$/.test(agent)) throw new Error("agent id must use lowercase letters, digits or hyphen");
         const own = (part: string) => (part.startsWith("./") ? fileOf(part.slice(2)) : part);
-        const off = addProvider({ agent, name, link: "acp", command: own(command), args: args.map(own), login, install });
+        const off = addProvider({ agent, name, link: protocol, command: own(command), args: args.map(own), login, install, env, files, connect });
         const row = { owner: id, agent, name };
         this.agents.push(row);
         this.changed();
@@ -384,7 +384,7 @@ export class DaemonModules {
       panes: () => [...this.daemon.state.panes.values()].map((pane) => this.daemon.paneInfo(pane)),
       terminal: (paneId) => terminalOf(this.daemon, paneId),
       environment: () => baseEnvironment(),
-      request: async <T>(method: string, params: Record<string, unknown> = {}) => (await this.daemon.dispatch(method, params, { clientId: null })) as unknown as T,
+      request: async <T>(method: string, params: Record<string, unknown> = {}) => (await this.daemon.dispatch(method, params, { clientId: null, plugin: id })) as unknown as T,
       tables: (name) => this.plugins.filter((each) => each.enabled && manifestAvailable(each) && each.tables[name] !== undefined).map((each) => ({ pluginId: each.plugin_id, root: each.plugin_root, value: each.tables[name] })),
       onPluginsChanged: (listener) => {
         const run = () => this.guard(id, "onPluginsChanged", listener);
@@ -411,7 +411,8 @@ export class DaemonModules {
       },
       registerTalkPatterns: (patterns) => this.track(module, addTalkPatterns(patterns)),
       registerUsageSource: (source) => this.track(module, setUsageSource(source)),
-      registerClaudeProfiles: (profiles) => this.track(module, setClaudeProfiles(profiles)),
+      registerAgentProfiles: (agent, profiles) => this.track(module, setAgentProfiles(agent, profiles)),
+      registerClaudeProfiles: (profiles) => this.track(module, setAgentProfiles("claude", profiles)),
       usageOf: (profile) => usageReadings.of(profile),
       claudeSessions: () => this.daemon.agentPanes?.claudeSessions() ?? [],
       language: () => language(),

@@ -2519,7 +2519,7 @@ body.pane-dragging * {
 
 .onboarding {
   width: min(680px, 92vw);
-  max-height: 88vh;
+  max-height: 80vh;
   display: flex;
   flex-direction: column;
   padding: var(--hd-space-26) var(--hd-space-28) var(--hd-space-20);
@@ -2572,6 +2572,7 @@ body.pane-dragging * {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--hd-space-8);
+  padding: 1px;
 }
 
 .onboarding-theme {
@@ -2594,6 +2595,15 @@ body.pane-dragging * {
 .onboarding-theme.on {
   border-color: var(--hd-accent);
   box-shadow: 0 0 0 1px var(--hd-accent);
+}
+
+.onboarding-agent {
+  gap: var(--hd-space-2);
+}
+
+.onboarding-missing {
+  font-size: var(--hd-text-12);
+  color: var(--hd-text-secondary);
 }
 
 .onboarding-colors {

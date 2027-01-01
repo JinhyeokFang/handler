@@ -94,25 +94,36 @@ export function cleanLine(answer: string): string | null {
   return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line;
 }
 
-async function askLine(session: AgentPaneSession, talk: Talk, before: string | null): Promise<string | null> {
+export async function askClaudeLine(session: AgentPaneSession, prompt: string): Promise<string> {
   const options: Options = { cwd: sessionDataDir(), env: session.env, model: MODEL, settingSources: [], tools: [], strictMcpConfig: true, maxTurns: 1, persistSession: false };
   if (session.claudeExecutable) options.pathToClaudeCodeExecutable = session.claudeExecutable;
   let answer = "";
-  for await (const message of query({ prompt: linePrompt(talk, before), options })) {
+  for await (const message of query({ prompt, options })) {
     if (message.type !== "result") continue;
     if (message.subtype !== "success") throw new Error(message.errors?.join("\n") || message.subtype);
     if (message.is_error) throw new Error(message.result);
     answer = message.result;
   }
-  return cleanLine(answer);
+  return answer;
 }
 
-export class WorkLines {
+export interface Lined {
+  readonly paneId: string;
+  readonly sessionId: string | null;
+  readonly status: string;
+  readonly title: string;
+  readonly messages: AgentUiMessage[];
+}
+
+export class WorkLines<T extends Lined> {
   private lines: Record<string, Line> | null = null;
-  private readonly scanned = new WeakMap<AgentPaneSession, { length: number; due: number }>();
+  private readonly scanned = new WeakMap<T, { length: number; due: number }>();
   private readonly asking = new Set<string>();
 
-  constructor(private readonly changed: (session: AgentPaneSession) => void) {}
+  constructor(
+    private readonly changed: (session: T) => void,
+    private readonly ask: (session: T, prompt: string) => Promise<string>,
+  ) {}
 
   private get path(): string {
     return join(sessionDataDir(), "team-work-lines.json");
@@ -126,11 +137,11 @@ export class WorkLines {
     }
   }
 
-  of(session: AgentPaneSession): string | null {
+  of(session: T): string | null {
     return (session.sessionId && this.lines?.[session.sessionId]?.text) || null;
   }
 
-  check(session: AgentPaneSession): void {
+  check(session: T): void {
     const id = session.sessionId;
     if (!this.lines || !id || session.status === "starting" || session.status === "exited" || this.asking.has(id)) return;
     const { length } = session.messages;
@@ -146,14 +157,14 @@ export class WorkLines {
     }, SETTLE_MS).unref();
   }
 
-  private async update(session: AgentPaneSession, id: string): Promise<void> {
+  private async update(session: T, id: string): Promise<void> {
     const talk = recentTalk(session.messages);
     if (!talk) return;
     const before = this.lines![id]?.text ?? (session.title === DEFAULT_TITLE ? null : session.title);
     let text = before;
     let answer = talk.answer;
     try {
-      text = (await askLine(session, talk, before)) ?? before;
+      text = cleanLine(await this.ask(session, linePrompt(talk, before))) ?? before;
     } catch (error) {
       console.error(`agent ${session.paneId}: work line: ${(error as Error).message}`);
       answer = FAILED;

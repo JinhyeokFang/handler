@@ -10,7 +10,7 @@ import { closePane, focusPane, newWorkspace, renamePane, split, toFileTab, toSid
 import { bridge } from "./bridge.js";
 import { bridgeOf, machineOf } from "./far-panes.js";
 import { focusedBrowser } from "./browser-view.js";
-import { canClonePane, isClaudePane, openCloneDialog } from "./clone.js";
+import { canCloneFrom, canClonePane, canMovePane, openCloneDialog } from "./clone.js";
 import { contextMenu, focusLeft, h, type MenuItem } from "./layers.js";
 import { createPaneRenderer, type PaneRenderer } from "./panes/registry.js";
 import { keyText, prefixRhsLabel } from "./keys.js";
@@ -101,8 +101,8 @@ function paneMenu(paneId: string, x: number, y: number, messageUuid: string | nu
   }
   if (info?.kind === "agent") {
     if (canClonePane(paneId)) items.push({ label: tr("window.duplicate_session_2"), action: () => openCloneDialog({ paneId }) });
-    if (isClaudePane(paneId)) items.push({ label: tr("window.change_session_folder"), action: () => void pickSessionFolder(paneId) });
-    if (messageUuid && isClaudePane(paneId)) items.push({ label: tr("window.duplicate_from_here_2"), action: () => openCloneDialog({ paneId, messageUuid }) });
+    if (canMovePane(paneId)) items.push({ label: tr("window.change_session_folder"), action: () => void pickSessionFolder(paneId) });
+    if (messageUuid && canCloneFrom(paneId)) items.push({ label: tr("window.duplicate_from_here_2"), action: () => openCloneDialog({ paneId, messageUuid }) });
   }
   if (backTarget(store.snapshot, paneId)) items.push({ label: tr("window.move_to_the_side_panel"), action: () => toSide(paneId) });
   const passthrough = rightClickPassthrough.has(paneId);

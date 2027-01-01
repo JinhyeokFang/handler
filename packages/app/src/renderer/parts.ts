@@ -2,7 +2,7 @@ import { BESIDE_ONLY_PARTS, MIDDLE_ORDER, type Dispose, type PluginPart, type Pl
 import { h } from "./layers.js";
 import { planParts, type Placed } from "./part-order.js";
 import { holdExtra, morph } from "./patch.js";
-import { host, reportPluginError } from "./plugin-host.js";
+import { hostFor, reportPluginError } from "./plugin-host.js";
 import "./parts.css";
 
 interface Registered extends Placed {
@@ -11,6 +11,7 @@ interface Registered extends Placed {
 }
 
 interface Made {
+  release: Dispose;
   from: Registered;
   view: PluginPartView;
   slot: HTMLElement;
@@ -92,15 +93,18 @@ class PartBox {
 
   private make(one: Registered, props: PluginPartProps[PluginPartName]): boolean {
     const slot = h("div", { class: "part-slot" });
-    return this.attempt(one, () => {
-      const view = one.part.create({ name: this.name, props: props as never, original: slot, host: host() });
+    const { host, release } = hostFor(one.owner);
+    const fine = this.attempt(one, () => {
+      const view = one.part.create({ name: this.name, props: props as never, original: slot, host });
       if (!(view?.element instanceof HTMLElement)) throw new Error("create must return { element }");
       view.element.dataset.partView = one.owner;
-      this.made.set(one, { from: one, view, slot });
+      this.made.set(one, { from: one, view, slot, release });
     });
+    if (!fine) release();
+    return fine;
   }
 
-  private drop(one: Registered, { view }: Made): void {
+  private drop(one: Registered, { view, release }: Made): void {
     this.made.delete(one);
     this.arranged = "";
     try {
@@ -108,6 +112,7 @@ class PartBox {
     } catch (error) {
       reportPluginError(one.owner, `part ${this.name}`, error);
     }
+    release();
     view.element.remove();
   }
 

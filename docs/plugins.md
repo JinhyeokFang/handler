@@ -76,11 +76,11 @@ export function activate(api) {}
 ### While you work
 
 - `handler plugin check <folder>` reports unknown keys, missing files, commands that can’t be found, and a missing `activate`. The exit code is 1 if there is a problem.
-- The app watches the plugin folder and the folders inside it, and loads the plugin again when you save code, pictures, sounds, or fonts. It skips `node_modules` and folders that start with a dot. Inside subfolders it only watches `.json` files in `locales`.
+- The app watches the plugin folder and the folders inside it, and loads the plugin again when you save code, pictures, sounds, videos, fonts, `.json`, or `.txt`. It skips `node_modules` and folders that start with a dot. Keep files the plugin writes itself somewhere else, or every write loads it again.
 - Method files are started fresh on every call, so changes take effect right away.
 - If `activate` fails, the app shows a notification, and “Has a problem” appears under “Plugins” in Settings, with the file and line. Other plugins and the app aren’t affected.
 - See the output of actions, events, and startup commands with `handler plugin log list --plugin <ID>`.
-- Errors in functions the app calls, such as `create` and `render`, appear in the developer tools console on lines that start with `plugin <ID>:`. Open the developer tools from the View menu.
+- Errors in functions the app calls, such as `create` and `render`, in code that runs when a button is clicked, and in `async` functions show a notification with the file and line, and stay under “Plugins” in Settings. The same error is shown again only after the user clicks again. They also appear in the developer tools console on lines that start with `plugin <ID>:`. Open the developer tools from the View menu.
 
 ## Manifest
 
@@ -612,7 +612,7 @@ api.registerPart("sidebar.team", {
 | `when(props)` | `false` leaves this piece alone |
 | `create({ name, props, original, host })` | Called once for each piece. Returns `element`, and optionally `update(props)`, `focus()`, and `dispose()` |
 
-If `create`, `update`, or `when` throws an error, that part is removed and the original comes back. `chat.approval` accepts only `before` and `after`. If something a plugin draws covers “Allow” or “Deny,” or its CSS hides or fades the approval window, Handler turns that plugin off. The original element of every piece has `data-part="<name>"`, which CSS can use too.
+If `create`, `update`, or `when` throws an error, that part is removed and the original comes back. `chat.approval` accepts only `before` and `after`. The approval window is drawn above everything else in the window, and CSS from plugins and themes doesn’t reach it. If CSS still removes it, Handler turns off that plugin or theme, or opens the window again in safe mode when it can’t tell whose CSS it is. The original element of every piece has `data-part="<name>"`, which CSS can use too.
 
 | Name | Piece | `props` |
 |---|---|---|
@@ -648,15 +648,19 @@ If `create`, `update`, or `when` throws an error, that part is removed and the o
 | Point | `value` | What to return |
 |---|---|---|
 | `key` | `{ event, keys }` | `true` if you used the key. Otherwise `next(value)` |
-| `action` | `{ id, context }` | |
-| `message.send` | `{ paneId, text, images, priority }` | A promise |
+| `action` | `{ id, context }`. Shortcuts that switch by number are `switch_tab:3`, `switch_workspace:3`, and `focus_agent:3`. Search is `search` or `search:chat`. Pass another `id` to `next` to run that action instead, whether it belongs to Handler or to a plugin. A name that doesn’t exist shows an error | |
+| `message.send` | `{ paneId, text, images, priority }`. Everything a person writes arrives: the input box, messages to several sessions, answers from the dashboard, notes on approvals, comments on changes, edited messages, an edited plan that starts a fresh conversation, what you write after `/statusline`, and the first text of new tasks and duplicated conversations. `paneId` is `null` for a new conversation that has no pane yet | A promise |
 | `message.show` | `{ paneId, text }` | The text to draw, such as `next(value)` |
 | `pane.open` | `{ method, params }` | The answer from `next` |
 | `notification` | `{ title, body, paneId, kind }` | |
 | `menu` | `{ items }` | The items to show |
 | `request` | `{ method, params }`, without answers to approvals | The answer from `next` |
 
-`key`, `message.show`, `notification`, and `menu` don’t wait for promises. These points see what happens in this window. For requests from anywhere, use `intercept` in [daemon code](#code-inside-the-daemon).
+`key`, `message.show`, `notification`, and `menu` don’t wait for promises. If you give `key`, `message.show`, or `menu` an `async` function, or return something other than text from `message.show` or a list from `menu`, only that function is skipped and the error is shown.
+
+What you ask for with `api.request`, `api.call`, or `api.runAction` inside an interceptor doesn’t pass through your own interceptor again. It still passes through those of other plugins.
+
+These points see what happens in this window. Text that the to-do list sends by itself when its turn comes, and text from the command line or other plugins, doesn’t reach `message.send`. For requests from anywhere, use `intercept` in [daemon code](#code-inside-the-daemon).
 
 ### Layouts
 
@@ -781,8 +785,9 @@ Bundle it into one file. Don’t `import` Handler’s modules. Use them only thr
 | `teamSettings(workspaceId)`, `registerTeamSetting(key, read)` | Reads workspace settings and adds an entry. If `read` returns `undefined`, the entry is removed |
 | `storage` | JSON values that survive a restart: `get(key)`, `set(key, value)`, `delete(key)`, `keys()` |
 | `schedule(name, when, run)` | Runs something every `{ every: <ms> }` (at least 1000) or at `{ at: "09:30" }` each day |
-| `intercept(method, handler, { order })` | Steps in before a daemon method, wherever the request comes from. `handler` gets `({ method, params, clientId }, next)`. Names that start with `plugin.`, `client.`, or `server.`, and answers to approvals, can’t be intercepted |
-| `registerAgent({ id, name, command, args, login, install })` | Adds an agent that speaks the Agent Client Protocol. A `command` or argument that starts with `./` is in the plugin folder |
+| `intercept(method, handler, { order })` | Steps in before a daemon method, wherever the request comes from. `handler` gets `({ method, params, clientId }, next)`. Names that start with `plugin.`, `client.`, or `server.`, and answers to approvals, can’t be intercepted. What the handler asks for with `request` doesn’t pass through it again |
+| `registerAgent({ id, name, command, args, login, install, protocol, env, files, connect })` | Adds an agent. `protocol` is `"acp"` (the default), `"codex"`, or `"pi"`. `env` adds environment variables. `files` lists instruction and settings files that people can edit from the pane. A `command` or argument that starts with `./` is in the plugin folder. With `connect(config, host)`, your plugin talks to the agent itself and returns an `AgentLink`. Every function you put on it, such as `steer`, `fork`, `forkAt`, `aside`, `mcp`, `addFolder`, or `remote`, turns on the matching button. The types are in `@handler/shared/agent-link` |
+| `registerAgentProfiles(agent, profiles)` | Lets one agent’s panes run with different accounts. `has(name)` says whether an account exists, and `environment(name, env)` returns the environment for it. The app script uses the function of the same name to show the list |
 | `registerPaneKind(entrypoint, { opened(pane) })` | Called for each open pane of that view. The function it returns is called when the pane closes |
 | `provide`, `use`, `onService` | [Services](#services) between plugins’ daemon code |
 | `registerTabRoles(fn)` | Decides the role of tabs. The function receives `{ workspaceId, label }` and returns `{ rank, name }` or `null`. `rank` is `"lead"` or `"member"`. If your rule changes, undo the registration and register again |
@@ -876,6 +881,7 @@ Read the rest with `api.t("greeting.count", { count: 3 })` in `app.js` and daemo
 - **Commands** (`methods`, `actions`, `events`, `startup`, `build`, `data`) run as your account. They can use your files, the network, and any CLI you’re signed in to.
 - **Daemon code** runs inside the daemon with the same permissions.
 - **`app.js`** can call every daemon method. That includes typing into terminals and reading conversations.
+- Handler protects the approval window from being covered or reworded with CSS and pictures. It can’t stop an `app.js` that means harm. Such code can answer an approval itself or draw a window that looks the same.
 - Handler doesn’t block plugin requests or ask about them. Before installing, read the commands `handler plugin install` shows and the code in the repository.
 - `app.js` can’t send requests directly to outside addresses. The window’s security policy blocks them. If you need the network, make a method.
 - The app serves every kind of file in the plugin folder to the window, except hidden files and links that lead outside the folder.

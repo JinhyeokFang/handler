@@ -39,6 +39,7 @@ export function toolGist(name: string, input: Json, cwd: string | null): string 
       return (Array.isArray(input.todos) ? input.todos : []).filter((todo: Json) => todo.status === "in_progress").map((todo: Json) => String(todo.content)).join(", ");
     case "AskUserQuestion":
       return (Array.isArray(input.questions) ? input.questions : []).map((each: Json) => String(each.question ?? "")).join(" · ");
+    case "Plan":
     case "ExitPlanMode":
       return "";
     default: {

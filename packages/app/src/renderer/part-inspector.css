@@ -32,6 +32,10 @@
   display: none;
 }
 
+.part-inspect-card .part-inspect-props {
+  color: var(--hd-text);
+}
+
 .part-inspect-card pre {
   margin: 0;
   overflow: auto;

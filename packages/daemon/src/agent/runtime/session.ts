@@ -1,5 +1,5 @@
 import { tr } from "@handler/shared/i18n";
-import { hasTool, HUMAN_ORIGIN, keepsWatch, type Talk, type TalkFacts, type TalkGiven, type TalkNote, type TalkNoteMaker } from "@handler/shared";
+import { ALL_FEATURES, CLAUDE_EFFORTS, claudeModes, hasTool, HUMAN_ORIGIN, keepsWatch, type Talk, type TalkFacts, type TalkGiven, type TalkNote, type TalkNoteMaker } from "@handler/shared";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
 import { execFile, spawn } from "node:child_process";
@@ -1594,6 +1594,11 @@ export class AgentPaneSession extends EventEmitter<AgentSessionEvents> {
 
   state(): AgentUiState {
     return {
+      agent: "claude",
+      modes: claudeModes(),
+      efforts: CLAUDE_EFFORTS,
+      features: ALL_FEATURES,
+      plan_mode: "plan",
       status: this.status,
       session_id: this.sessionId,
       cwd: this.config.cwd,

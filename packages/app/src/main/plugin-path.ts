@@ -1,32 +1,8 @@
 import { realpath, stat } from "node:fs/promises";
 import { extname, join, sep } from "node:path";
+import { PLUGIN_FILE_TYPES } from "@handler/shared/plugin-files";
 
 export const PLUGIN_SCHEME = "handler-plugin";
-
-const TYPES: Record<string, string> = {
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf",
-  ".wasm": "application/wasm",
-  ".wav": "audio/wav",
-  ".mp3": "audio/mpeg",
-  ".ogg": "audio/ogg",
-  ".m4a": "audio/mp4",
-  ".mp4": "video/mp4",
-  ".webm": "video/webm",
-  ".txt": "text/plain; charset=utf-8",
-};
 
 export interface PluginRoot {
   plugin_id: string;
@@ -51,5 +27,5 @@ export async function pluginFile(url: string, plugins: PluginRoot[]): Promise<{ 
   const root = await realpath(plugin.plugin_root);
   const path = await realpath(join(root, ...parts)).catch(() => null);
   if (!path || !path.startsWith(root + sep) || !(await stat(path)).isFile()) return null;
-  return { path, type: TYPES[extname(path).toLowerCase()] ?? "application/octet-stream" };
+  return { path, type: PLUGIN_FILE_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream" };
 }

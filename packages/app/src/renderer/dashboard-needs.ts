@@ -1,6 +1,7 @@
 import { tr } from "@handler/shared/i18n";
 import { focusPane } from "./actions.js";
 import { bridge } from "./bridge.js";
+import { passMessage } from "./message-send.js";
 import type { PluginWaiting } from "@handler/shared/plugin-api";
 import { waited, type NeedRow } from "./dashboard-model.js";
 import { skip, toggleHold, unskip } from "./holds.js";
@@ -72,7 +73,7 @@ function failed(key: string, error: unknown, redraw: () => void): void {
 
 function send({ key, paneId, ask, plugin }: NeedRow, text: string, redraw: () => void): Promise<unknown> {
   if (plugin) return decide(key, plugin, text, redraw);
-  return bridge.request("agent.ui.send", { pane_id: paneId, text: quoted(ask!.text, text), images: [], typed: true });
+  return passMessage({ paneId, text: quoted(ask!.text, text) }, (message) => bridge.request("agent.ui.send", { pane_id: paneId, text: message.text, images: message.images, typed: true }));
 }
 
 function reply(need: NeedRow, own: string, close: () => void, redraw: () => void): HTMLElement {

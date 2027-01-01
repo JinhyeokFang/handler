@@ -44,17 +44,22 @@ test("an agent from a plugin is listed while the plugin is on", () => {
   assert.equal(providerOf("sample-agent"), null);
 });
 
-test("code in folders below the plugin changes its stamp, and its data does not", () => {
+test("any file the app can load changes the stamp, and other files and node_modules do not", () => {
   const root = folder();
   mkdirSync(join(root, "lib"));
   mkdirSync(join(root, "node_modules"));
   writeFileSync(join(root, "app.js"), "1");
   const before = folderStamp(root);
-  writeFileSync(join(root, "lib", "state.json"), "{}");
+  writeFileSync(join(root, "lib", "state.db"), "{}");
   writeFileSync(join(root, "node_modules", "x.js"), "1");
   assert.equal(folderStamp(root), before);
   writeFileSync(join(root, "lib", "view.js"), "1");
   assert.notEqual(folderStamp(root), before);
+  for (const name of ["map.json", "words.txt", "song.m4a", "intro.mp4", "loop.webm", "shape.glb", "sky.glsl"]) {
+    const old = folderStamp(root);
+    writeFileSync(join(root, "lib", name), "1");
+    assert.notEqual(folderStamp(root), old, name);
+  }
 });
 
 test("an error in daemon code is told with its file and line", async () => {

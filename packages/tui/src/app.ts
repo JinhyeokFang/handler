@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@handler/shared/agent-names";
 import { execFile, spawn } from "node:child_process";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
@@ -1085,12 +1086,17 @@ export class App {
     }
   }
 
+  private get defaultAgent(): string {
+    return this.store.here.workspace?.settings?.agent ?? this.store.config.agents.default;
+  }
+
   private newPane(where: "tab" | "workspace" | "right" | "down"): void {
     const title = { tab: tr("window.new_tab"), workspace: tr("window.new_workspace"), right: tr("window.split_right"), down: tr("window.split_down") }[where];
     const kind = this.store.config.ui.new_pane_kind;
-    if (kind !== "ask") return kind === "claude" ? this.newAgent("claude", where) : this.newTerminal(where);
+    const own = this.defaultAgent;
+    if (kind !== "ask") return kind === "terminal" ? this.newTerminal(where) : this.newAgent(kind === "claude" ? "claude" : own, where);
     this.pick(title, [
-      { label: "Claude", detail: tr("window.start_a_new_session_in_the"), run: () => this.newAgent("claude", where) },
+      { label: agentDisplayName(own), detail: tr("window.start_a_new_session_in_the"), run: () => this.newAgent(own, where) },
       { label: tr("window.terminal"), detail: tr("window.open_a_shell_in_the_current"), run: () => this.newTerminal(where) },
       { label: tr("window.other_agents"), detail: tr("window.other_agents_detail"), run: () => void this.pickAgent(title, where) },
     ]);
@@ -1103,7 +1109,7 @@ export class App {
       this.pick(
         title,
         providers
-          .filter(({ agent }) => agent !== "claude")
+          .filter(({ agent }) => agent !== this.defaultAgent)
           .sort((a, b) => rank[a.view] - rank[b.view])
           .map(({ agent, name, view, install }) => ({ label: name, detail: view === "missing" ? tr("agents.not_installed") : view === "chat" ? tr("agents.opens_as_chat") : tr("agents.opens_in_terminal"), run: () => (view === "missing" ? this.toast(install, "yellow", null, 10_000) : this.newAgent(agent, where)) })),
       );
@@ -1118,7 +1124,7 @@ export class App {
     const focused = store.focusedPaneId();
     const cwd = workspace?.settings?.cwd ?? store.cwdOf(focused);
     const place = where === "tab" ? { placement: "tab", workspace_id: workspace?.workspace_id } : where === "workspace" ? { placement: "workspace" } : { placement: "split", target_pane_id: focused, direction: where };
-    void this.opened(this.request("agent.ui.open", { ...place, ...(agent === "claude" ? {} : { agent }), cwd, focus: store.leads(store.focusedPaneId()) }));
+    void this.opened(this.request("agent.ui.open", { ...place, agent, cwd, focus: store.leads(store.focusedPaneId()) }));
   }
 
   private newTerminal(where: "tab" | "workspace" | "right" | "down"): void {

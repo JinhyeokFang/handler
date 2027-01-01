@@ -7,7 +7,7 @@ const SAFE_PREF = "handler.safe-mode";
 const STARTING_PREF = "handler.starting";
 const ANSWER_LIMIT_MS = 700;
 
-type Why = "asked" | "stopped" | "kept" | null;
+type Why = "asked" | "covered" | "stopped" | "kept" | null;
 
 interface Hooks {
   windows(): BrowserWindow[];
@@ -66,7 +66,7 @@ export function initSafeMode(value: Hooks, quiet: boolean): void {
   else if (prefs[SAFE_PREF] === "on") [safe, why] = [true, "kept"];
   if (safe) writePref(SAFE_PREF, "on");
   if (prefs[STARTING_PREF] === "on") writePref(STARTING_PREF, "");
-  ipcMain.on("handler:safe-mode", (_event, on: boolean) => setSafeMode(on === true));
+  ipcMain.on("handler:safe-mode", (_event, on: boolean, reason: unknown) => setSafeMode(on === true, reason === "covered" ? "covered" : "asked"));
   ipcMain.on("handler:plugins-starting", () => writePref(STARTING_PREF, "on"));
   ipcMain.on("handler:plugins-started", () => writePref(STARTING_PREF, ""));
   app.on("before-quit", () => {

@@ -312,6 +312,12 @@ export function families(text: string): string {
 }
 
 const UNSAFE = /[;{}<>\\\n\r\f]|\/\*|@import|\b(url|src|image|image-set|expression)\s*\(/i;
+const RESERVED_FAMILY = /^(?:ui-[\w-]+|system-ui|-apple-system|blinkmacsystemfont|serif|sans-serif|monospace|cursive|fantasy|math|emoji|fangsong|inherit|initial|unset|revert|revert-layer|default)$/i;
+
+export function isReservedFamily(name: string): boolean {
+  return RESERVED_FAMILY.test(name.replace(/["']/g, "").trim());
+}
+
 const CLOSES: Record<string, string> = { "(": ")", "[": "]" };
 
 export function isSoundValue(value: string): boolean {
@@ -429,7 +435,8 @@ export function parseTheme(text: string, urlOf: (file: string) => string, hasFil
         const face = table(path, row);
         const url = file(path, face.file);
         const family = css(path, face.family);
-        if (url && family) look.fonts.faces.push({ url, family, weight: face.weight === undefined ? "normal" : (css(path, face.weight) ?? "normal"), style: face.style === "italic" ? "italic" : "normal" });
+        if (family && isReservedFamily(family)) tell(path, tr("themes.problem_font_name", { name: family }));
+        else if (url && family) look.fonts.faces.push({ url, family, weight: face.weight === undefined ? "normal" : (css(path, face.weight) ?? "normal"), style: face.style === "italic" ? "italic" : "normal" });
       }
   });
   named("shape", ["round", "space", "height", "line", "shadow", "flat"], (path, value, key) => {

@@ -508,6 +508,67 @@ const scenarios = {
     return t;
   },
 
+  async agents(check) {
+    const { dirname } = await import("node:path");
+    const { existsSync, readFileSync } = await import("node:fs");
+    const kinds = [["codex", "Codex", "codex.mjs"], ["gemini", "Gemini", "acp.mjs"], ["opencode", "OpenCode", "acp.mjs"]];
+    const env = await start("agents", (t) => {
+      const bin = t.work("agents");
+      for (const [agent, , file] of kinds) writeFileSync(join(bin, agent), `#!/bin/sh\nexec env FAKE_AGENT=${agent} FAKE_AGENT_HOME='${t.home}' '${process.execPath}' '${fileURLToPath(new URL(`./fixtures/agents/${file}`, import.meta.url))}' "$@"\n`, { mode: 0o755 });
+      return { PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}` };
+    });
+    const { t, cwd, team } = env;
+    const note = join(cwd, "note.txt");
+    const places = (lines) => {
+      const first = lines.findIndex((line) => /\b1 (허용|Allow)/.test(line));
+      return { column: lines[first]?.split("│")[1]?.search(/1 (허용|Allow)/), fromEnd: lines.length - lines.findLastIndex((line) => /할 말/.test(line)) };
+    };
+    await talkPane(env);
+    const claude = t.open(100, 34);
+    await claude.wait(/시험 팀 · Claude Code/);
+    await claude.tapText("시험 팀 · Claude Code", 400);
+    await claude.wait(/할 일을 입력/);
+    await claude.type("ASK 해 줘");
+    await claude.key("\r");
+    await claude.wait(/1 허용/);
+    await sleep(900);
+    const wanted = places(await claude.lines());
+    await t.shot(claude, "agents-claude.png", "100×34: what Claude asks");
+    await claude.key("\x1b", 300);
+    for (const [agent, name] of kinds) {
+      writeFileSync(note, "first\nsecond\n");
+      const { pane } = await t.call("agent.ui.open", { agent, placement: "tab", workspace_id: team, cwd, focus: true });
+      const pane_id = pane.pane_id;
+      for (let tries = 0; tries < 100 && (await t.call("agent.ui.history", { pane_id })).state.status !== "idle"; tries += 1) await sleep(100);
+      const tui = t.open(100, 34);
+      await tui.wait(/할 일을 입력/);
+      await tui.type("edit it");
+      await tui.key("\r");
+      const asked = await tui.wait(/1 (허용|Allow)/);
+      await sleep(900);
+      await t.shot(tui, `agents-${agent}.png`, `100×34: what ${name} asks`);
+      check(`${name}: the request shows the file, the change, and the choices`, /note\.txt/.test(asked) && /changed/.test(asked) && /거절하고 할 말/.test(asked), asked);
+      const got = places(await tui.lines());
+      check(`${name}: the choices are where Claude's are`, got.column === wanted.column && got.fromEnd === wanted.fromEnd, `${JSON.stringify(got)} / ${JSON.stringify(wanted)}`);
+      await tui.tapText("거절하고 할 말", 200);
+      await tui.type("other file");
+      await tui.key("\r");
+      await tui.wait((text) => !/1 (허용|Allow)/.test(text));
+      await tui.wait(/(Echo|also)[^]*other file/);
+      check(`${name}: refusing with words leaves the file alone and passes the words on`, readFileSync(note, "utf8") === "first\nsecond\n");
+      for (let tries = 0; tries < 100 && (await t.call("agent.ui.history", { pane_id })).state.status !== "idle"; tries += 1) await sleep(100);
+      await tui.type("edit again");
+      await tui.key("\r");
+      await tui.wait(/1 (허용|Allow)/);
+      await sleep(900);
+      await tui.key("1", 300);
+      for (let tries = 0; tries < 60 && readFileSync(note, "utf8") !== "first\nchanged\n"; tries += 1) await sleep(100);
+      check(`${name}: allowing changes the file`, existsSync(note) && readFileSync(note, "utf8") === "first\nchanged\n");
+      await tui.kill();
+    }
+    return t;
+  },
+
   async typing(check) {
     const { existsSync } = await import("node:fs");
     const env = await start("typing");

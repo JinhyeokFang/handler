@@ -2,6 +2,7 @@ import { tr } from "@handler/shared/i18n";
 import { BESIDE_ONLY_PARTS, type PluginPartName } from "@handler/shared/plugin-api";
 import { bridge } from "./bridge.js";
 import { h } from "./layers.js";
+import { propLines } from "./part-props.js";
 import { partOwners } from "./parts.js";
 import { registerAppAction } from "./plugin-host.js";
 import "./part-inspector.css";
@@ -29,9 +30,12 @@ function start(): void {
     const box = found.element.getBoundingClientRect();
     Object.assign(frame.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
     const owners = partOwners(found.name, found.element);
+    const props = propLines(found.name as PluginPartName);
     card.replaceChildren(
       h("strong", {}, found.name),
       h("span", {}, owners.length > 0 ? tr("plugins.changed_by", { names: owners.join(", ") }) : tr("plugins.nothing_changes_this_part")),
+      h("span", {}, props.length > 0 ? tr("plugins.part_gets") : tr("plugins.part_gets_nothing")),
+      props.length > 0 ? h("pre", { class: "part-inspect-props" }, props.join("\n")) : "",
       h("pre", {}, sampleOf(found.name as PluginPartName)),
       h("span", {}, tr("plugins.click_to_copy")),
     );
@@ -55,6 +59,8 @@ function start(): void {
     stop = null;
   };
 }
+
+export const inspecting = (): boolean => stop !== null;
 
 export function stopInspector(): boolean {
   if (!stop) return false;

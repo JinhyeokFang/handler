@@ -2,9 +2,11 @@ import { folderOf } from "@handler/shared/talk/home";
 import { tr } from "@handler/shared/i18n";
 import type { AgentUiFolder, AgentUiFoldersResult } from "@handler/shared";
 import { errorText } from "./kit/call.js";
-import { loadAgents } from "./agents.js";
+import { agentDisplayName } from "@handler/shared/agent-names";
+import { defaultAgent, loadAgents } from "./agents.js";
 import { bridge as ownBridge } from "./bridge.js";
 import { bridgeOf } from "./far-panes.js";
+import { passedText } from "./message-send.js";
 import { shortenHome } from "./home.js";
 import { h, layerOfKind, pushLayer } from "./layers.js";
 import { on, patch } from "./patch.js";
@@ -39,7 +41,8 @@ export function openTaskDialog(place: TaskPlace): void {
   let asked = 0;
   let timer = 0;
 
-  const prompt = h("textarea", { class: "text-field task-prompt", rows: "4", placeholder: tr("window.tell_claude_what_to_do"), "aria-label": tr("window.first_prompt") });
+  const own = defaultAgent(team?.workspace_id);
+  const prompt = h("textarea", { class: "text-field task-prompt", rows: "4", placeholder: tr("window.tell_agent_what_to_do", { agent: agentDisplayName(own) }), "aria-label": tr("window.first_prompt") });
   prompt.value = unsent;
   const search = h("input", { class: "text-field", type: "text", spellcheck: "false", placeholder: tr("window.search_by_name_or_enter_a"), "aria-label": tr("window.search_folders") });
   const pick = h("button", { class: "dialog-button", type: "button" }, tr("window.choose_folder"));
@@ -47,9 +50,9 @@ export function openTaskDialog(place: TaskPlace): void {
   const toggle = h("input", { type: "checkbox" });
   const toggleText = h("span", {}, tr("window.start_in_a_new_worktree"));
   const branch = h("input", { class: "text-field task-branch", type: "text", spellcheck: "false", placeholder: tr("window.branch_name_automatic_if_empty"), "aria-label": tr("window.branch_name") });
-  const agent = h("select", { class: "st-select", "aria-label": tr("agents.agent") }, h("option", { value: "claude" }, "Claude"));
+  const agent = h("select", { class: "st-select", "aria-label": tr("agents.agent") }, h("option", { value: own }, agentDisplayName(own)));
   const agentRow = h("label", { class: "task-option", hidden: "" }, h("span", {}, tr("agents.agent")), agent);
-  const heading = h("div", { class: "task-title" }, tr("window.new_claude_task"));
+  const heading = h("div", { class: "task-title" }, tr("window.new_agent_task", { agent: agentDisplayName(own) }));
   const problem = h("div", { class: "task-error" });
   const options = pluginNewTaskOptions().flatMap(({ pluginId, value }) => {
     try {
@@ -63,7 +66,7 @@ export function openTaskDialog(place: TaskPlace): void {
   const start = h("button", { class: "dialog-button primary", type: "button" }, tr("window.start"));
   const panel = h(
     "div",
-    { class: "dialog task-dialog", role: "dialog", "aria-label": tr("window.new_claude_task") },
+    { class: "dialog task-dialog", role: "dialog", "aria-label": tr("window.new_agent_task", { agent: agentDisplayName(own) }) },
     heading,
     agentRow,
     h("div", { class: "task-label" }, tr("window.first_prompt")),
@@ -141,7 +144,7 @@ export function openTaskDialog(place: TaskPlace): void {
   const launch = async () => {
     if (!selected || starting) return;
     const text = prompt.value.trim();
-    const other = agent.value === "claude" ? null : agent.value;
+    const claude = agent.value === "claude";
     const missing = options.map((option) => option.problem?.(text) ?? null).find(Boolean);
     if (missing) {
       problem.textContent = missing;
@@ -153,18 +156,19 @@ export function openTaskDialog(place: TaskPlace): void {
     paint();
     const chosen = Object.assign({}, ...options.map((option) => option.values(text)));
     try {
+      const first = text ? await passedText(null, text) : "";
       if (toggle.checked) {
         const created = (await bridge.request("worktree.create", { cwd: selected.path, branch: branch.value.trim() || null, focus: true })) as unknown as { root_pane: { pane_id: string } };
-        await bridge.request("agent.ui.convert", { pane_id: created.root_pane.pane_id, ...(other ? { agent: other } : {}), argv: text ? (other ? [text] : ["--", text]) : [], typed: true, ...chosen });
+        await bridge.request("agent.ui.convert", { pane_id: created.root_pane.pane_id, agent: agent.value, argv: first ? (claude ? ["--", first] : [first]) : [], typed: true, ...chosen });
       } else {
         await bridge.request("agent.ui.open", {
-          ...(other ? { agent: other } : {}),
+          agent: agent.value,
           placement: place.placement,
           ...(place.placement === "tab" && place.workspaceId ? { workspace_id: place.workspaceId } : {}),
           ...(place.placement === "split" ? { target_pane_id: place.targetPaneId ?? store.focusedPaneId(), direction: place.direction ?? "right" } : {}),
           cwd: selected.path,
           focus: true,
-          ...(text ? { prompt: text, typed: true } : {}),
+          ...(first ? { prompt: first, typed: true } : {}),
           ...chosen,
         });
       }
@@ -192,8 +196,8 @@ export function openTaskDialog(place: TaskPlace): void {
   });
   agent.addEventListener("change", () => {
     const name = agent.selectedOptions[0]!.text;
-    heading.textContent = agent.value === "claude" ? tr("window.new_claude_task") : tr("window.new_agent_task", { agent: name });
-    prompt.placeholder = agent.value === "claude" ? tr("window.tell_claude_what_to_do") : tr("window.tell_agent_what_to_do", { agent: name });
+    heading.textContent = tr("window.new_agent_task", { agent: name });
+    prompt.placeholder = tr("window.tell_agent_what_to_do", { agent: name });
     for (const option of options) option.update?.();
   });
   pick.addEventListener("click", () => {
@@ -253,7 +257,7 @@ export function openTaskDialog(place: TaskPlace): void {
   void load(current, false);
   loadAgents(team?.workspace_id).then(
     (agents) => {
-      const chats = agents.filter(({ view }) => view === "chat");
+      const chats = agents.filter((item) => item.view === "chat" && item.agent !== own);
       if (closed || chats.length === 0) return;
       agent.append(...chats.map(({ agent: id, name }) => h("option", { value: id }, name)));
       agentRow.hidden = false;

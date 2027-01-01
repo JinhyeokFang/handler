@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { basename } from "node:path";
 import { tr } from "@handler/shared/i18n";
-import type { AgentUiImage } from "@handler/shared";
-import { HANDLER_VERSION } from "@handler/shared";
-import { LoginNeeded, type AgentLink, type AskAnswer, type AskChoice, type LinkChoice, type LinkConfig, type LinkHost, type LinkModel, type LinkStart, type SavedTalk, type TurnEnd } from "./link.js";
+import type { AgentUiImage, AgentUiRemote, McpServer, McpSignIn, McpStatus } from "@handler/shared";
+import { HANDLER_VERSION, HUMAN_ORIGIN } from "@handler/shared";
+import { LoginNeeded, type AgentLink, type AskAnswer, type AskChoice, type LinkChoice, type LinkConfig, type LinkHelper, type LinkHost, type LinkModel, type LinkStart, type LinkWriter, type McpSeat, type SavedTalk, type TurnEnd } from "./link.js";
+import { mentioned } from "./mentions.js";
 import { hunksOfDiff, wholeFile, type Hunk } from "./patch.js";
 import { METHOD_NOT_FOUND, RpcError, RpcProcess, type RpcId } from "./rpc.js";
 import type { ResultPart } from "./talk-writer.js";
@@ -15,10 +18,13 @@ interface Mode extends LinkChoice {
 
 const WORKSPACE = { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
 
+const PLAN = "plan";
+
 const modes = (): Mode[] => [
   { id: "ask", name: tr("agent.mode_ask"), description: tr("agent.mode_ask_detail"), approval: "untrusted", sandbox: WORKSPACE },
   { id: "edit", name: tr("agent.mode_edit"), description: tr("agent.mode_edit_detail"), approval: "on-request", sandbox: WORKSPACE },
   { id: "read", name: tr("agent.mode_read"), description: tr("agent.mode_read_detail"), approval: "on-request", sandbox: { type: "readOnly", networkAccess: false } },
+  { id: PLAN, name: tr("agent.mode_plan"), description: tr("agent.mode_plan_detail"), approval: "on-request", sandbox: { type: "readOnly", networkAccess: false } },
   { id: "full", name: tr("agent.mode_full"), description: tr("agent.mode_full_detail"), approval: "never", sandbox: { type: "dangerFullAccess" } },
 ];
 
@@ -33,6 +39,13 @@ const approvals = (): AskChoice[] => [
   { id: "cancel", name: tr("agent.deny_and_stop"), kind: "stop" },
 ];
 const SAVED_SHOWN = 100;
+const TERMINALS_LOOK_MS = 5_000;
+const FULL_PERCENT = 100;
+const GO = "Implement the plan.";
+const MCP_STATUS: Record<string, McpStatus> = { notStarted: "pending", starting: "pending", connected: "connected", authenticationRequired: "needs-auth", failed: "failed", cancelled: "failed", disabled: "disabled" };
+const REMOTE_STATUS: Record<string, AgentUiRemote["status"]> = { disabled: "off", connecting: "connecting", connected: "on" };
+const HELPER_STATUS: Record<string, LinkHelper["status"]> = { completed: "done", shutdown: "done", interrupted: "stopped", errored: "error", notFound: "error" };
+const ACTIVITY_STATUS: Record<string, LinkHelper["status"]> = { completed: "done", interrupted: "stopped" };
 
 function commandLine(command: string): string {
   return SHELL_CALL.exec(command.trim())?.[2] ?? command;
@@ -49,8 +62,40 @@ function resultParts(content: unknown): ResultPart[] {
   return content.map((part: Json) => (part?.type === "image" && part.data ? { image: { media_type: String(part.mimeType ?? "image/png"), data: String(part.data) } } : { text: typeof part?.text === "string" ? part.text : JSON.stringify(part) }));
 }
 
-function inputOf(text: string, images: AgentUiImage[]): Json[] {
-  return [...images.map(({ media_type, data }) => ({ type: "image", url: `data:${media_type};base64,${data}` })), ...(text ? [{ type: "text", text, text_elements: [] }] : [])];
+function picturesOf(images: AgentUiImage[]): Json[] {
+  return images.map(({ media_type, data }) => ({ type: "image", url: `data:${media_type};base64,${data}` }));
+}
+
+function mcpServer(raw: Json, signing: boolean, error: string | null): McpServer {
+  const name = String(raw.name);
+  const tools = Object.values((raw.tools ?? {}) as Record<string, Json>);
+  const status = raw.authStatus === "notLoggedIn" && raw.runtimeStatus !== "disabled" ? "needs-auth" : (MCP_STATUS[raw.runtimeStatus] ?? (raw.toolsError ? "failed" : tools.length > 0 ? "connected" : "unknown"));
+  return {
+    name,
+    status,
+    usable: status === "connected",
+    error: raw.toolsError ?? null,
+    scope: null,
+    path: null,
+    target: String(raw.httpUrl ?? raw.httpOrigin ?? ""),
+    config: null,
+    tools: tools.map((tool) => ({ name: String(tool.name), full_name: `mcp__${name}__${tool.name}`, read_only: tool.annotations?.readOnlyHint === true, destructive: tool.annotations?.destructiveHint === true, open_world: tool.annotations?.openWorldHint === true })),
+    approval: null,
+    sign_in: raw.authStatus === "notLoggedIn" || raw.authStatus === "oAuth" ? "oauth" : null,
+    signing,
+    watching: false,
+    sign_in_error: error,
+  };
+}
+
+interface Aside {
+  text: string;
+  finish: (error: string | null) => void;
+}
+
+interface Child {
+  writer: LinkWriter;
+  helper: LinkHelper;
 }
 
 interface Going {
@@ -72,18 +117,44 @@ export class CodexLink implements AgentLink {
   private effort: string | null = null;
   private mode: Mode = modes()[0]!;
   private models: LinkModel[] = [];
+  private plans = false;
+  private planned = false;
+  private proposed: { id: string; text: string } | null = null;
+  private working = "ask";
+  private pairing: string | null = null;
+  private remoteSeen: Json = {};
+  private cwd: string;
+  private moved = false;
+  private folders: string[] = [];
+  private rules: string | null = null;
+  private skills = new Map<string, string>();
+  private windows: Json[] = [];
+  private order: string[] = [];
+  private readonly sent = new Map<string, string>();
+  private readonly children = new Map<string, Child>();
+  private readonly early = new Map<string, [string, Json][]>();
+  private readonly asides = new Map<string, Aside>();
+  private readonly signing = new Map<string, { waiting: boolean; error: string | null }>();
+  private looking: NodeJS.Timeout | null = null;
+  readonly reportsLimits = true;
+  readonly takesRules = true;
 
   constructor(
     private readonly config: LinkConfig,
     private readonly host: LinkHost,
-  ) {}
+  ) {
+    this.cwd = config.cwd;
+  }
 
   get pid(): number | null {
     return this.rpc?.pid ?? null;
   }
 
-  async start({ resume, model, effort, mode }: LinkStart): Promise<void> {
+  async start({ resume, model, effort, mode, rules = null, folders = [] }: LinkStart): Promise<void> {
+    this.rules = rules;
+    this.folders = folders;
     this.mode = modes().find((item) => item.id === mode) ?? this.mode;
+    this.keepWorking();
     const rpc = new RpcProcess(
       { command: this.config.command, args: this.config.args, cwd: this.config.cwd, env: this.config.env, marked: false },
       {
@@ -97,13 +168,16 @@ export class CodexLink implements AgentLink {
       },
     );
     this.rpc = rpc;
-    await rpc.request("initialize", { clientInfo: { name: "handler", title: "Handler", version: HANDLER_VERSION }, capabilities: { experimentalApi: false, requestAttestation: false } });
+    await rpc.request("initialize", { clientInfo: { name: "handler", title: "Handler", version: HANDLER_VERSION }, capabilities: { experimentalApi: true, requestAttestation: false } });
     rpc.notify("initialized");
     const { account, requiresOpenaiAuth } = await rpc.request("account/read", { refreshToken: false });
     if (!account && requiresOpenaiAuth) throw new LoginNeeded(this.config.name, this.config.login);
     this.model = model;
     this.effort = effort;
+    this.plans = await rpc.request("collaborationMode/list", {}).then(({ data }) => (data as Json[]).some((item) => item.mode === PLAN), () => false);
+    if (!this.plans && this.mode.id === PLAN) this.mode = modes()[0]!;
     await this.openThread(resume);
+    this.loadSkills().catch((error: Error) => this.host.broken(error));
     this.loadModels().catch((error: Error) => this.host.broken(error));
     rpc
       .request("account/rateLimits/read", undefined)
@@ -112,24 +186,64 @@ export class CodexLink implements AgentLink {
       .catch((error: Error) => this.host.broken(error));
   }
 
-  async send(text: string, images: AgentUiImage[]): Promise<TurnEnd> {
-    return await this.turn(() =>
-      this.rpc!.request("turn/start", {
-        threadId: this.threadId,
-        input: inputOf(text, images),
-        approvalPolicy: this.mode.approval,
-        sandboxPolicy: this.mode.sandbox,
-        ...(this.model ? { model: this.model } : {}),
-        ...(this.effort ? { effort: this.effort } : {}),
-      }),
-    );
+  async send(text: string, images: AgentUiImage[], uuid: string): Promise<TurnEnd> {
+    this.proposed = null;
+    const end = await this.turn(async () => {
+      const started = await this.rpc!.request("turn/start", { threadId: this.threadId, clientUserMessageId: uuid, input: this.inputOf(text, images), ...this.settings() });
+      this.sent.set(uuid, String(started.turn.id));
+      return started;
+    });
+    return end.status === "done" && this.proposed ? await this.offer(this.proposed) : end;
   }
 
-  async steer(text: string, images: AgentUiImage[]): Promise<boolean> {
+  private keepWorking(): void {
+    if (this.mode.sandbox.type !== "readOnly") this.working = this.mode.id;
+  }
+
+  private settings(): Json {
+    const sandboxPolicy = this.mode.sandbox.type === "workspaceWrite" ? { ...this.mode.sandbox, writableRoots: this.folders } : this.mode.sandbox;
+    this.planned ||= this.mode.id === PLAN;
+    this.keepWorking();
+    const collaborationMode = { mode: this.mode.id === PLAN ? PLAN : "default", settings: { model: this.model, reasoning_effort: this.effort, developer_instructions: null } };
+    return {
+      approvalPolicy: this.mode.approval,
+      sandboxPolicy,
+      ...(this.moved ? { cwd: this.cwd } : {}),
+      ...(this.model ? { model: this.model } : {}),
+      ...(this.effort ? { effort: this.effort } : {}),
+      ...(this.planned && this.model ? { collaborationMode } : {}),
+    };
+  }
+
+  private inputOf(text: string, images: AgentUiImage[]): Json[] {
+    const called = /^\/(\S+)/.exec(text)?.[1] ?? "";
+    const path = this.skills.get(called);
+    const files = mentioned(text, this.cwd).map((file) => ({ type: "mention", name: basename(file), path: file }));
+    return [...picturesOf(images), ...(text ? [{ type: "text", text, text_elements: [] }] : []), ...(path ? [{ type: "skill", name: called, path }] : []), ...files];
+  }
+
+  private async offer({ id, text }: { id: string; text: string }): Promise<TurnEnd> {
+    const { writer } = this.host;
+    const choices: AskChoice[] = [
+      { id: "go", name: tr("agent.plan_go"), kind: "allow" },
+      { id: "keep", name: tr("agent.plan_keep"), kind: "deny" },
+    ];
+    const answer = await this.host.ask({ kind: "permission", toolName: "ExitPlanMode", toolUseId: id, input: { plan: text }, title: null, description: null, choices, payload: null });
+    const go = answer?.choice === "go";
+    writer.result(id, [], !go);
+    if (!go) return { status: "done", error: null };
+    await this.setMode(this.working);
+    const uuid = randomUUID();
+    writer.user(GO, [], uuid, { origin: HUMAN_ORIGIN });
+    return await this.send(GO, [], uuid);
+  }
+
+  async steer(text: string, images: AgentUiImage[], uuid: string): Promise<boolean> {
     const turnId = this.going?.id;
     if (!turnId || this.stopping || this.going?.mode !== this.mode.id) return false;
     try {
-      await this.rpc!.request("turn/steer", { threadId: this.threadId, input: inputOf(text, images), expectedTurnId: turnId });
+      await this.rpc!.request("turn/steer", { threadId: this.threadId, clientUserMessageId: uuid, input: this.inputOf(text, images), expectedTurnId: turnId });
+      this.sent.set(uuid, turnId);
       return true;
     } catch {
       return false;
@@ -184,8 +298,113 @@ export class CodexLink implements AgentLink {
     return String(thread.id);
   }
 
+  async forkAt(uuid: string): Promise<string | null> {
+    const turn = this.sent.get(uuid);
+    const own = turn ?? this.host.writer.turnOf(uuid);
+    const at = own ? this.order.indexOf(own) : -1;
+    if (at < 0) throw new Error(tr("agent.only_whole_conversation", { agent: this.config.name }));
+    const lastTurnId = turn ? this.order[at - 1] : own;
+    if (!lastTurnId) return null;
+    const { thread } = await this.rpc!.request("thread/fork", { threadId: this.threadId, lastTurnId, excludeTurns: true });
+    return String(thread.id);
+  }
+
+  async aside(question: string, withTalk: boolean): Promise<string> {
+    const place = { ephemeral: true, approvalPolicy: "never", sandbox: "read-only", cwd: this.cwd, ...(this.model ? { model: this.model } : {}) };
+    const { thread } = await this.rpc!.request(withTalk ? "thread/fork" : "thread/start", withTalk ? { threadId: this.threadId, excludeTurns: true, ...place } : place);
+    const threadId = String(thread.id);
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        const aside: Aside = { text: "", finish: (error) => (error === null ? resolve(aside.text.trim()) : reject(new Error(error))) };
+        this.asides.set(threadId, aside);
+        this.rpc!.request("turn/start", { threadId, input: [{ type: "text", text: question, text_elements: [] }] }).catch(reject);
+      });
+    } finally {
+      this.asides.delete(threadId);
+      this.rpc?.request("thread/unsubscribe", { threadId }).catch(() => undefined);
+    }
+  }
+
+  async addFolder(folders: string[]): Promise<void> {
+    this.folders = folders;
+  }
+
+  async move(cwd: string): Promise<void> {
+    this.cwd = cwd;
+    this.moved = true;
+  }
+
+  async stopTask(processId: string): Promise<void> {
+    await this.rpc!.request("thread/backgroundTerminals/terminate", { threadId: this.threadId, processId });
+    await this.lookTerminals();
+  }
+
+  async remote(on: boolean): Promise<void> {
+    this.pairing = null;
+    if (!on) return this.tellRemote(await this.rpc!.request("remoteControl/disable", { ephemeral: true }));
+    this.tellRemote(await this.rpc!.request("remoteControl/enable", { ephemeral: true }));
+    const { manualPairingCode, pairingCode } = await this.rpc!.request("remoteControl/pairing/start", { manualCode: true });
+    this.pairing = manualPairingCode ?? pairingCode ?? null;
+    this.tellRemote(this.remoteSeen);
+  }
+
+  private tellRemote(seen: Json): void {
+    this.remoteSeen = seen;
+    const status = REMOTE_STATUS[seen.status] ?? "failed";
+    if (status === "off") this.pairing = null;
+    this.host.remote({ status, url: null, name: seen.serverName ?? null, reason: null, code: this.pairing });
+  }
+
+  readonly mcp: McpSeat = {
+    list: async () => {
+      const data: Json[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Json = await this.rpc!.request("mcpServerStatus/list", { threadId: this.threadId, cursor });
+        data.push(...(page.data ?? []));
+        cursor = page.nextCursor ?? null;
+      } while (cursor);
+      const servers = data.map((raw) => mcpServer(raw, this.signing.get(raw.name)?.waiting === true, this.signing.get(raw.name)?.error ?? null));
+      return { type: "mcp_list", source: "pane", profile: null, servers, problems: [], claude_json: "" };
+    },
+    toggle: async (name, enabled) => {
+      const key = /^[\w-]+$/.test(name) ? name : JSON.stringify(name);
+      await this.rpc!.request("config/value/write", { keyPath: `mcp_servers.${key}.enabled`, value: enabled, mergeStrategy: "upsert" });
+      await this.reloadMcp();
+    },
+    reconnect: async () => await this.reloadMcp(),
+    signIn: async (name): Promise<McpSignIn> => {
+      const { authorizationUrl } = await this.rpc!.request("mcpServer/oauth/login", { name, threadId: this.threadId });
+      if (this.signing.get(name)?.waiting !== false) this.signing.set(name, { waiting: true, error: null });
+      return { type: "mcp_sign_in", url: String(authorizationUrl) };
+    },
+  };
+
+  private async reloadMcp(): Promise<void> {
+    await this.rpc!.request("config/mcpServer/reload", undefined);
+  }
+
   close(): void {
+    if (this.looking) clearTimeout(this.looking);
+    for (const aside of this.asides.values()) aside.finish("closed");
     this.rpc?.close();
+  }
+
+  private async lookTerminals(): Promise<void> {
+    if (this.looking) clearTimeout(this.looking);
+    this.looking = null;
+    const { data = [] } = await this.rpc!.request("thread/backgroundTerminals/list", { threadId: this.threadId }).catch(() => ({ data: [] }));
+    this.host.tasks((data as Json[]).map((item) => ({ id: String(item.processId), command: commandLine(String(item.command)) })));
+    if (data.length === 0) return;
+    this.looking = setTimeout(() => void this.lookTerminals(), TERMINALS_LOOK_MS);
+    this.looking.unref();
+  }
+
+  private async loadSkills(): Promise<void> {
+    const { data = [] } = await this.rpc!.request("skills/list", { cwds: [this.cwd] }).catch(() => ({ data: [] }));
+    const found = (data as Json[]).flatMap((entry) => (entry.skills ?? []) as Json[]).filter((skill) => skill.enabled);
+    this.skills = new Map(found.map((skill) => [String(skill.name), String(skill.path)]));
+    this.host.update({ commands: found.map((skill) => ({ name: String(skill.name), description: String(skill.shortDescription ?? skill.description ?? ""), argumentHint: "" })) });
   }
 
   private async turn(start: () => Promise<Json>): Promise<TurnEnd> {
@@ -218,7 +437,7 @@ export class CodexLink implements AgentLink {
   }
 
   private async openThread(resume: string | null): Promise<void> {
-    const options = { cwd: this.config.cwd, approvalPolicy: this.mode.approval, sandbox: SANDBOX_NAMES[this.mode.sandbox.type as string], ...(this.model ? { model: this.model } : {}) };
+    const options = { cwd: this.cwd, ...(this.rules ? { developerInstructions: this.rules } : {}), approvalPolicy: this.mode.approval, sandbox: SANDBOX_NAMES[this.mode.sandbox.type as string], ...(this.model ? { model: this.model } : {}) };
     const { thread, model, reasoningEffort } = await this.rpc!.request(resume ? "thread/resume" : "thread/start", resume ? { threadId: resume, ...options } : options);
     this.threadId = String(thread.id);
     this.model = model ?? this.model;
@@ -230,9 +449,14 @@ export class CodexLink implements AgentLink {
       model: this.model,
       effort: this.effort,
       mode: this.mode.id,
-      modes: modes().map(({ id, name, description }) => ({ id, name, description })),
-      features: { images: true, resume: true, sessions: true, fork: true, compact: true },
+      modes: modes().flatMap(({ id, name, description }) => (id === PLAN && !this.plans ? [] : [{ id, name, description }])),
+      planMode: this.plans ? PLAN : null,
+      images: true,
+      resumes: true,
     });
+    this.order = [];
+    this.sent.clear();
+    this.children.clear();
     if (resume) this.replay(thread.turns ?? []);
   }
 
@@ -243,15 +467,19 @@ export class CodexLink implements AgentLink {
     try {
       for (const turn of turns) {
         writer.begin();
+        this.order.push(String(turn.id));
+        writer.turn = String(turn.id);
         writer.past = typeof turn.startedAt === "number" ? turn.startedAt * 1000 : null;
         for (const item of turn.items ?? []) {
           writer.past = item.startedAtMs ?? writer.past;
           if (item.type === "userMessage") {
             const content = (item.content ?? []) as Json[];
+            const uuid = String(item.clientId ?? item.id);
+            this.sent.set(uuid, String(turn.id));
             writer.user(content.filter((part) => part.type === "text").map((part) => part.text).join("\n"), content.flatMap((part) => {
               const data = /^data:([^;]+);base64,(.*)$/s.exec(String(part.url ?? ""));
               return part.type === "image" && data ? [{ media_type: data[1]!, data: data[2]! }] : [];
-            }));
+            }), uuid);
           } else this.item(item, true);
         }
         writer.close();
@@ -286,9 +514,10 @@ export class CodexLink implements AgentLink {
 
   private limits(snapshot: Json | undefined): void {
     const windows: Record<string, { utilization: number; resetsAt: number | null; status: string }> = {};
-    for (const window of [snapshot?.primary, snapshot?.secondary] as (Json | null | undefined)[]) {
-      const name = LIMIT_WINDOWS[Number(window?.windowDurationMins)];
-      if (window && name) windows[name] = { utilization: Number(window.usedPercent) / 100, resetsAt: window.resetsAt ?? null, status: "allowed" };
+    this.windows = ([snapshot?.primary, snapshot?.secondary] as (Json | null | undefined)[]).filter((window): window is Json => !!window);
+    for (const window of this.windows) {
+      const name = LIMIT_WINDOWS[Number(window.windowDurationMins)];
+      if (name) windows[name] = { utilization: Number(window.usedPercent) / 100, resetsAt: window.resetsAt ?? null, status: "allowed" };
     }
     if (Object.keys(windows).length > 0) this.host.writer.limits(windows);
   }
@@ -296,12 +525,16 @@ export class CodexLink implements AgentLink {
   private notified(method: string, params: Json): void {
     if (method === "account/rateLimits/updated") return this.limits(params.rateLimits);
     if (method === "serverRequest/resolved") return void this.asks.get(params.requestId)?.abort();
-    if (params.threadId && params.threadId !== this.threadId) return;
+    if (method === "mcpServer/oauthLogin/completed") return this.signedIn(params);
+    if (method === "remoteControl/status/changed") return this.tellRemote(params);
+    if (params.threadId && params.threadId !== this.threadId) return this.elsewhere(method, params);
     const { writer } = this.host;
     switch (method) {
       case "turn/started":
         if (this.going) this.going.id = String(params.turn.id);
+        this.order.push(String(params.turn.id));
         writer.begin();
+        writer.turn = String(params.turn.id);
         break;
       case "turn/completed":
         this.completed(params.turn);
@@ -311,7 +544,6 @@ export class CodexLink implements AgentLink {
         this.item(params.item, method === "item/completed");
         break;
       case "item/agentMessage/delta":
-      case "item/plan/delta":
         this.said.add(params.itemId);
         writer.say("text", params.delta);
         break;
@@ -349,20 +581,59 @@ export class CodexLink implements AgentLink {
     }
   }
 
+  private signedIn({ name, success, error }: Json): void {
+    this.signing.set(String(name), { waiting: false, error: success ? null : String(error ?? "") });
+    if (success) this.reloadMcp().catch((err: Error) => this.host.broken(err));
+  }
+
+  private elsewhere(method: string, params: Json): void {
+    const aside = this.asides.get(params.threadId);
+    if (aside) {
+      if (method === "item/completed" && params.item.type === "agentMessage") aside.text += `${params.item.text}\n`;
+      else if (method === "turn/completed") aside.finish(params.turn.status === "completed" ? null : String(params.turn.error?.message ?? params.turn.status));
+      return;
+    }
+    if (method !== "item/started" && method !== "item/completed") return;
+    const child = this.children.get(params.threadId);
+    if (child) this.item(params.item, method === "item/completed", child.writer, `${params.threadId}:`);
+    else this.early.set(params.threadId, [...(this.early.get(params.threadId) ?? []), [method, params]]);
+  }
+
+  private adopt(threadId: string, callId: string, name: string, status: LinkHelper["status"]): void {
+    const known = this.children.get(threadId);
+    if (known) known.helper = { ...known.helper, status };
+    else this.children.set(threadId, { writer: this.host.writer.under(callId), helper: { id: threadId, name, status } });
+    this.host.helpers([...this.children.values()].map(({ helper }) => helper));
+    const waiting = this.early.get(threadId) ?? [];
+    this.early.delete(threadId);
+    for (const [method, params] of waiting) this.elsewhere(method, params);
+  }
+
+  private limitOf(): TurnEnd["limit"] {
+    const full = this.windows.filter((window) => Number(window.usedPercent) >= FULL_PERCENT && typeof window.resetsAt === "number").sort((a, b) => b.resetsAt - a.resetsAt)[0];
+    return { kind: full ? (LIMIT_WINDOWS[Number(full.windowDurationMins)] ?? null) : null, resets_at: full?.resetsAt ?? null };
+  }
+
   private completed(turn: Json): void {
     this.said.clear();
+    void this.lookTerminals();
     if (!this.going || (this.going.id && this.going.id !== turn.id)) return;
     if (turn.status === "interrupted") return this.going.finish({ status: "interrupted", error: null });
     if (turn.status !== "failed") return this.going.finish({ status: "done", error: null });
     const error = turn.error?.codexErrorInfo === "unauthorized" ? new LoginNeeded(this.config.name, this.config.login).message : String(turn.error?.message ?? "");
-    this.going.finish({ status: "failed", error });
+    this.going.finish({ status: "failed", error, ...(turn.error?.codexErrorInfo === "usageLimitExceeded" ? { limit: this.limitOf() } : {}) });
   }
 
-  private item(item: Json, done: boolean): void {
-    const { writer } = this.host;
+  private item(item: Json, done: boolean, writer: LinkWriter = this.host.writer, prefix = ""): void {
+    const key = `${prefix}${item.id}`;
     switch (item.type) {
-      case "agentMessage":
       case "plan":
+        if (!done) break;
+        writer.tool(key, "Plan", { plan: String(item.text ?? "") });
+        if (writer.live && this.mode.id === PLAN) this.proposed = { id: key, text: String(item.text ?? "") };
+        else writer.result(key, [], false);
+        break;
+      case "agentMessage":
         if (done) writer.whole("text", String(item.text ?? ""));
         break;
       case "reasoning": {
@@ -371,33 +642,45 @@ export class CodexLink implements AgentLink {
         break;
       }
       case "commandExecution":
-        writer.tool(item.id, "Bash", { command: commandLine(String(item.command)) });
-        if (done) writer.result(item.id, [{ text: item.status === "declined" ? tr("agent.not_run") : String(item.aggregatedOutput ?? "") }], item.status !== "completed" || (item.exitCode ?? 0) !== 0);
+        writer.tool(key, "Bash", { command: commandLine(String(item.command)) });
+        if (done) writer.result(key, [{ text: item.status === "declined" ? tr("agent.not_run") : String(item.aggregatedOutput ?? "") }], item.status !== "completed" || (item.exitCode ?? 0) !== 0);
         break;
       case "fileChange":
         this.changes.set(item.id, item.changes);
-        if (done) this.showChanges(item.id, item.changes, item.status);
+        this.showChanges(writer, key, item.changes, done ? item.status : null);
         break;
       case "mcpToolCall":
-        writer.tool(item.id, `mcp__${item.server}__${item.tool}`, item.arguments && typeof item.arguments === "object" ? item.arguments : {});
-        if (done) writer.result(item.id, item.error ? [{ text: String(item.error.message) }] : resultParts(item.result?.content), item.status !== "completed");
+        writer.tool(key, `mcp__${item.server}__${item.tool}`, item.arguments && typeof item.arguments === "object" ? item.arguments : {});
+        if (done) writer.result(key, item.error ? [{ text: String(item.error.message) }] : resultParts(item.result?.content), item.status !== "completed");
         break;
       case "dynamicToolCall":
-        writer.tool(item.id, String(item.tool), item.arguments && typeof item.arguments === "object" ? item.arguments : {});
-        if (done) writer.result(item.id, ((item.contentItems ?? []) as Json[]).map((part) => ({ text: String(part.text ?? "") })), item.success === false);
+        writer.tool(key, String(item.tool), item.arguments && typeof item.arguments === "object" ? item.arguments : {});
+        if (done) writer.result(key, ((item.contentItems ?? []) as Json[]).map((part) => ({ text: String(part.text ?? "") })), item.success === false);
         break;
       case "webSearch":
         if (!done) break;
-        writer.tool(item.id, "WebSearch", { query: String(item.query ?? "") });
-        writer.result(item.id, [], false);
+        writer.tool(key, "WebSearch", { query: String(item.query ?? "") });
+        writer.result(key, [], false);
         break;
       case "imageView":
-        writer.tool(item.id, "Read", { file_path: String(item.path) });
-        if (done) writer.result(item.id, [], false);
+        writer.tool(key, "Read", { file_path: String(item.path) });
+        if (done) writer.result(key, [], false);
         break;
-      case "collabAgentToolCall":
-        writer.tool(item.id, "Agent", { description: String(item.tool), prompt: String(item.prompt ?? "") });
-        if (done) writer.result(item.id, Object.values((item.agentsStates ?? {}) as Record<string, Json>).flatMap((state) => (state?.message ? [{ text: String(state.message) }] : [])), item.status === "failed");
+      case "collabAgentToolCall": {
+        const states = (item.agentsStates ?? {}) as Record<string, Json>;
+        const spawns = item.tool === "spawnAgent";
+        const name = String(item.prompt ?? item.tool).split("\n")[0]!.slice(0, 80);
+        writer.tool(key, spawns ? "Agent" : String(item.tool), { description: name, prompt: String(item.prompt ?? "") });
+        for (const child of item.receiverThreadIds as string[]) if (spawns || this.children.has(child)) this.adopt(child, key, name, HELPER_STATUS[states[child]?.status] ?? "working");
+        if (done) writer.result(key, Object.values(states).flatMap((state) => (state?.message ? [{ text: String(state.message) }] : [])), item.status === "failed");
+        break;
+      }
+      case "subAgentActivity":
+        if (item.kind === "started") {
+          writer.tool(key, "Agent", { description: String(item.agentPath) });
+          writer.result(key, [], false);
+        }
+        this.adopt(String(item.agentThreadId), key, String(item.agentPath), ACTIVITY_STATUS[item.kind] ?? "working");
         break;
       case "contextCompaction":
         if (done) writer.compacted(!this.compacting);
@@ -407,13 +690,13 @@ export class CodexLink implements AgentLink {
     }
   }
 
-  private showChanges(id: string, changes: Json[], status: string): void {
-    const { writer } = this.host;
+  private showChanges(writer: LinkWriter, id: string, changes: Json[], status: string | null): void {
     changes.forEach((change, index) => {
       const key = index === 0 ? id : `${id}#${index}`;
       const added = change.kind?.type === "add";
       const hunks = changeHunks(change);
       writer.tool(key, added ? "Write" : "Edit", { file_path: String(change.path), ...(change.kind?.move_path ? { moved_to: String(change.kind.move_path) } : {}) });
+      if (!status) return;
       const failed = status !== "completed";
       writer.result(key, [{ text: status === "declined" ? tr("agent.not_edited") : failed ? tr("agent.couldnt_edit") : "" }], failed, failed ? null : hunks);
     });

@@ -1,3 +1,4 @@
+import { NO_FEATURES } from "@handler/shared";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -417,7 +418,7 @@ test("gemini: a form is answered and a picture is sent", async (t) => {
 test("mastracode: an agent that can't resume leaves no session to resume", async (t) => {
   const { session } = setup(t, "mastracode", "acp", { FAKE_ACP: "no-load,no-image" });
   await session.start();
-  assert.deepEqual(session.features, { images: false, resume: false, sessions: false, fork: false, compact: false });
+  assert.deepEqual(session.features, { ...NO_FEATURES, files: true, blankStart: true });
   await say(session, "hello");
   await idle(session);
   assert.equal(session.resumable, null);

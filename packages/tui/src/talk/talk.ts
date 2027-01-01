@@ -6,6 +6,9 @@ import { Pictures } from "@handler/shared/talk/pictures";
 import { Transcript, type Item } from "@handler/shared/talk/transcript";
 import { Album, type Look } from "../pictures/album.js";
 import { Ask, askFor, sdkAsk, trustAsk, type Links } from "./ask.js";
+import { agentCan, type AgentFeature } from "@handler/shared/agent-features";
+import { CLAUDE_EFFORTS, claudeModes } from "@handler/shared/claude-modes";
+import type { AgentUiMode } from "@handler/shared";
 
 type Json = Record<string, any>;
 type Call = (method: string, params?: Json) => Promise<Json>;
@@ -32,16 +35,6 @@ export interface TalkLook {
 }
 
 const NO_LOOK: TalkLook = { keeps: () => false, look: () => null };
-
-const MODES = ["default", "acceptEdits", "plan", "auto"];
-const MODE_KEYS = {
-  default: "chat.ask_before_edits",
-  acceptEdits: "chat.accept_edits",
-  plan: "chat.plan_mode",
-  auto: "chat.auto_mode",
-  bypassPermissions: "chat.bypass_permissions",
-  dontAsk: "chat.deny_if_approval_is_needed",
-} as const;
 
 function shortModel(model: string | null): string {
   const match = /claude-([a-z]+)-(\d+)-(\d+)/.exec(model ?? "");
@@ -114,8 +107,8 @@ export class Talk {
     return this.state?.status === "working" || this.state?.status === "blocked";
   }
 
-  get other(): boolean {
-    return !!this.state?.agent && this.state.agent !== "claude";
+  can(feature: AgentFeature): boolean {
+    return agentCan(this.state, feature);
   }
 
   get agentName(): string {
@@ -254,6 +247,7 @@ export class Talk {
     } else {
       this.ask = askFor(request!, {
         cwd: this.cwd,
+        agent: this.agentName,
         respond: (result) => {
           this.requests = this.requests.filter((each) => each.id !== request!.id);
           this.syncAsk();
@@ -307,15 +301,15 @@ export class Talk {
   }
 
   modeRows(): PickRow[] {
-    if (this.other) return (this.state?.modes ?? []).map(({ id, name, description }) => ({ label: name, detail: description ?? "", value: id }));
-    const known = MODES.includes(this.mode) ? MODES : [...MODES, this.mode];
-    return known.map((mode) => ({ label: this.modeText(mode), value: mode }));
+    return this.modes.filter(({ id, hidden }) => !hidden || id === this.mode).map(({ id, name, description }) => ({ label: name, detail: description ?? "", value: id }));
+  }
+
+  private get modes(): AgentUiMode[] {
+    return this.state?.modes ?? claudeModes();
   }
 
   modeText(mode = this.mode): string {
-    if (this.other) return this.state?.modes?.find(({ id }) => id === mode)?.name ?? "";
-    const key = MODE_KEYS[mode as keyof typeof MODE_KEYS];
-    return key ? tr(key) : mode;
+    return this.modes.find(({ id }) => id === mode)?.name ?? (this.modes.length > 0 ? mode : "");
   }
 
   setMode(mode: string): void {
@@ -325,8 +319,8 @@ export class Talk {
   }
 
   cycleMode(): void {
-    const rows = this.modeRows();
-    if (rows.length > 0) this.setMode(rows[(rows.findIndex(({ value }) => value === this.mode) + 1) % rows.length]!.value);
+    const turns = this.modes.filter(({ skipped }) => !skipped);
+    if (turns.length > 0) this.setMode(turns[(turns.findIndex(({ id }) => id === this.mode) + 1) % turns.length]!.id);
   }
 
   get model(): string {
@@ -342,7 +336,7 @@ export class Talk {
   }
 
   effortRows(): PickRow[] {
-    return (this.other ? (this.state?.efforts ?? []) : ["low", "medium", "high", "xhigh", "max"]).map((value) => ({ label: value, value }));
+    return (this.state?.efforts ?? CLAUDE_EFFORTS).map((value) => ({ label: value, value }));
   }
 
   setEffort(effort: string): void {

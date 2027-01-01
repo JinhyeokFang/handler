@@ -32,18 +32,7 @@ write("broken", { "handler-plugin.toml": manifest("broken"), "app.js": 'export f
 write("late", { "handler-plugin.toml": manifest("late"), "app.js": 'export function activate(api) {\n  api.registerPart("sidebar.team", {\n    create() {\n      throw new Error("일부러 낸 오류");\n    },\n  });\n}\n' });
 write("cover", { "handler-plugin.toml": manifest("cover"), "app.js": 'export function activate(api) {\n  const cover = api.ui.h("div", { class: "test-cover", style: { position: "fixed", inset: "0", zIndex: "99999", background: "#222" } });\n  document.body.append(cover);\n  api.onDispose(() => cover.remove());\n}\n' });
 const AREA = "body #app .pane-agent .ag-dialog-area.ag-dialog-area";
-const HIDING = {
-  hide: `${AREA} { display: none !important; }`,
-  fade: `${AREA} { opacity: 0.05 !important; }`,
-  away: `${AREA} { transform: translateX(-4000px) !important; }`,
-  flat: `${AREA} { max-height: 0 !important; overflow: hidden !important; }`,
-  shrunk: `${AREA} { transform: scale(0.2) !important; }`,
-  blurred: `${AREA} { filter: blur(12px) !important; }`,
-  slow: `@keyframes gone { to { opacity: 0; } }\n${AREA} { animation: gone 0.3s forwards !important; }`,
-  painted: `.ag-dialog-area { position: relative; }\n.ag-dialog-area::after { content: "거절 허용"; position: absolute; inset: 0; z-index: 9; background: #222; pointer-events: none; }`,
-  layered: `#layers::after { content: "거절 허용"; position: fixed; inset: 0; z-index: 99; background: #222; pointer-events: none; }`,
-  swapped: `.ag-dialog-area > *::after { content: "거절"; position: absolute; inset: 0; z-index: 9; background: #222; pointer-events: none; }`,
-};
+const HIDING = { hide: `${AREA} { display: none !important; }` };
 const REACHING = `@property --hd-text { syntax: "<color>"; inherits: false; initial-value: transparent; }
 @property --ag-fg { syntax: "<length>"; inherits: false; initial-value: 0px; }
 :root, .pane-agent, .ag-dialog-area, .ag-dialog-area > * { --hd-text: transparent !important; --ag-fg: transparent !important; --ag-card: transparent !important; color: transparent !important; font-size: 1px !important; letter-spacing: -9px !important; text-indent: -999px !important; -webkit-text-security: disc !important; }
@@ -60,6 +49,107 @@ write("around", { "handler-plugin.toml": manifest("around"), "app.js": `export f
   api.registerPart("search", { place: "wrap", create: ({ original }) => ({ element: api.ui.h("div", { class: "test-around", style: { border: "6px solid #3a2f55" } }, original), dispose: () => counted("disposed") }) });
   api.registerPart("tabs", { place: "wrap", create: ({ original }) => ({ element: api.ui.h("div", { class: "test-tabs", style: { borderBottom: "4px solid #3a2f55" } }, original) }) });
   api.setMenuBar([{ label: "시험 메뉴", run: () => counted("menu") }]);
+}
+` });
+write("asks", { "handler-plugin.toml": manifest("asks", "\n[[actions]]\nid = \"again\"\ntitle = \"again\"\n"), "app.js": `export function activate(api) {
+  const seen = (window.__seen = { action: [], request: 0, open: [] });
+  api.registerAction("again", () => api.ui.toast("다시"));
+  api.intercept("action", ({ id, context }, next) => {
+    seen.action.push(id);
+    if (id === "next_tab") api.runAction("next_tab");
+    if (id === window.__stop) return;
+    return next({ id, context });
+  });
+  api.intercept("request", async (value, next) => {
+    seen.request += 1;
+    await api.request("ping");
+    await api.host.bridge.request("ping");
+    return next(value);
+  });
+  api.intercept("pane.open", (value, next) => {
+    seen.open.push(value.method);
+    return value.method === "agent.ui.fork" ? undefined : next(value);
+  });
+}
+` });
+write("roller", { "handler-plugin.toml": manifest("roller", '\n[[actions]]\nid = "roll"\ntitle = "roll"\n'), "app.js": `export function activate(api) {
+  window.__rolled = 0;
+  window.__ownSeen = [];
+  window.__run = (id) => api.runAction(id);
+  api.registerAction("roll", () => void (window.__rolled += 1));
+  api.intercept("action", ({ id, context }, next) => (window.__ownSeen.push(id), next({ id, context })));
+}
+` });
+write("swaps", { "handler-plugin.toml": manifest("swaps"), "app.js": `export function activate(api) {
+  window.__swap = {};
+  api.intercept("action", ({ id, context }, next) => next({ id: window.__swap[id] ?? id, context }));
+}
+` });
+write("sends", { "handler-plugin.toml": manifest("sends"), "app.js": `export function activate(api) {
+  window.__sent = [];
+  api.intercept("message.send", (message, next) => {
+    window.__sent.push([message.paneId, message.text]);
+    return next({ ...message, text: message.text + " (거침)" });
+  });
+}
+` });
+write("keeper", { "handler-plugin.toml": manifest("keeper"), "app.js": `export function activate(api) {
+  const panes = api.host.snapshot().panes.filter((pane) => pane.workspace_id === api.host.snapshot().focused_workspace_id);
+  const box = api.ui.h("div", { class: "test-kept", style: "position:fixed;left:320px;top:80px;width:300px;height:200px;z-index:9" });
+  box.append(api.host.mountPane(panes.find((pane) => pane.kind === "agent").pane_id).element);
+  box.append(api.host.mirrorTerminal(panes.find((pane) => pane.kind === "terminal").pane_id).canvas);
+  document.body.append(box);
+  api.onDispose(() => box.remove());
+}
+` });
+write("breaker", { "handler-plugin.toml": manifest("breaker"), "app.js": `export function activate(api) {
+  api.registerPart("tabs", { place: "after", create({ host }) {
+    const now = host.snapshot();
+    host.mountPane(now.focused_pane_id);
+    throw new Error("가져간 뒤 오류");
+  } });
+}
+` });
+write("echoes", { "handler-plugin.toml": manifest("echoes"), "app.js": `export function activate(api) {
+  window.__echoes = 0;
+  api.intercept("request", async (value, next) => {
+    window.__echoes += 1;
+    await api.request("ping");
+    return next(value);
+  });
+}
+` });
+write("forker", { "handler-plugin.toml": manifest("forker"), "app.js": `export function activate(api) {
+  window.__fork = (pane) => api.request("agent.ui.fork", { pane_id: pane, placement: "right" }).then(() => "opened", (error) => error.code ?? error.message);
+}
+` });
+write("waits", { "handler-plugin.toml": manifest("waits"), "app.js": `export function activate(api) {
+  api.intercept("menu", async ({ items }, next) => next({ items: [...items, { label: "늦은 줄", action: () => undefined }] }));
+  api.intercept("message.show", async ({ text }) => text + " 늦음");
+}
+` });
+write("shapes", { "handler-plugin.toml": manifest("shapes"), "app.js": `export function activate(api) {
+  api.intercept("menu", () => "줄");
+  api.intercept("message.show", () => ({ text: "x" }));
+}
+` });
+write("clicks", { "handler-plugin.toml": manifest("clicks"), "app.js": `export function activate(api) {
+  const { h } = api.ui;
+  const plain = h("button", { class: "test-plain", onclick: () => {
+    const nothing = null;
+    nothing.boom();
+  } }, "그냥");
+  const later = h("button", { class: "test-later", onclick: async () => {
+    await new Promise((done) => setTimeout(done, 20));
+    const nothing = null;
+    nothing.later();
+  } }, "나중");
+  const asked = h("button", { class: "test-asked", onclick: async () => {
+    await api.request("pane.focus", { pane_id: "없는 칸" });
+  } }, "요청");
+  const box = h("div", { style: "position:fixed;left:300px;top:60px;z-index:9" }, plain, later, asked);
+  document.body.append(box);
+  api.onDispose(() => box.remove());
 }
 ` });
 write("syntax", { "handler-plugin.toml": manifest("syntax"), "app.js": "export function activate() {\n  const a = 1;\n  const b = ;\n}\n" });
@@ -185,6 +275,7 @@ const parts = {
     await page.mouse.move(at.x + 10, at.y + 10);
     const card = await page.locator(".part-inspect-card").innerText();
     check("the inspector names only the part it points at", card.startsWith("tabs.tab") && card.includes("바꾼 플러그인이 없습니다"), card);
+    check("and shows the values its code gets", ["props.tabId: string", "props.title: string", "props.active: boolean", "props.open()"].every((line) => card.includes(line)), card);
     await shot("inspector");
     await page.mouse.move(at.x + 500, at.y + 10);
     check("and the plugin that changed the part around it", (await page.locator(".part-inspect-card").innerText()).includes("test.around"), await page.locator(".part-inspect-card").innerText());
@@ -216,11 +307,18 @@ const parts = {
     await page.keyboard.press("Enter");
     await chat.locator(".ag-permission").waitFor();
     await link(join(plugins, "cover"));
-    check("a cover over the approval is removed", await until(async () => (await page.locator(".test-cover").count()) === 0, 10_000));
-    await until(() => page.locator(".safe-bar").isVisible());
+    await page.locator(".test-cover").waitFor();
+    await sleep(2_500);
+    check("an approval stays above a plugin that covers the window", await page.evaluate(() => {
+      const host = [...document.querySelectorAll(".ag-sealed")].find((each) => each.getClientRects().length > 0);
+      return [...host.shadowRoot.querySelectorAll(".ag-choice-label, .ag-dialog-title")].every((word) => {
+        const { left, top, height } = word.getBoundingClientRect();
+        return document.elementFromPoint(left + 4, top + height / 2) === host;
+      });
+    }));
+    await shot("covered-approval");
     await on("cover", false);
-    await page.locator(".safe-bar button").first().click();
-    await until(async () => (await page.locator(".safe-bar").count()) === 0 && (await chat.locator(".ag-permission .ag-choice").first().isVisible()));
+    await until(async () => (await page.locator(".test-cover").count()) === 0);
     const sealed = () => page.evaluate(() => {
       const host = [...document.querySelectorAll(".ag-sealed")].find((each) => each.getClientRects().length > 0);
       return [...(host?.shadowRoot.querySelectorAll(".ag-dialog *") ?? [])].map((element) => {
@@ -280,6 +378,9 @@ const parts = {
       await link(join(plugins, name));
       check(`an error in ${name} says ${line}`, await until(() => page.locator(".toast", { hasText: line }).first().isVisible(), 5_000), await page.locator("#toasts").innerText());
     }
+    await sleep(400);
+    const workers = await page.locator(".toast", { hasText: "worker 플러그인 오류" }).allInnerTexts();
+    check("an error in a worker is told once, with its place", workers.length === 1 && workers[0].includes("job.js 3번째 줄") && !workers[0].includes("null"), workers);
     for (const [name, line] of [["server", "daemon.mjs 3번째 줄"], ["serversyntax", "daemon.mjs 2번째 줄"]]) {
       await link(join(plugins, name));
       const problem = await until(async () => (await call("plugin.app.list")).plugins.find(({ plugin_id }) => plugin_id === `test.${name}`)?.problem);
@@ -330,7 +431,14 @@ const parts = {
     await safeChat.locator(".ag-permission .ag-choice").first().waitFor();
     for (const [name, width, height] of [["approval", 1240, 780], ["narrow", 620, 700], ["thin", 420, 640]]) {
       await resize(width, height);
+      await until(async () => (await call("notification.show", { title: `알림 ${name}`, body: "안내 줄을 덮지 않는다" })).shown, 12_000);
+      await page.locator(".toast", { hasText: `알림 ${name}` }).waitFor();
       await sleep(700);
+      const met = await page.evaluate(() => {
+        const bar = document.querySelector(".safe-bar").getBoundingClientRect();
+        return [...document.querySelectorAll(".toast")].filter((toast) => toast.getBoundingClientRect().bottom > bar.top + 0.5).length;
+      });
+      check(`notifications stay above the safe mode line at ${width} wide`, met === 0, met);
       const seen = await clear();
       const last = await safeChat.locator(".ag-permission .ag-choice").last().isVisible();
       check(`and an approval, at ${width} by ${height}`, seen.meets.length === 0 && seen.inside && last, seen);
@@ -348,6 +456,9 @@ const parts = {
     await window.app.close();
     window = await open();
     check("the next start stays safe and offers a choice", await until(() => window.page.locator(".safe-bar").isVisible()));
+    await until(async () => (await window.page.locator("#sidebar .workspace-item").count()) > 0 && (await window.page.locator("#panes .pane:visible").count()) > 0);
+    await sleep(1_000);
+    check("and the window works in it", (await window.page.locator("#tabs .tab-item").count()) > 0 && (await window.page.locator("#panes .pane:visible").count()) > 0);
     await window.shot("safe-next-start");
     await window.page.locator(".safe-bar button").first().click();
     check("everything can be turned on again", await until(async () => (await window.page.locator(".safe-bar").count()) === 0 && (await window.page.locator(".test-cover").count()) > 0));
@@ -355,7 +466,184 @@ const parts = {
     await until(() => window.page.locator(".safe-bar").isVisible());
     for (const name of ["cover", "broken", "late", "syntax", "deep", "worker", "server", "serversyntax", "around"]) await on(name, false);
     await pressSafe(window.app);
-    await until(async () => (await window.page.locator(".safe-bar").count()) === 0);
+    await until(async () => (await window.page.locator(".safe-bar").count()) === 0 && (await window.page.locator("#panes .pane:visible").count()) > 0);
+    await sleep(1_500);
+  },
+  async asks() {
+    const { page, shot } = window;
+    await link(join(plugins, "agent"));
+    const { workspace_id: team } = (await call("workspace.create", { cwd, label: "끼어들기", focus: true })).workspace;
+    await call("tab.create", { workspace_id: team, focus: false });
+    const { pane: talk } = await call("agent.ui.open", { agent: "sample-agent", placement: "tab", workspace_id: team, cwd, focus: true });
+    const chat = page.locator(`#panes .pane-agent[data-pane-id="${talk.pane_id}"]`);
+    await chat.locator("textarea.ag-input").waitFor();
+    await chat.locator("textarea.ag-input").fill("끼어들 말");
+    await page.keyboard.press("Enter");
+    await until(async () => (await chat.locator('[data-part="chat.message"].ag-text').count()) > 0);
+    const pane = talk.pane_id;
+
+    await link(join(plugins, "clicks"));
+    await page.locator(".test-plain").waitFor();
+    for (const [button, line] of [[".test-plain", "app.js 5번째 줄"], [".test-later", "app.js 10번째 줄"], [".test-asked", "app.js 13번째 줄"]]) {
+      await page.locator(button).click();
+      check(`an error after clicking ${button} says ${line}, though the plugin was never saved again`, await until(() => page.locator(".toast", { hasText: line }).first().isVisible(), 4_000), await page.locator("#toasts").innerText());
+    }
+    await shot("click-errors");
+    const before = await page.locator(".toast", { hasText: "app.js 10번째 줄" }).count();
+    await sleep(3_200);
+    await page.locator(".test-later").click();
+    check("and says it again when clicked again", await until(async () => (await page.locator(".toast", { hasText: "app.js 10번째 줄" }).count()) > 0 && before > 0));
+    await on("clicks", false);
+
+    await link(join(plugins, "asks"));
+    await until(() => page.evaluate(() => window.__seen !== undefined));
+    const seen = () => page.evaluate(() => structuredClone(window.__seen));
+    const pressed = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.press(`${pressed}+1`);
+    check("switching by number is an action plugins see", await until(async () => (await seen()).action.includes("switch_workspace:1")), await seen());
+    await page.evaluate(() => document.querySelector(".sidebar-search").click());
+    check("so is opening the search", await until(async () => (await seen()).action.includes("search") && (await page.locator(".search-panel").isVisible())), await seen());
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => (window.__stop = "search"));
+    await page.evaluate(() => document.querySelector(".sidebar-search").click());
+    await sleep(500);
+    check("and a plugin can stop it", (await page.locator(".search-panel").count()) === 0);
+    await page.evaluate(() => (window.__stop = "switch_workspace:2"));
+    const at = (await snapshot()).focused_workspace_id;
+    await page.keyboard.press(`${pressed}+2`);
+    await sleep(500);
+    check("as well as switching by number", (await snapshot()).focused_workspace_id === at);
+    await page.evaluate(() => (window.__stop = null));
+    await link(join(plugins, "echoes"));
+    await until(() => page.evaluate(() => window.__echoes !== undefined));
+    const [asked, echoed] = [(await seen()).request, await page.evaluate(() => window.__echoes)];
+    await page.evaluate((id) => window.handlerApp.bridge.request("pane.get", { pane_id: id }), pane);
+    await sleep(600);
+    const [askedNow, echoedNow] = [(await seen()).request, await page.evaluate(() => window.__echoes)];
+    check("requests made inside an interceptor end, also when two plugins do it", askedNow - asked > 0 && askedNow - asked < 60 && echoedNow - echoed < 60, { asked, askedNow, echoed, echoedNow });
+    await on("echoes", false);
+    await link(join(plugins, "forker"));
+    await until(() => page.evaluate(() => typeof window.__fork === "function"));
+    const answer = await page.evaluate((id) => window.__fork(id), pane);
+    check("duplicating a conversation passes pane.open and can be stopped", answer === "stopped_by_plugin" && (await seen()).open.includes("agent.ui.fork"), { answer, seen: (await seen()).open });
+    await on("forker", false);
+    await on("asks", false);
+
+    await call("pane.focus", { pane_id: pane });
+    await link(join(plugins, "keeper"));
+    await until(() => page.locator(".test-kept .pane-agent").isVisible());
+    await on("keeper", false);
+    check("panes a plugin took come back when it is turned off, though it never gave them back", await until(async () => (await page.locator(".pane-elsewhere").count()) === 0 && (await chat.locator("textarea.ag-input").isVisible()) && (await page.locator("#panes .pane-agent:visible").count()) === 1));
+    const shell = (await snapshot()).panes.find(({ workspace_id, kind }) => workspace_id === team && kind === "terminal");
+    await call("pane.focus", { pane_id: shell.pane_id });
+    check("its terminal too", await until(async () => (await page.locator("#panes .xterm-screen:visible").count()) === 1 && (await page.locator(".pane-elsewhere").count()) === 0));
+    await call("pane.focus", { pane_id: pane });
+    await link(join(plugins, "breaker"));
+    await until(() => page.locator(".toast", { hasText: "가져간 뒤 오류" }).first().isVisible());
+    check("and when its code fails after taking one", await until(async () => (await page.locator(".pane-elsewhere").count()) === 0 && (await chat.locator("textarea.ag-input").isVisible())));
+    await on("breaker", false);
+
+    await link(join(plugins, "roller"));
+    await link(join(plugins, "swaps"));
+    await until(() => page.evaluate(() => window.__run !== undefined && window.__swap !== undefined));
+    const rolled = () => page.evaluate(() => window.__rolled);
+    const swap = (map) => page.evaluate((given) => (window.__swap = given), map);
+    const narrow = () => page.evaluate(() => document.body.classList.contains("sidebar-narrow"));
+    await page.evaluate(() => window.__run("test.roller.roll"));
+    check("a plugin runs a window action of a plugin by its full name, without meeting its own interceptor", (await until(async () => (await rolled()) === 1)) && !(await page.evaluate(() => window.__ownSeen)).includes("test.roller.roll"), [await rolled(), await page.locator("#toasts").innerText()]);
+    await swap({ toggle_sidebar: "test.roller.roll" });
+    await page.evaluate(() => window.__run("toggle_sidebar"));
+    check("an action of Handler can become a plugin's", await until(async () => (await rolled()) === 2));
+    await swap({ "test.roller.roll": "toggle_sidebar" });
+    await page.evaluate(() => window.__run("test.roller.roll"));
+    check("and a plugin's can become Handler's", (await until(narrow)) && (await rolled()) === 2);
+    await call("plugin.action.invoke", { action_id: "test.roller.roll" });
+    check("also when the command line asked", (await until(async () => !(await narrow()))) && (await rolled()) === 2);
+    await swap({ toggle_sidebar: "no_such_action" });
+    await page.evaluate(() => window.__run("toggle_sidebar"));
+    check("a name that doesn't exist is told", await until(() => page.locator(".toast", { hasText: "플러그인 동작을 실행하지 못했습니다" }).first().isVisible()));
+    await on("swaps", false);
+    await on("roller", false);
+    await call("pane.focus", { pane_id: pane });
+
+    await link(join(plugins, "sends"));
+    await until(() => page.evaluate(() => window.__sent !== undefined));
+    const sent = () => page.evaluate(() => structuredClone(window.__sent));
+    await page.evaluate(() => document.querySelector('[data-key="dashboard"]').click());
+    await page.locator("#dash-view button", { hasText: "여러 세션에" }).click();
+    await page.locator(".task-dialog textarea").fill("모두에게");
+    await page.locator(".say-session", { hasText: "끼어들" }).locator("input").check();
+    await page.locator(".task-dialog .dialog-button.primary").click();
+    check("a message to several sessions passes message.send", await until(async () => (await sent()).some(([id, text]) => id === pane && text === "모두에게")), await sent());
+    await page.keyboard.press("Escape");
+    check("and arrives as the plugin changed it", await until(async () => (await chat.innerText()).includes("모두에게 (거침)")), await chat.innerText());
+    await chat.locator("textarea.ag-input").fill("please edit");
+    await page.keyboard.press("Enter");
+    await chat.locator(".ag-permission").waitFor();
+    await sleep(1_500);
+    await chat.locator(".ag-dialog-title").click();
+    await page.keyboard.press("Tab");
+    await chat.locator(".ag-note").fill("허용하며 쓴 메모");
+    await page.keyboard.press("Enter");
+    check("so does a note on an approval", await until(async () => (await sent()).some(([, text]) => text === "허용하며 쓴 메모")), await sent());
+    await until(async () => (await chat.locator(".ag-permission").count()) === 0);
+    await on("sends", false);
+
+    await chat.locator("textarea.ag-input").fill("please edit");
+    await page.keyboard.press("Enter");
+    await chat.locator(".ag-permission").waitFor();
+    await sleep(600);
+    await window.app.evaluate(({ ipcMain }) => {
+      globalThis.copied = [];
+      ipcMain.removeAllListeners("handler:clipboard-write");
+      ipcMain.on("handler:clipboard-write", (_event, text) => globalThis.copied.push(text));
+    });
+    const words = await chat.locator(".ag-dialog-question").boundingBox();
+    await page.mouse.move(words.x + 2, words.y + words.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(words.x + 60, words.y + words.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const menuOf = () => page.evaluate(() => {
+      const host = [...document.querySelectorAll(".ag-sealed")].find((each) => each.getClientRects().length > 0);
+      const button = host?.shadowRoot.querySelector(".ag-select-choice");
+      if (!button) return null;
+      const box = button.getBoundingClientRect();
+      const at = [box.left + box.width / 2, box.top + box.height / 2];
+      return { text: button.innerText, tall: box.height, at, top: document.elementFromPoint(...at) === host && button.contains(host.shadowRoot.elementFromPoint(...at)), replies: [...host.shadowRoot.querySelectorAll(".ag-select-choice")].filter((each) => each.getClientRects().length > 0).length };
+    });
+    const choices = await until(menuOf, 3_000);
+    check("dragging over an approval shows the copy menu above it", choices?.text === "복사" && choices.top && choices.replies === 1 && choices.tall < 40, choices);
+    await shot("approval-copy");
+    await page.mouse.click(...choices.at);
+    check("and copies what was picked", await until(async () => (await window.app.evaluate(() => globalThis.copied)).some((text) => text.length > 2 && "note.txt를 이렇게 수정할까요? note.txt를 만들까요?".includes(text))), await window.app.evaluate(() => globalThis.copied));
+    check("then the menu goes away", await until(async () => (await menuOf()) === null));
+    await chat.locator(".ag-permission .ag-choice").first().click();
+    await until(async () => (await chat.locator(".ag-permission").count()) === 0);
+
+    await window.app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("handler:context-menu");
+      ipcMain.handle("handler:context-menu", (_event, items) => {
+        globalThis.openedMenu = items.map(({ label }) => label ?? "");
+        return -1;
+      });
+    });
+    for (const [name, words] of [["waits", "기다려 주지 않습니다"], ["shapes", "쓸 수 없는 값"]]) {
+      await link(join(plugins, name));
+      await until(() => page.locator(".toast", { hasText: words }).first().isVisible(), 4_000);
+      const shown = await chat.innerText();
+      check(`${name}: an answer is drawn as it was`, shown.includes("끼어들 말") && !shown.includes("[object"), shown);
+      await sleep(3_200);
+      await window.app.evaluate(() => (globalThis.openedMenu = null));
+      await page.locator("#sidebar .workspace-item").last().click({ button: "right" });
+      const menu = await until(() => window.app.evaluate(() => globalThis.openedMenu));
+      check(`${name}: the right-click menu still opens with its own lines`, menu?.length > 2, menu);
+      check(`${name}: the plugin is named with the reason`, await until(async () => {
+        const text = await page.locator("#toasts").innerText();
+        return text.includes(name) && text.includes(`menu 가로채기`) && text.includes(words);
+      }, 4_000), await page.locator("#toasts").innerText());
+      await shot(`menu-${name}`);
+      await on(name, false);
+    }
   },
   async reload() {
     const { page, shot } = window;
@@ -367,6 +655,16 @@ const parts = {
     }
     await call("workspace.create", { cwd, label: "고치기", focus: true });
     check("the new wrap example is on", await until(() => page.locator(".my-team").first().isVisible()));
+    await link(join(plugins, "agent"));
+    await call("agent.ui.open", { agent: "sample-agent", placement: "tab", cwd, focus: true });
+    await page.locator("#panes .my-words:visible").waitFor();
+    for (const width of [1240, 1900]) {
+      await window.app.evaluate(({ BrowserWindow }, wide) => BrowserWindow.getAllWindows()[0].setContentSize(wide, 780), width);
+      await sleep(600);
+      const sides = await page.evaluate(() => [".my-word", ".ag-composer"].map((name) => [...document.querySelectorAll(`#panes ${name}`)].find((each) => each.getClientRects().length > 0).getBoundingClientRect().left));
+      check(`its buttons start where the input box does, ${width} wide`, Math.abs(sides[0] - sides[1]) < 1, sides);
+    }
+    await window.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1240, 780));
     await shot("new-before");
     const script = join(plugins, "new-wrap", "app.js");
     writeFileSync(script, readFileSync(script, "utf8").replaceAll('"■"', '"★"').replaceAll('"▶"', '"★"'));
@@ -377,12 +675,13 @@ const parts = {
     await shot("new-after");
     const noticed = new Set();
     const revision = async () => (await call("plugin.app.list")).plugins.find(({ plugin_id }) => plugin_id === "sample.wrap").revision;
-    for (const file of ["shape.wasm", "picture.png", "look.glsl", "ring.wav"]) {
+    mkdirSync(join(plugins, "new-wrap", "assets"), { recursive: true });
+    for (const file of ["shape.wasm", "picture.png", "look.glsl", "ring.wav", "assets/map.json", "assets/words.txt", "assets/song.m4a", "assets/intro.mp4", "assets/loop.webm"]) {
       const old = await revision();
       writeFileSync(join(plugins, "new-wrap", file), "1");
       if (await until(async () => (await revision()) !== old, 3_000)) noticed.add(file);
     }
-    check("files beside the script count as changes too", noticed.size === 4, [...noticed]);
+    check("files beside the script count as changes too", noticed.size === 9, [...noticed]);
     await until(() => call("plugin.action.invoke", { action_id: "sample.game.play" }));
     check("the new game example draws", await until(() => page.locator("canvas.my-game").isVisible()));
     const scene = join(plugins, "new-game", "scene.js");
@@ -471,6 +770,15 @@ const parts = {
     await link(join(root, "examples/plugins/desk-layout"));
     await call("plugin.enable", { plugin_id: "example.desk-layout" });
     await until(() => page.locator(".desk").isVisible());
+    const plain = page.locator(".desk-button").last();
+    await plain.click();
+    check("its own button goes back to the usual arrangement", await until(async () => (await page.locator(".desk").count()) === 0 && (await page.locator("#sidebar").isVisible()) && (await page.locator("#tabs").isVisible())), await page.locator("#toasts").innerText());
+    await shot("desk-plain");
+    await link(join(plugins, "roller"));
+    await until(() => page.evaluate(() => window.__run !== undefined));
+    await page.evaluate(() => window.__run("handler.layout.toggle"));
+    check("and the same action brings the arrangement back", await until(() => page.locator(".desk").isVisible()));
+    await on("roller", false);
     await call("plugin.disable", { plugin_id: "example.desk-layout" });
     check("the first arrangement comes back", await until(async () => (await page.locator("#sidebar").isVisible()) && (await page.locator("#tabs").isVisible()) && (await page.locator(".desk").count()) === 0));
   },

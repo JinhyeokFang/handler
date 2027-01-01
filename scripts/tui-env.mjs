@@ -12,7 +12,7 @@ export async function tuiEnv(name, more = {}) {
   const { GraphicsReader } = await import("@handler/shared/kitty");
   const { startMockAnthropic } = await import("./mock-anthropic.mjs");
   const mock = await startMockAnthropic();
-  Object.assign(process.env, { ANTHROPIC_BASE_URL: mock.url, ANTHROPIC_API_KEY: "sk-mock", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...more });
+  Object.assign(process.env, { ANTHROPIC_BASE_URL: mock.url, ANTHROPIC_API_KEY: "sk-mock", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(typeof more === "function" ? more(env) : more) });
   await env.shared.ensureDaemon();
   const opened = [];
   const shots = process.env.TUI_SHOTS ?? join(env.root, ".tmp", "dev-tui", "shots");

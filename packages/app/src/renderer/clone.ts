@@ -1,9 +1,11 @@
 import { nameOf } from "@handler/shared/talk/home";
-import { canFork } from "@handler/shared/agent-names";
+import { paneCan } from "@handler/shared/agent-features";
+import { agentDisplayName } from "@handler/shared/agent-names";
 import { tr } from "@handler/shared/i18n";
 import type { AgentUiForkedResult, AgentUiForkInfo, AgentUiForkInfoResult, AgentUiForkPlacement } from "@handler/shared";
 import { errorText } from "./kit/call.js";
 import { bridge } from "./bridge.js";
+import { passedText } from "./message-send.js";
 import { ICONS, iconElement } from "./icons.js";
 import { h, layerOfKind, pushLayer, showToast } from "./layers.js";
 import { patch } from "./patch.js";
@@ -39,14 +41,11 @@ function toast(title: string, body: string | null): void {
 }
 
 export function canClonePane(paneId: string | null | undefined): paneId is string {
-  const pane = store.pane(paneId);
-  return pane?.kind === "agent" && canFork(pane.agent);
+  return paneCan(store.pane(paneId), "fork");
 }
 
-export function isClaudePane(paneId: string | null | undefined): boolean {
-  const pane = store.pane(paneId);
-  return pane?.kind === "agent" && (pane.agent ?? "claude") === "claude";
-}
+export const canMovePane = (paneId: string | null | undefined): boolean => paneCan(store.pane(paneId), "move");
+export const canCloneFrom = (paneId: string | null | undefined): boolean => paneCan(store.pane(paneId), "forkAt");
 
 export async function cloneSession(request: CloneRequest): Promise<boolean> {
   try {
@@ -55,7 +54,7 @@ export async function cloneSession(request: CloneRequest): Promise<boolean> {
       placement: request.placement ?? "right",
       focus: true,
       ...(request.messageUuid ? { message_uuid: request.messageUuid } : {}),
-      ...(request.prompt ? { prompt: request.prompt, typed: true } : {}),
+      ...(request.prompt ? { prompt: await passedText(null, request.prompt), typed: true } : {}),
     })) as unknown as AgentUiForkedResult;
     if (result.info.busy && !request.messageUuid && result.info.left_text.length > 0) toast(tr("window.opened", { label: result.info.label }), tr("window.not_carried_over", { left: result.info.left_text.join(", ") }));
     return true;
@@ -65,13 +64,13 @@ export async function cloneSession(request: CloneRequest): Promise<boolean> {
   }
 }
 
-function describe(info: AgentUiForkInfo, fromMessage: boolean): (HTMLElement | null)[] {
+function describe(info: AgentUiForkInfo, fromMessage: boolean, agent: string): (HTMLElement | null)[] {
   const folder = nameOf(info.cwd);
-  const speaker = info.last?.role === "user" ? tr("window.me") : "Claude";
+  const speaker = info.last?.role === "user" ? tr("window.me") : agent;
   const facts: [string, string][] = [
     [tr("window.new_name"), info.label],
     [tr("window.model"), [info.model ?? tr("window.default"), info.effort].filter(Boolean).join(" · ")],
-    [tr("window.permissions"), PERMISSIONS[info.permission_mode] ?? info.permission_mode],
+    [tr("window.permissions"), info.permission_name ?? PERMISSIONS[info.permission_mode] ?? info.permission_mode],
     [tr("window.folder"), folder],
   ];
   return [
@@ -147,7 +146,7 @@ export function openCloneDialog(request: CloneRequest): void {
       const { info } = (await bridge.request("agent.ui.fork_info", { pane_id: request.paneId, ...(messageUuid ? { message_uuid: messageUuid } : {}) })) as unknown as AgentUiForkInfoResult;
       if (closed || turn !== asked) return;
       name.textContent = info.name;
-      patch(body, describe(info, messageUuid !== null));
+      patch(body, describe(info, messageUuid !== null, agentDisplayName(store.pane(request.paneId)?.agent)));
       ready = true;
       paint();
       if (!panel.contains(document.activeElement) || document.activeElement === panel) buttons[selected]!.focus();

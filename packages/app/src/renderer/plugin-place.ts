@@ -7,6 +7,11 @@ export function spotOf(text: string): { file: string; line: number } | null {
   return found ? { file: decodeURIComponent(found[1]!), line: Number(found[2]) } : null;
 }
 
+export function pluginIn(text: string): string | null {
+  const found = /handler-plugin:\/\/local\/([^/\s]+)\//.exec(text)?.[1];
+  return found === undefined ? null : decodeURIComponent(found);
+}
+
 export function placeAt(url: string, line: number): string | null {
   const spot = line > 0 ? spotOf(`${url}:${line}`) : null;
   return spot && tr("plugins.line_of_file", spot);

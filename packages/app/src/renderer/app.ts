@@ -7,9 +7,9 @@ import type { AgentStatus, EventEnvelope, NotificationEvent, PaneInfo, PopupInfo
 import "./tokens.css";
 import "./style.css";
 import "./title-bar.css";
-import { bridge, onRequest, type ConfigPayload } from "./bridge.js";
+import { bridge, requestFrom, onRequest, type ConfigPayload } from "./bridge.js";
 import { focusedBrowser, initBrowserView } from "./browser-view.js";
-import { focusPane, runAction, runIndexed, setActionHooks, newTab } from "./actions.js";
+import { focusPane, runAction, runChosen, runIndexed, setActionHooks, newTab } from "./actions.js";
 import { copyModeActive, copyModeFinding, copyModeKey, enterCopyMode, exitCopyMode } from "./copymode.js";
 import { comboToBytes, eventCombos, formatCombo, hostKeys, isModifierOnly, matches, matchesCombo, parseCombo, readAsLatin, type Binding, type Combo } from "./keys.js";
 import { closeAllLayers, contextMenu, focusLeft, h, hasModal, initLayers, initToasts, showToast, topLayer } from "./layers.js";
@@ -54,15 +54,15 @@ import { focusedEditor } from "./side/editor.js";
 import { drawTitleBar } from "./title-bar.js";
 import { initThemes, playThemeSound, teamThemeChanged, themeConfigChanged } from "./themes/index.js";
 import { isHeld, isSkipped, unblocked } from "./holds.js";
-import { initSearch, isSearchCommand, openConversation, openSearch, rememberPlace } from "./search.js";
+import { initSearch, isSearchCommand, openConversation, openSearch, showSearch, rememberPlace } from "./search.js";
 import { openSchedules, schedulesChanged } from "./schedules-view.js";
 import { createHandover } from "./handover.js";
-import { innerTarget } from "./approval-box.js";
+import { innerTarget, setApprovalRoom } from "./approval-box.js";
 import { guardApprovals } from "./approval-guard.js";
 import { intercepted, intercepting } from "./intercepts.js";
 import { initLayouts, renderLayout } from "./layouts.js";
 import { initPaneMounts, mountedPaneIds, mountPane, settlePaneMounts } from "./pane-mounts.js";
-import { initPartInspector, stopInspector, toggleInspector } from "./part-inspector.js";
+import { initPartInspector, inspecting, stopInspector, toggleInspector } from "./part-inspector.js";
 import { livePart, onPartsChanged, steadyPart } from "./parts.js";
 import { initSafeMode, toldAlive } from "./safe-mode.js";
 import { mirrorTerminal } from "./terminal-mirror.js";
@@ -669,12 +669,14 @@ function tellActionFailed(actionId: string, error: unknown): void {
   showToast({ title: tr("window.couldnt_run_the_plugin_action"), body: errorText(error), position: store.config.ui.toast.handler.position });
 }
 
+async function startPluginAction(actionId: string, context: InvocationContext | null, from?: string): Promise<void> {
+  const given = context ?? invocationContext("api");
+  if (!(await runAppAction(actionId, given))) await requestFrom(from, "plugin.action.invoke", { action_id: actionId, context: given });
+}
+
 async function runPluginAction(actionId: string, context: InvocationContext): Promise<void> {
   try {
-    await intercepted("action", { id: actionId, context }, async (value) => {
-      const given = value.context ?? context;
-      if (!(await runAppAction(value.id, given))) await bridge.request("plugin.action.invoke", { action_id: value.id, context: given });
-    });
+    await intercepted("action", { id: actionId, context }, (value) => (value.id === actionId ? startPluginAction : runChosen)(value.id, value.context ?? context));
   } catch (error) {
     tellActionFailed(actionId, error);
   }
@@ -686,7 +688,8 @@ async function runAskedAction(logId: string, actionId: string, context: Partial<
   report("running");
   if (!isSearchCommand(actionId) && !isScreenAction(actionId)) closeScreen();
   try {
-    await intercepted("action", { id: actionId, context: { ...invocationContext("api"), ...context } }, async (value) => void (await runAppAction(value.id, value.context ?? { ...invocationContext("api"), ...context })));
+    const given = { ...invocationContext("api"), ...context };
+    await intercepted("action", { id: actionId, context: given }, (value) => (value.id === actionId ? startPluginAction : runChosen)(value.id, value.context ?? given));
     report("succeeded");
   } catch (error) {
     report("failed", errorText(error));
@@ -1222,6 +1225,9 @@ function onCommand(command: string): void {
 
 setActionHooks({
   openHelp,
+  openSearch: showSearch,
+  pluginAction: startPluginAction,
+  actionFailed: tellActionFailed,
   openSettings,
   openGoto,
   openWorktree,
@@ -1353,6 +1359,12 @@ initTabPairs(render);
 initLayouts(render);
 initPartInspector();
 initSafeMode();
+setApprovalRoom((pane) => {
+  const layer = topLayer();
+  if (inspecting() || (layer && !layer.element.contains(pane)) || (store.screen !== null && !currentScreen()?.view.contains(pane))) return false;
+  if (document.fullscreenElement && !document.fullscreenElement.contains(pane)) return false;
+  return !pane.closest("[inert]") && !document.body.classList.contains("pane-dragging") && !pane.querySelector(":scope > .ag-viewer, :scope > .ag-lightbox:not([hidden])");
+});
 guardApprovals();
 onPartsChanged((name) => booted && !name.startsWith("chat.") && name !== "toast" && renderSoon());
 initNewVersion();

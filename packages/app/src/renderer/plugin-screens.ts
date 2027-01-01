@@ -1,7 +1,7 @@
 import { tr } from "@handler/shared/i18n";
 import type { PluginScreen, PluginScreenView } from "@handler/shared/plugin-api";
 import { ICONS } from "./icons.js";
-import { brokenPart, guarded, host, onPluginScreensChanged, pluginScreens, reportPluginError } from "./plugin-host.js";
+import { brokenPart, guarded, hostFor, onPluginScreensChanged, pluginScreens, reportPluginError } from "./plugin-host.js";
 import { closeScreen, dismissScreen, forgetScreen, openScreen, registerScreen } from "./screens.js";
 import { store, type PluginScreenName } from "./store.js";
 import "./plugin-screens.css";
@@ -33,10 +33,12 @@ export function screenNameOf(key: string): PluginScreenName {
 
 function viewOf(key: string, entry: Shown, pluginId: string): PluginScreenView {
   if (entry.view) return entry.view;
+  const { host, release } = hostFor(pluginId);
   let made: PluginScreenView;
   try {
-    made = entry.screen.create({ host: host(), saved: saved.get(key) ?? null, close: closeScreen });
+    made = entry.screen.create({ host, saved: saved.get(key) ?? null, close: closeScreen });
   } catch (error) {
+    release();
     reportPluginError(pluginId, `screen ${entry.screen.id}`, error);
     made = { element: brokenPart(tr("plugins.a_plugin_error_occurred_while_opening", { detail: error instanceof Error ? error.message : String(error) })) };
   }

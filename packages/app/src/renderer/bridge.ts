@@ -120,7 +120,7 @@ export interface HandlerBridge {
   dropPictures(names: string[]): Promise<void>;
   sweepPictures(used: string[]): Promise<void>;
   readSheet(path: string, sheet: number): Promise<{ sheets: string[]; sheet: string; rows: string[][]; truncated: boolean } | { error: string }>;
-  setSafeMode(on: boolean): void;
+  setSafeMode(on: boolean, reason?: "covered"): void;
   pluginsStarting(): void;
   pluginsStarted(): void;
   setMenuBar(menus: { id: string; label: string; key: string | null }[]): void;
@@ -155,7 +155,7 @@ type RequestListener = (method: string, params: Record<string, unknown> | undefi
 
 const FOCUSING = new Set(["pane.focus", "tab.focus", "workspace.focus"]);
 const ANSWERS = new Set(["agent.ui.respond", "agent.ui.trust"]);
-const OPENING = new Set(["workspace.create", "tab.create", "tab.reopen", "pane.split", "agent.ui.open", "plugin.pane.open", "popup.open", "worktree.create", "worktree.open"]);
+const OPENING = new Set(["workspace.create", "tab.create", "tab.reopen", "pane.split", "agent.ui.open", "agent.ui.fork", "plugin.pane.open", "popup.open", "worktree.create", "worktree.open"]);
 const requestListeners = new Set<RequestListener>();
 
 function answered(given: unknown, method: string): Promise<ResponseResult> {
@@ -165,23 +165,25 @@ function answered(given: unknown, method: string): Promise<ResponseResult> {
   });
 }
 
-function send(method: string, params: Record<string, unknown> = {}): Promise<ResponseResult> {
+function send(method: string, params: Record<string, unknown> = {}, from?: string): Promise<ResponseResult> {
   const last = (value: { method: string; params: Record<string, unknown> }) => window.handler.request(value.method, value.params);
   if (ANSWERS.has(method) || !(intercepting("request") || (intercepting("pane.open") && OPENING.has(method)))) return last({ method, params });
-  const open = (value: { method: string; params: Record<string, unknown> }) => (OPENING.has(value.method) ? intercepted("pane.open", value, last) : last(value));
-  return answered(intercepted("request", { method, params }, open), method);
+  const open = (value: { method: string; params: Record<string, unknown> }) => (OPENING.has(value.method) ? intercepted("pane.open", value, last, from) : last(value));
+  return answered(intercepted("request", { method, params }, open, from), method);
 }
 
 export function onRequest(listener: RequestListener): void {
   requestListeners.add(listener);
 }
 
+export function requestFrom(from: string | undefined, method: string, params?: Record<string, unknown>): Promise<ResponseResult> {
+  if (FOCUSING.has(method) && !leads()) window.handler.leadWindows();
+  const answer = send(method, params, from);
+  for (const listener of requestListeners) listener(method, params, answer);
+  return answer;
+}
+
 export const bridge: HandlerBridge = {
   ...window.handler,
-  request(method, params) {
-    if (FOCUSING.has(method) && !leads()) window.handler.leadWindows();
-    const answer = send(method, params);
-    for (const listener of requestListeners) listener(method, params, answer);
-    return answer;
-  },
+  request: (method, params) => requestFrom(undefined, method, params),
 };

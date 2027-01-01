@@ -98,7 +98,7 @@ export function expose(prefix: string): void {
     readPicture: (name: string) => invoke("read-picture", name),
     dropPictures: (names: string[]) => invoke("drop-pictures", names),
     sweepPictures: (used: string[]) => invoke("sweep-pictures", used),
-    setSafeMode: (on: boolean) => send("safe-mode", on),
+    setSafeMode: (on: boolean, reason?: "covered") => send("safe-mode", on, reason),
     pluginsStarting: () => send("plugins-starting"),
     pluginsStarted: () => send("plugins-started"),
     setMenuBar: (menus: unknown[]) => send("menu-bar-items", menus),

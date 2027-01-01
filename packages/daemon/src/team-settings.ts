@@ -3,10 +3,13 @@ import { tr } from "@handler/shared/i18n";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { TEAM_COLORS, type TeamSettings } from "@handler/shared";
+import { options } from "./options.js";
 import { ApiFailure } from "./state.js";
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const PERMISSION_MODES = ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"];
+const MAX_CHOICE = 100;
+const AGENT_CHOICES = ["model", "effort", "permission_mode"] as const;
 const MAX_ICON = 8;
 const MAX_THEME_ID = 200;
 const MAX_INSTRUCTIONS = 20_000;
@@ -44,9 +47,10 @@ const READERS: { [K in keyof TeamSettings]-?: (value: unknown) => TeamSettings[K
     if (!isAbsolute(path) || !isDirectory(path)) invalid(tr("settings.no_such_folder", { path }));
     return path;
   },
+  agent: (value) => text("agent", value, 40) || undefined,
   model: (value) => text("model", value, 200) || undefined,
-  effort: (value) => oneOf("effort", value, EFFORTS) as TeamSettings["effort"],
-  permission_mode: (value) => oneOf("permission_mode", value, PERMISSION_MODES) as TeamSettings["permission_mode"],
+  effort: (value) => text("effort", value, MAX_CHOICE) || undefined,
+  permission_mode: (value) => text("permission_mode", value, MAX_CHOICE) || undefined,
   instructions: (value) => text("instructions", value, MAX_INSTRUCTIONS) || undefined,
   theme: (value) => {
     if (!Array.isArray(value)) invalid(tr("settings.must_be_a_list", { key: "theme" }));
@@ -72,7 +76,17 @@ export function patchTeamSettings(current: TeamSettings, patch: Record<string, u
     if (parsed === undefined) delete next[key];
     else next[key] = parsed;
   }
-  return next as TeamSettings;
+  const own = options().agents.default;
+  if (!next.agent && own !== "claude" && AGENT_CHOICES.some((key) => patch[key])) {
+    next.agent = own;
+    for (const key of AGENT_CHOICES) if (!patch[key]) delete next[key];
+  }
+  const settings = next as TeamSettings;
+  if ((settings.agent ?? options().agents.default) === "claude") {
+    if ("effort" in patch && settings.effort) oneOf("effort", settings.effort, EFFORTS);
+    if ("permission_mode" in patch && settings.permission_mode) oneOf("permission_mode", settings.permission_mode, PERMISSION_MODES);
+  }
+  return settings;
 }
 
 export function teamFolder(settings: TeamSettings): string | null {

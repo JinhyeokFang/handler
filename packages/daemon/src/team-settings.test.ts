@@ -8,6 +8,7 @@ import { emptyLaunch } from "./agent/runtime/claude-args.js";
 import { withNewPaneDefaults } from "./agent/runtime/host.js";
 import { captureSession, parseSnapshot, restoreSession } from "./persist.js";
 import { SessionState } from "./state.js";
+import { options, setOptions } from "./options.js";
 import { addTeamSetting, patchTeamSettings, teamFolder } from "./team-settings.js";
 
 test("workspace settings change only the given values, and null and empty text clear them", () => {
@@ -70,4 +71,16 @@ test("a workspace keeps its own themes, and an empty list is the plain look", ()
   assert.deepEqual(patchTeamSettings(worn, { theme: [] }), { theme: [] });
   assert.deepEqual(patchTeamSettings(worn, { theme: null }), {});
   assert.throws(() => patchTeamSettings({}, { theme: "paper" }));
+});
+
+test("a model chosen for a workspace belongs to one agent", () => {
+  const before = options();
+  try {
+    setOptions({ ...before, agents: { ...before.agents, default: "codex" } });
+    assert.deepEqual(patchTeamSettings({ model: "opus", effort: "max" }, { model: "gpt" }), { agent: "codex", model: "gpt" });
+    assert.deepEqual(patchTeamSettings({ model: "opus" }, { color: "blue" }), { model: "opus", color: "blue" });
+    assert.deepEqual(patchTeamSettings({ agent: "gemini", model: "deep" }, { effort: "high" }), { agent: "gemini", model: "deep", effort: "high" });
+  } finally {
+    setOptions(before);
+  }
 });

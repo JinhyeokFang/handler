@@ -7,8 +7,8 @@ import { errorText } from "./kit/call.js";
 import { openFile, openSide } from "./side/side.js";
 import { folderFor } from "./side/tab.js";
 import { CORE_PARTS } from "./core-parts.js";
-import { chooseAction } from "./actions.js";
-import { bridge } from "./bridge.js";
+import { chooseAction, runAction } from "./actions.js";
+import { bridge, requestFrom } from "./bridge.js";
 import { addIntercept, onInterceptFailed } from "./intercepts.js";
 import { registerLayout } from "./layouts.js";
 import { setMenuBar } from "./menu-bar.js";
@@ -20,14 +20,15 @@ import { shortenHome } from "./home.js";
 import { iconElement } from "./icons.js";
 import { contextMenu, h, promptDialog, pushLayer, showToast } from "./layers.js";
 import { on, patch } from "./patch.js";
-import { host, menuItems, pluginWorkChanged, registerAppAction, registerPluginDashboardPage, registerPluginNewTaskOption, registerPluginScreen, registerPluginSearch, registerPluginSection, registerPluginSide, registerPluginTabMenu, registerPluginTalkLine, registerPluginTaskSection, registerPluginTeamField, registerPluginClaudeProfiles, registerPluginSettingsPage, registerPluginTeamRecords, registerPluginTeamWork, registerPluginTextMenu, registerPluginView, registerPluginWaiting, forgetFault, onPluginFault, pluginFault, reportPluginError, setPluginBadge, setPluginEntries, setPluginStatus, setTabBarItem } from "./plugin-host.js";
+import { host, menuItems, pluginWorkChanged, registerAppAction, registerPluginDashboardPage, registerPluginNewTaskOption, registerPluginScreen, registerPluginSearch, registerPluginSection, registerPluginSide, registerPluginTabMenu, registerPluginTalkLine, registerPluginTaskSection, registerPluginTeamField, registerPluginAgentProfiles, registerPluginSettingsPage, registerPluginTeamRecords, registerPluginTeamWork, registerPluginTextMenu, registerPluginView, registerPluginWaiting, forgetFault, onPluginFault, pluginFault, reportPluginError, setPluginBadge, setPluginEntries, setPluginHost, setPluginStatus, setTabBarItem } from "./plugin-host.js";
 import { openDashboard } from "./dashboard.js";
 import * as parts from "./plugin-parts.js";
 import { iconMarkup, openPluginScreen, togglePluginScreen } from "./plugin-screens.js";
-import { placeAt } from "./plugin-place.js";
+import { blamed, blaming } from "./plugin-blame.js";
+import { placeAt, pluginIn } from "./plugin-place.js";
 import { prefs } from "./prefs.js";
 import { closeScreen } from "./screens.js";
-import { openConversation, openSearch } from "./search.js";
+import { openConversation } from "./search.js";
 import { isSeen, onSeen } from "./seen.js";
 import { openSettingsPage } from "./settings/index.js";
 import { store } from "./store.js";
@@ -55,8 +56,8 @@ const problems = new Map<string, string>();
 const turns = new Map<string, number>();
 let pluginEvents = new Set<string>();
 const services = new PluginServices((owner, error) => reportPluginError(owner, "service", error));
-const toldFaults = new Map<string, string>();
-const LOUD = /^(part|layout|intercept|service|worker)/;
+const AGAIN_MS = 3_000;
+const toldFaults = new Map<string, Map<string, number>>();
 const daemonProblems = new Map<string, string>();
 let changed: Dispose = () => undefined;
 let syncing: Promise<void> | null = null;
@@ -93,12 +94,25 @@ function syntaxPlace(url: string): Promise<string | null> {
 
 window.addEventListener("error", (event) => {
   if (probing) return;
-  const plugin = /^handler-plugin:\/\/[^/]+\/([^/]+)\//.exec(event.filename)?.[1];
-  if (plugin) reportPluginError(decodeURIComponent(plugin), "uncaught error", event.error);
+  const plugin = pluginIn(event.filename);
+  if (plugin) reportPluginError(plugin, "uncaught error", event.error ?? new Error(event.message), placeAt(event.filename, event.lineno));
+});
+
+window.addEventListener("unhandledrejection", ({ reason }) => {
+  const blame = blamed(reason);
+  if (blame) reportPluginError(blame.owner, "uncaught rejection", new Error(errorText(reason), { cause: reason }), blame.place);
 });
 
 function urlOf(entry: PluginAppEntry, file: string): string {
   return `handler-plugin://local/${encodeURIComponent(entry.plugin_id)}/${encodeURIComponent(entry.revision)}/${file.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+function owned<T extends { dispose(): void }>(plugin: Active, one: T): T {
+  return Object.assign(one, { dispose: track(plugin, one.dispose) });
+}
+
+function requestOf(id: string): HostApi["bridge"]["request"] {
+  return (method, params) => blaming(id, () => requestFrom(id, method, params));
 }
 
 function hostOf(plugin: Active): HostApi {
@@ -114,9 +128,12 @@ function hostOf(plugin: Active): HostApi {
     };
   return {
     ...shared,
+    mountPane: (paneId) => owned(plugin, shared.mountPane(paneId)),
+    mirrorTerminal: (paneId, options) => owned(plugin, shared.mirrorTerminal(paneId, options)),
     onSnapshot: (listener) => track(plugin, shared.onSnapshot(safely("onSnapshot", listener))),
     bridge: {
       ...shared.bridge,
+      request: requestOf(plugin.entry.plugin_id),
       onEvent: (listener) => track(plugin, shared.bridge.onEvent(safely("onEvent", listener))),
       onReconnect: (listener) => track(plugin, shared.bridge.onReconnect(() => safely("onReconnect", listener)(undefined))),
     },
@@ -188,7 +205,7 @@ function uiOf(plugin: Active): PluginUi {
     },
     openTab: async (entrypoint, params = {}, workspaceId = null) => {
       const workspace = workspaceId ?? teamInView()?.workspace_id;
-      await bridge.request("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspace, focus: true, params, folder: folderFor(store.snapshot, workspace) });
+      await requestOf(id)("plugin.pane.open", { plugin_id: id, entrypoint, placement: "tab", workspace_id: workspace, focus: true, params, folder: folderFor(store.snapshot, workspace) });
     },
     openConversation: (sessionId, cwd = null) => openConversation(sessionId, cwd),
     openSettings: () => openSettingsPage("plugins", undefined, plugin.entry.name),
@@ -215,17 +232,16 @@ function track(plugin: Active, dispose: () => unknown): Dispose {
   return once;
 }
 
-function toastError(error: unknown): void {
-  showToast({ title: tr("window.couldnt_run_the_plugin_action"), body: errorText(error), position: store.config.ui.toast.handler.position });
-}
-
 function apiOf(plugin: Active): PluginApi {
   const id = plugin.entry.plugin_id;
+  const ask = requestOf(id);
+  const own = hostOf(plugin);
+  setPluginHost(id, own);
   return {
     id,
     language: language(),
     t: translator(() => plugin.entry.messages ?? {}),
-    host: hostOf(plugin),
+    host: own,
     ui: uiOf(plugin),
     settings: {
       get: <T extends PluginSettingValue>(key: string) => plugin.settings[key] as T,
@@ -244,7 +260,10 @@ function apiOf(plugin: Active): PluginApi {
       worker: (file) => {
         const source = URL.createObjectURL(new Blob([`import ${JSON.stringify(urlOf(plugin.entry, file))};`], { type: "text/javascript" }));
         const worker = new Worker(source, { type: "module", name: `${id} ${file}` });
-        worker.addEventListener("error", (event) => reportPluginError(id, `worker ${file}`, event.error ?? new Error(event.message || tr("plugins.the_worker_failed", { file })), placeAt(event.filename, event.lineno)));
+        worker.addEventListener("error", (event) => {
+          event.preventDefault();
+          reportPluginError(id, `worker ${file}`, event.error ?? new Error(event.message || tr("plugins.the_worker_failed", { file })), placeAt(event.filename, event.lineno));
+        });
         track(plugin, () => {
           worker.terminate();
           URL.revokeObjectURL(source);
@@ -258,10 +277,10 @@ function apiOf(plugin: Active): PluginApi {
       configListeners.add(run);
       return track(plugin, () => configListeners.delete(run));
     },
-    request: async <T>(method: string, params: Record<string, unknown> = {}) => (await bridge.request(method, params)) as unknown as T,
-    call: async <T>(method: string, params: unknown = {}) => ((await bridge.request(`ext.${id}.${method}`, params as Record<string, unknown>)) as unknown as { result: T }).result,
+    request: async <T>(method: string, params: Record<string, unknown> = {}) => (await ask(method, params)) as unknown as T,
+    call: async <T>(method: string, params: unknown = {}) => ((await ask(`ext.${id}.${method}`, params as Record<string, unknown>)) as unknown as { result: T }).result,
     registerView: (entrypoint, factory, options) => track(plugin, registerPluginView(id, entrypoint, factory, options)),
-    registerAction: (action, handler, options) => track(plugin, registerAppAction(`${id}.${action}`, handler, options)),
+    registerAction: (action, handler, options) => track(plugin, registerAppAction(`${id}.${action}`, (context) => handler(context, own), options)),
     registerScreen: (screen) => {
       const off = registerPluginScreen(id, screen);
       return track(plugin, () => {
@@ -286,12 +305,12 @@ function apiOf(plugin: Active): PluginApi {
     registerTextMenu: (menu) => track(plugin, registerPluginTextMenu(id, menu)),
     registerNewTaskOption: (option) => track(plugin, registerPluginNewTaskOption(id, option)),
     registerTeamField: (field) => track(plugin, registerPluginTeamField(id, field)),
-    registerClaudeProfiles: (profiles) => track(plugin, registerPluginClaudeProfiles(id, profiles)),
+    registerAgentProfiles: (agent, profiles) => track(plugin, registerPluginAgentProfiles(id, agent, profiles)),
+    registerClaudeProfiles: (profiles) => track(plugin, registerPluginAgentProfiles(id, "claude", profiles)),
     registerSettingsPage: (page) => track(plugin, registerPluginSettingsPage(id, page)),
     runAction: (action) => {
-      if (action === "search") return openSearch();
-      if (!action.includes(".")) return chooseAction(action);
-      bridge.request("plugin.action.invoke", { action_id: action }).catch((error: unknown) => toastError(error));
+      if (action === "search" || action.includes(".")) return runAction(action, id);
+      chooseAction(action, id);
     },
     registerPart: (name, part) => track(plugin, registerPart(id, name, part as unknown as PluginPart)),
     refreshPart,
@@ -309,6 +328,7 @@ function apiOf(plugin: Active): PluginApi {
 
 function deactivate(plugin: Active): void {
   active.delete(plugin.entry.plugin_id);
+  setPluginHost(plugin.entry.plugin_id, null);
   plugin.ended = true;
   for (const dispose of [...plugin.disposers].reverse()) {
     try {
@@ -325,8 +345,8 @@ function linkStyle(plugin: Active): void {
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = urlOf(entry, entry.style);
-  document.head.append(link);
   link.dataset.plugin = entry.plugin_id;
+  document.head.append(link);
   track(plugin, () => link.remove());
 }
 
@@ -334,6 +354,7 @@ function activate(entry: PluginAppEntry): Promise<void> | void {
   const id = entry.plugin_id;
   const corePart = entry.terminal ? undefined : CORE_PARTS[id];
   problems.delete(id);
+  toldFaults.delete(id);
   forgetFault(id);
   if (!entry.script && !corePart) return;
   if (entry.script && SAFE_MODE) return void problems.set(id, tr("plugins.off_in_safe_mode"));
@@ -422,16 +443,17 @@ function stopHiding(hider: Hider): void {
   if (hider === "theme") {
     turnOffThemes();
     showToast({ title: tr("plugins.the_theme_is_off"), body: tr("plugins.the_theme_covered_the_approval"), position: awayFromApproval() });
-  } else if (!hider || !haltPlugin(hider.plugin, tr("plugins.it_covered_the_approval"))) bridge.setSafeMode(true);
+  } else if (!hider || !haltPlugin(hider.plugin, tr("plugins.it_covered_the_approval"))) bridge.setSafeMode(true, "covered");
 }
 
 function tellFault(id: string, { what, text, place }: PluginFault): void {
   const plugin = active.get(id);
-  if (!plugin || what === "activate" || (!LOUD.test(what) && (turns.get(id) ?? 0) < 2)) return;
+  if (!plugin || plugin.ended || what === "activate") return;
   const body = [place, text].filter(Boolean).join(" · ");
-  if (toldFaults.get(id) === body) return;
-  toldFaults.set(id, body);
-  setTimeout(() => toldFaults.get(id) === body && toldFaults.delete(id), 10_000);
+  const told = toldFaults.get(id) ?? new Map<string, number>();
+  const last = told.get(body);
+  if (last !== undefined && (!navigator.userActivation.isActive || performance.now() - last < AGAIN_MS)) return;
+  toldFaults.set(id, told.set(body, performance.now()));
   showToast({ title: tr("plugins.error_in", { name: plugin.entry.name }), body, kind: "request", position: store.config.ui.toast.handler.position });
 }
 

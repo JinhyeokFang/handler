@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import type { Worker } from "node:worker_threads";
-import type { AgentUiLimit } from "./agent-pane.js";
+import type { AgentLink, LinkConfig, LinkHost } from "./agent-link.js";
+import type { AgentUiConfigFile, AgentUiLimit } from "./agent-pane.js";
 import type { HandlerConfig } from "./config.js";
 import type { Dispose, PluginOrder } from "./plugin-api.js";
 import type { PaneInfo, SessionSnapshot, TabRole } from "./protocol.js";
@@ -69,7 +70,7 @@ export interface ClaudeProfileChoice {
   note: string | null;
 }
 
-export interface ClaudeProfiles {
+export interface AgentProfiles {
   has(name: string): boolean;
   environment(name: string, env: Record<string, string>): Record<string, string>;
   prepare(name: string, cwd: string): void;
@@ -77,6 +78,8 @@ export interface ClaudeProfiles {
   limited?(paneId: string): void;
   connectorPage?(serverId: string, profile: string | null): string | null;
 }
+
+export type ClaudeProfiles = AgentProfiles;
 
 export interface ClaudeSession {
   readonly paneId: string;
@@ -135,6 +138,10 @@ export interface DaemonAgent {
   args?: string[];
   login?: string;
   install?: string;
+  protocol?: "acp" | "codex" | "pi";
+  env?: Record<string, string>;
+  files?: { instructions: string[]; config: [kind: AgentUiConfigFile["kind"], path: string][] };
+  connect?(config: LinkConfig, host: LinkHost): AgentLink;
 }
 
 export interface DaemonPaneKind {
@@ -176,6 +183,7 @@ export interface DaemonApi {
   registerTabRoles(find: TabRoleFinder): Dispose;
   registerTalkPatterns(patterns: TalkPatterns): Dispose;
   registerUsageSource(source: UsageSource): Dispose;
+  registerAgentProfiles(agent: string, profiles: AgentProfiles): Dispose;
   registerClaudeProfiles(profiles: ClaudeProfiles): Dispose;
   claudeSessions(): ClaudeSession[];
   usageOf(profile: string | null): Record<string, { used: number; resets_at: number; hit?: boolean }>;

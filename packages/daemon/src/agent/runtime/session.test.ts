@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadClaudeSdk } from "../claude-sdk.js";
 import { emptyLaunch } from "./claude-args.js";
-import { setClaudeProfiles } from "./profiles.js";
+import { setAgentProfiles } from "./profiles.js";
 import { AgentPaneSession, type AgentSessionConfig, holdsConversation, recentDownloads } from "./session.js";
 
 function session(team = false, given: Partial<AgentSessionConfig> = {}): AgentPaneSession {
@@ -49,7 +49,7 @@ test("a pane whose config folder is not there says so, keeps its folder, and can
   assert.equal(s.state().profile, "work");
   assert.equal(s.profileArrived, false);
   assert.throws(() => s.send("hello", []), /「work」/);
-  const forget = setClaudeProfiles(folders);
+  const forget = setAgentProfiles("claude", folders);
   assert.equal(s.profileArrived, true);
   await assert.rejects(s.start(), /claude 명령이 없습니다/);
   assert.equal(s.profileArrived, false);
@@ -72,7 +72,7 @@ test("a pane opened before the plugins are up takes the folder they choose, not 
   const ready = new Promise<void>((resolve) => (up = resolve));
   const s = session(false, { pluginsReady: () => ready, chooseProfile: () => ({ profile: "work", fixed: false, note: null }) });
   const started = s.start();
-  const forget = setClaudeProfiles(folders);
+  const forget = setAgentProfiles("claude", folders);
   up();
   await assert.rejects(started, /claude 명령이 없습니다/);
   assert.equal(s.launch.profile, "work");

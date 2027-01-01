@@ -75,6 +75,7 @@ handler plugin link ~/my-idea
 - [Install](#install)
 - [Build from source](#build-from-source)
 - [First launch](#first-launch)
+- [Using other agents](#using-other-agents)
 - [The Claude Agent SDK](#the-claude-agent-sdk)
 - [Running on a server](#running-on-a-server)
 - [Language](#language)
@@ -159,7 +160,7 @@ npm run install:app
 
 ## First launch
 
-1. Choose a language, a theme, and agent integrations on the welcome screen, then click “Get Started.” You can change all of them later in Settings.
+1. Choose a language, the agent to use, a theme, and agent integrations on the welcome screen, then click “Get Started.” You can change all of them later in Settings.
 2. Handler opens with a shell. To start a workspace in a folder, click + (New workspace) next to “Workspaces” in the sidebar on the left, choose “Give Claude a task…,” and select the folder. To change the folder of an existing workspace, right-click its name and choose “Change workspace folder….”
 3. Press `Cmd+T` (`Ctrl+B`, then `C` on Windows and Linux) to open a tab, and choose a terminal, Claude, or another agent. Typing `claude` in a terminal pane also turns that pane into a Claude conversation.
 4. The first time you open a Claude conversation, click “Download the Agent SDK” in the pane. See [The Claude Agent SDK](#the-claude-agent-sdk).
@@ -182,6 +183,30 @@ Shortcuts you’ll use often:
 | `Ctrl+B`, then `?` | Same | Show all shortcuts |
 
 In a terminal on Windows, `Ctrl+V` also pastes, and `Ctrl+C` copies while text is selected. Conversations and editors use `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`, `Ctrl+F`, and `Ctrl+Enter`.
+
+## Using other agents
+
+Choose the agent that new panes and tasks open with on the welcome screen or in Settings. A workspace can use a different one. Every agent opens in the same conversation view, and Handler hides the buttons for features an agent doesn’t have.
+
+| Feature | Claude | Codex | Gemini | OpenCode | Cursor | Copilot |
+|---|---|---|---|---|---|---|
+| Deny and say why | Yes | Yes | Yes | Yes | Yes | Yes |
+| Plan mode | Yes | Yes | Yes | Yes | — | — |
+| Questions | Yes | Yes | No | Yes | — | — |
+| Choose a model | Yes | Yes | Yes | Yes | — | — |
+| Choose effort | Yes | Yes | No | Yes | — | — |
+| Attach images | Yes | Yes | Yes | Yes | — | — |
+| See and turn MCP servers on or off | Yes | Yes | No | No | No | No |
+| Subagents | Yes | Yes | No | Yes | — | — |
+| Background tasks | Yes | Yes | No | No | — | — |
+| Reopen a conversation | Yes | Yes | Yes | Yes | — | — |
+| Duplicate a conversation | Yes | Yes | No | Yes | — | — |
+| Rewind, or edit and resend | Yes | Yes | No | No | No | No |
+| Compact | Yes | Yes | No | Yes | — | — |
+| Usage limits | Yes | Yes | No | No | No | No |
+| Edit instruction files | Yes | Yes | Yes | Yes | Yes | Yes |
+
+“—” means public material doesn’t say; the button appears if the agent reports the feature when it connects. **Only Claude has been tested with the real program.** The others were tested with fake servers that follow their published protocols. [What each agent can do](docs/agents.md) has the full table for all 23 agents and its sources.
 
 ## The Claude Agent SDK
 
@@ -255,7 +280,7 @@ ticket_url = "https://example.com/issue/{id}"
 
 - New Claude panes open in the permission mode from your Claude Code settings. To use a different one in Handler only, set `new_agent_permission_mode` under `[session]` in `config.toml`.
 - Plugins can also set the permission mode of new Claude panes. Your value in `config.toml` comes first, and a plugin can’t choose `bypassPermissions` or `dontAsk`. Handler shows the values a plugin sets before you install it.
-- Other agents decide for themselves when to ask for approval. Pi runs commands and edits files without asking. If an agent has no run mode to choose, its pane says so in the status line.
+- Codex opens in a mode that asks before every command and edit. Other agents decide for themselves when to ask for approval. Pi runs commands and edits files without asking. If an agent has no run mode to choose, its pane says so in the status line.
 - The app includes the microphone entitlement for plugins that record sound. macOS grants the microphone to apps, so a plugin can’t hold that permission itself. Handler itself never uses the microphone. macOS asks for your permission the first time you start a recording.
 
 ## Plugins

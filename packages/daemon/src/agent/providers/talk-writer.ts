@@ -28,6 +28,10 @@ interface Spoken {
 const SETTLE_MS = 700;
 const NOTES = /<handler-note>[\s\S]*?<\/handler-note>\n*/g;
 
+export function withoutNotes(text: string): string {
+  return text.replace(NOTES, "");
+}
+
 export function noteBlock(text: string): string {
   return `<handler-note>\n${text}\n</handler-note>`;
 }
@@ -42,15 +46,38 @@ export function promptContent(text: string, images: AgentUiImage[]): unknown {
 
 export class TalkWriter {
   private open: Spoken | null = null;
-  private hearing: { id: string | null; text: string } | null = null;
+  private hearing: { id: string | null; text: string; images: AgentUiImage[]; joined: boolean } | null = null;
   private readonly tools = new Map<string, string>();
   private settling: NodeJS.Timeout | null = null;
   private plans = 0;
   private model: string | null = null;
   live = true;
   past: number | null = null;
+  turn: string | null = null;
+  keptPictures: ((text: string) => AgentUiImage[]) | null = null;
+  readonly joins = new Set<string>();
+  private readonly turns = new Map<string, string>();
 
-  constructor(private readonly put: (message: Message) => void) {}
+  constructor(
+    private readonly out: (message: Message) => void,
+    private readonly parent: string | null = null,
+  ) {}
+
+  under(parent: string): TalkWriter {
+    const writer = new TalkWriter(this.out, parent);
+    writer.live = this.live;
+    writer.past = this.past;
+    return writer;
+  }
+
+  turnOf(uuid: string): string | null {
+    return this.turns.get(uuid) ?? null;
+  }
+
+  private put(message: Message): void {
+    if (this.turn && typeof message.uuid === "string") this.turns.set(message.uuid, this.turn);
+    this.out(message);
+  }
 
   usesModel(model: string | null): void {
     this.model = model;
@@ -58,16 +85,19 @@ export class TalkWriter {
 
   user(said: string, images: AgentUiImage[] = [], uuid: string = randomUUID(), extra: Message = {}): void {
     this.close();
-    const text = this.live ? said : said.replace(NOTES, "");
-    this.put({ type: "user", message: { role: "user", content: promptContent(text, images) }, parent_tool_use_id: null, uuid, ...this.stamp(), ...(this.live ? {} : { origin: HUMAN_ORIGIN }), ...extra });
+    const text = this.live ? said : withoutNotes(said);
+    this.put({ type: "user", message: { role: "user", content: promptContent(text, images) }, parent_tool_use_id: this.parent, uuid, ...this.stamp(), ...(this.live || this.parent ? {} : { origin: HUMAN_ORIGIN }), ...extra });
   }
 
-  heard(text: string, id: string | null): void {
-    if (!this.hearing || (id !== null && this.hearing.id !== id)) {
+  heard({ text = "", image }: ResultPart, id: string | null, joined = false): void {
+    const now = this.hearing;
+    const goesOn = now !== null && now.id === id && (id !== null || image !== undefined || now.text === "");
+    if (!goesOn) {
       this.close();
-      this.hearing = { id, text: "" };
+      this.hearing = { id, text: "", images: [], joined };
     }
-    this.hearing.text += text;
+    this.hearing!.text += text;
+    if (image) this.hearing!.images.push(image);
   }
 
   say(kind: SpokenKind, delta: string): void {
@@ -97,7 +127,11 @@ export class TalkWriter {
     this.settling = null;
     const heard = this.hearing;
     this.hearing = null;
-    if (heard) this.user(heard.text);
+    if (heard) {
+      const uuid = randomUUID();
+      if (heard.joined) this.joins.add(uuid);
+      this.user(heard.text, heard.images.length > 0 ? heard.images : (this.keptPictures?.(withoutNotes(heard.text)) ?? []), uuid);
+    }
     const spoken = this.open;
     if (!spoken) return;
     this.open = null;
@@ -130,7 +164,7 @@ export class TalkWriter {
     this.put({
       type: "user",
       message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: failed }] },
-      parent_tool_use_id: null,
+      parent_tool_use_id: this.parent,
       uuid: randomUUID(),
       ...this.stamp(),
       ...(hunks ? { tool_use_result: { type: "update", structuredPatch: hunks } } : {}),
@@ -191,10 +225,13 @@ export class TalkWriter {
     this.open = null;
     this.hearing = null;
     this.tools.clear();
+    this.turns.clear();
+    this.joins.clear();
+    this.turn = null;
   }
 
   private assistant(content: Message[], id: string = randomUUID(), usage: Message | null = null): void {
-    this.put({ type: "assistant", message: { id, role: "assistant", model: this.model, content, ...(usage ? { usage } : {}) }, parent_tool_use_id: null, uuid: randomUUID(), ...this.stamp() });
+    this.put({ type: "assistant", message: { id, role: "assistant", model: this.model, content, ...(usage ? { usage } : {}) }, parent_tool_use_id: this.parent, uuid: randomUUID(), ...this.stamp() });
   }
 
   private stamp(): { timestamp?: string } {
@@ -203,6 +240,6 @@ export class TalkWriter {
   }
 
   private stream(event: Message): void {
-    if (this.live) this.put({ type: "stream_event", event, parent_tool_use_id: null });
+    if (this.live) this.put({ type: "stream_event", event, parent_tool_use_id: this.parent });
   }
 }

@@ -1,5 +1,8 @@
 import { folderOf, lastPart } from "@handler/shared/talk/home";
 import { agentDisplayName } from "@handler/shared/agent-names";
+import { defaultAgent, loadAgents } from "./agents.js";
+import { bridgeOf } from "./far-panes.js";
+import { AGENT_UI_METHODS } from "./panes/agent/constants.js";
 import { tr } from "@handler/shared/i18n";
 import type { PluginDashboard, PluginDashboardPage, PluginDashboardPageView, PluginScreen, PluginTeamButton, PluginTeamWork } from "@handler/shared/plugin-api";
 import { absTime, emptyText, errorText, relTime, shortenHome, usageBar } from "./kit/call.js";
@@ -21,7 +24,7 @@ import { extension, OPENED_OUTSIDE, openFileViewer, VIEWED } from "./panes/agent
 import { on, patch } from "./patch.js";
 import { onPartsChanged, part, steadyPart } from "./parts.js";
 import { MIDDLE_ORDER } from "@handler/shared/plugin-api";
-import { brokenPart, guarded, host, isEarly, menuItems, onDashboardPagesChanged, onPluginScreensChanged, pluginDashboardPages, pluginScreens, pluginTeamButtons, pluginTeams, pluginTeamWork, pluginWaitings, refreshPluginTeams, reportPluginError } from "./plugin-host.js";
+import { brokenPart, guarded, hostFor, isEarly, menuItems, onDashboardPagesChanged, onPluginScreensChanged, pluginDashboardPages, pluginScreens, pluginTeamButtons, pluginTeams, pluginTeamWork, pluginWaitings, refreshPluginTeams, reportPluginError } from "./plugin-host.js";
 import { dashboardOpened, groupNow, groupOfScreen, onDashboardKey, openLastOfDashboard, openPluginScreen } from "./plugin-screens.js";
 import { SectionPlace } from "./plugin-sections.js";
 import { openSayDialog } from "./say.js";
@@ -31,12 +34,19 @@ import { store } from "./store.js";
 import { openTaskDialog } from "./task.js";
 
 const BOARD_MS = 3000;
+const LIMIT_LABELS: Record<string, string> = { five_hour: tr("usage.session_5_hours"), seven_day: tr("usage.week_all_models") };
 const USAGE_MS = 30000;
 const USAGE_STALE_SECONDS = 120;
 const USAGE_REFRESH_MS = 120000;
 
 interface Usage {
   primary: { age_seconds: number; windows: { key: string; label: string; used: number; resets_at: number; right: string | null; empty_at?: number | null }[] } | null;
+}
+
+interface AgentLimits {
+  agent: string;
+  paneId: string;
+  windows: [string, { used_percentage: number; resets_at: number }][];
 }
 
 interface OpenFile {
@@ -80,6 +90,8 @@ let activity: Activity | null = null;
 let readError: string | null = null;
 let usage: Usage | null = null;
 let usageAt = 0;
+let usesClaude = true;
+let limits: AgentLimits[] = [];
 let usageRefreshAt = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
@@ -109,7 +121,7 @@ export function initDashboard(element: HTMLElement, value: Hooks): void {
     new SectionPlace("dashboard", () => store.screen === "dashboard" && page === nowPage && isSeen(), { holds: ({ section }) => isEarly(section.order) === early, dashboard: parts, reveal: openDashboard, showPage: showPluginPage });
   topPlugins = placed(true);
   plugins = placed(false);
-  const side = h("div", { class: "dash-side" }, topPlugins.element, section("usage"), plugins.element);
+  const side = h("div", { class: "dash-side" }, topPlugins.element, section("usage"), section("limits"), plugins.element);
   const main = h("div", { class: "dash-main" }, section("teams"), section("idle"), section("held"));
   const now = h("div", { class: "dash-page" }, section("needs"), h("div", { class: "dash-columns" }, main, side));
   const media = createMediaPage((path, body) => showPanel(path, body), (paneId) => void focusPane(paneId));
@@ -164,19 +176,24 @@ function openTab(tab: Tab | undefined): void {
 
 function pluginPage(pluginId: string, value: PluginDashboardPage): Page {
   const element = h("div", { class: "dash-plugin-page" });
+  const own = hostFor(pluginId);
   let view: PluginDashboardPageView | null = null;
   const made = () => {
     if (view) return view;
     try {
-      view = guarded(pluginId, value.create({ host: host(), dashboard: parts }));
+      view = guarded(pluginId, value.create({ host: own.host, dashboard: parts }));
     } catch (error) {
+      own.release();
       reportPluginError(pluginId, `dashboard page ${value.id}`, error);
       view = { element: brokenPart(tr("plugins.couldnt_be_shown_because_of_a")) };
     }
     element.replaceChildren(view.element);
     return view;
   };
-  return pageOf({ key: `${pluginId}/page/${value.id}`, label: value.title, element, load: async () => made().opened?.(), here: () => guarded(pluginId, value).here?.() !== false, dispose: () => view?.dispose?.() });
+  return pageOf({ key: `${pluginId}/page/${value.id}`, label: value.title, element, load: async () => made().opened?.(), here: () => guarded(pluginId, value).here?.() !== false, dispose: () => {
+    view?.dispose?.();
+    own.release();
+  } });
 }
 
 function arrangeTabs(): void {
@@ -313,10 +330,25 @@ async function readUsage(refresh: boolean): Promise<Usage> {
   return (await bridge.request("ext.usage.claude", { refresh })) as unknown as Usage;
 }
 
+async function readLimits(): Promise<AgentLimits[]> {
+  const panes = (store.snapshot?.panes ?? []).filter((pane) => pane.kind === "agent" && pane.agent && pane.agent !== "claude");
+  const found = new Map<string, AgentLimits>();
+  await Promise.all(
+    panes.map(async ({ pane_id: paneId, agent }) => {
+      const { windows = {} } = (await bridgeOf(paneId).request(AGENT_UI_METHODS.rateLimits, { pane_id: paneId }).catch(() => ({}))) as { windows?: Record<string, { used_percentage: number; resets_at: number }> };
+      const shown = Object.entries(windows).filter(([key]) => LIMIT_LABELS[key]);
+      if (shown.length > 0 && !found.has(agent!)) found.set(agent!, { agent: agent!, paneId, windows: shown });
+    }),
+  );
+  return [...found.values()].sort((a, b) => agentDisplayName(a.agent).localeCompare(agentDisplayName(b.agent)));
+}
+
 async function loadUsage(): Promise<void> {
   if (Date.now() - usageAt < USAGE_MS) return;
   usageAt = Date.now();
+  limits = await readLimits();
   try {
+    usesClaude = (await loadAgents(null)).some(({ agent, view }) => agent === "claude" && view !== "missing");
     usage = await readUsage(false);
   } catch {
     return;
@@ -467,7 +499,7 @@ export function showDashboardPart(): void {
 }
 
 function teamsHeading(any: boolean): HTMLElement {
-  const action = h("button", { class: "dash-button", type: "button", tabindex: "-1", dataset: { key: any ? "say" : "task" } }, any ? tr("dashboard.send_a_message_to_several_sessions") : tr("dashboard.new_claude_task"));
+  const action = h("button", { class: "dash-button", type: "button", tabindex: "-1", dataset: { key: any ? "say" : "task" } }, any ? tr("dashboard.send_a_message_to_several_sessions") : `${tr("window.new_agent_task", { agent: agentDisplayName(defaultAgent()) })}…`);
   on(action, "click", () => (any ? openSayDialog() : openTaskDialog({ placement: "tab" })));
   return h("h2", { class: "dash-heading" }, h("span", {}, tr("dashboard.workspaces")), h("span", { class: "dash-heading-actions" }, action));
 }
@@ -478,6 +510,17 @@ function usageBody(): Node[] {
     h("span", { class: "dash-usage-window" }, h("span", { class: "dash-usage-line" }, h("span", {}, limit.label), h("span", { class: "dash-time" }, limit.right ?? (limit.resets_at > 0 ? `↻ ${relTime(limit.resets_at)} · ${absTime(limit.resets_at)}` : ""))), usageBar(limit.used), limit.empty_at ? h("span", { class: "dash-usage-forecast" }, emptyText(limit.empty_at)) : null),
   );
   return [row("usage", "dash-usage-row", () => hooks.openUsage(), ...bars)];
+}
+
+function limitsRow(agent: string, paneId: string, windows: AgentLimits["windows"]): HTMLElement {
+  return row(
+    `limits ${agent}`,
+    "dash-usage-row",
+    () => void focusPane(paneId),
+    ...windows.map(([key, { used_percentage: used, resets_at: resets }]) =>
+      h("span", { class: "dash-usage-window" }, h("span", { class: "dash-usage-line" }, h("span", {}, LIMIT_LABELS[key]!), h("span", { class: "dash-time" }, resets > 0 ? `↻ ${relTime(resets)} · ${absTime(resets)}` : "")), usageBar(used)),
+    ),
+  );
 }
 
 function renderDashboard(): void {
@@ -499,7 +542,8 @@ function renderDashboard(): void {
   fill("idle", [cleanupModel(idle), idle.map(({ paneId }) => madeLine(paneId, now))], () => cleanupSection(idle, now, renderDashboard, (paneId) => void focusPane(paneId), (paneId) => madeRow(paneId, now)));
   const held = buildHeld(snapshot, holdReason, isHeld);
   fill("held", [held, icons], () => (held.length > 0 ? [heading(tr("dashboard.on_hold"), String(held.length)), h("div", { class: "dash-card" }, ...held.map(heldRow))] : []));
-  fill("usage", [usage?.primary?.windows ?? null, usage === null, minute], () => [heading(tr("dashboard.claude_usage")), h("div", { class: "dash-card" }, ...usageBody())]);
+  fill("usage", [usage?.primary?.windows ?? null, usage === null, usesClaude, minute], () => (usesClaude || usage?.primary ? [heading(tr("dashboard.claude_usage")), h("div", { class: "dash-card" }, ...usageBody())] : []));
+  fill("limits", [limits, minute], () => limits.flatMap(({ agent, paneId, windows }) => [heading(tr("dashboard.agent_usage", { agent: agentDisplayName(agent) })), h("div", { class: "dash-card" }, limitsRow(agent, paneId, windows))]));
   topPlugins.render();
   plugins.render();
   paintSelection(false);

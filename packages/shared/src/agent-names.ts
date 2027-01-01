@@ -32,10 +32,8 @@ export function setGivenAgentNames(names: { id: string; name: string }[]): void 
   for (const { id, name } of names) given.set(id, name);
 }
 
-const FORKABLE = new Set(["claude", "codex"]);
-
-export function canFork(agent: string | null | undefined): boolean {
-  return !agent || FORKABLE.has(agent);
+export function agentChoices(): [string, string][] {
+  return [...Object.entries(AGENT_NAMES), ...given];
 }
 
 export function agentDisplayName(agent: string | null | undefined): string {

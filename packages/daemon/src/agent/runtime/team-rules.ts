@@ -28,7 +28,7 @@ interface Sent {
   message?: { content?: string | { type?: string; text?: string }[] };
 }
 
-function mark(rules: string | null): string {
+export function ruleMark(rules: string | null): string {
   return rules ? createHash("sha256").update(rules).digest("hex").slice(0, 16) : NONE;
 }
 
@@ -37,7 +37,7 @@ export function noRules(): HandedRules {
 }
 
 export function openedWith(before: HandedRules, team: TeamRules, asked: boolean): HandedRules {
-  return { ...before, hooked: null, system: asked && team.covered && team.rules ? mark(team.rules) : null };
+  return { ...before, hooked: null, system: asked && team.covered && team.rules ? ruleMark(team.rules) : null };
 }
 
 export function summarized(handed: HandedRules, boundary: string | null): HandedRules {
@@ -46,7 +46,7 @@ export function summarized(handed: HandedRules, boundary: string | null): Handed
 }
 
 export function handover(handed: HandedRules, rules: string | null): { text: string; mark: string } | null {
-  const now = mark(rules);
+  const now = ruleMark(rules);
   if ((handed.told ?? handed.system ?? NONE) === now) return null;
   const text = rules ? `${tr("agent.workspace_rules_on")}\n\n${rules}` : tr("agent.workspace_rules_off");
   return { mark: now, text: text.length > SHOWN_WHOLE ? `${tr("agent.workspace_rules_cut")}\n${text}` : text };

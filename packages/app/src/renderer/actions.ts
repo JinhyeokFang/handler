@@ -3,14 +3,14 @@ import { tr } from "@handler/shared/i18n";
 import type { PaneDirection } from "@handler/shared";
 import { errorText } from "./kit/call.js";
 import { choosePaneKind } from "./launcher.js";
-import { chooseAgent, openAgent } from "./agents.js";
+import { chooseAgent, defaultAgent, openAgent } from "./agents.js";
 import { openTaskDialog } from "./task.js";
 import { bridge } from "./bridge.js";
 import { cloneFocused } from "./clone.js";
 import { toggleDashboard } from "./dashboard.js";
 import { confirmDialog, promptDialog, showToast } from "./layers.js";
 import { intercepted } from "./intercepts.js";
-import { host, pluginTabEntries } from "./plugin-host.js";
+import { host, pluginTabEntries, type InvocationContext } from "./plugin-host.js";
 import { closeScreen } from "./screens.js";
 import { moveToSide } from "./side/side.js";
 import { folderFor, openFileTab, openSideTab, pickBase } from "./side/tab.js";
@@ -24,6 +24,9 @@ type Hooks = {
   openSettings(): void;
   openGoto(): void;
   openWorktree(kind: "new" | "open" | "remove"): void;
+  openSearch(scope?: string): void;
+  pluginAction(id: string, context: InvocationContext | null, from?: string): Promise<void>;
+  actionFailed(id: string, error: unknown): void;
   enterMode(mode: "navigate" | "resize" | "copy"): void;
   toggleSidebar(): void;
   side(action: string): void;
@@ -51,13 +54,16 @@ export function focusPane(paneId: string): Promise<void> {
   return call("pane.focus", { pane_id: paneId });
 }
 
-function openClaude(params: Record<string, unknown>): void {
+function openChosen(kind: "agent" | "claude", title: string, params: Record<string, unknown>): void {
+  const near = params.workspace_id ?? store.pane(params.target_pane_id as string | undefined)?.workspace_id;
+  const agent = kind === "claude" ? "claude" : defaultAgent(near as string | undefined);
+  if (agent !== "claude") return void openOther(agent, title, params);
   const team = store.workspace(params.workspace_id as string | undefined);
-  void call("agent.ui.open", { ...params, cwd: team?.settings?.cwd ?? store.paneCwd(store.focusedPaneId()), focus: true });
+  void call("agent.ui.open", { agent, cwd: team?.settings?.cwd ?? store.paneCwd(store.focusedPaneId()), ...params, focus: true });
 }
 
 async function openOther(agent: string | null, title: string, params: Record<string, unknown>): Promise<void> {
-  const picked = agent ?? (await chooseAgent(title, (params.workspace_id ?? params.target_pane_id) as string | undefined))?.agent;
+  const picked = agent ?? (await chooseAgent(title, (params.workspace_id ?? params.target_pane_id) as string | undefined, defaultAgent(params.workspace_id as string | undefined)))?.agent;
   if (!picked) return;
   const team = store.workspace(params.workspace_id as string | undefined);
   const cwd = team?.settings?.cwd ?? store.paneCwd((params.target_pane_id as string | undefined) ?? store.focusedPaneId());
@@ -79,7 +85,7 @@ export function newWorkspace(anchor: HTMLElement | null = null): void {
     if ("command" in choice) return runCommandIndex(choice.command);
     if ("task" in choice) return openTaskDialog({ placement: "workspace" });
     if ("agent" in choice) return void openOther(choice.agent, tr("window.new_workspace"), { placement: "workspace" });
-    if (choice.kind === "claude") return openClaude({ placement: "workspace" });
+    if (choice.kind !== "terminal") return openChosen(choice.kind, tr("window.new_workspace"), { placement: "workspace" });
     newTerminalWorkspace();
   });
 }
@@ -155,13 +161,13 @@ function openView(workspaceId: string, view: string): void {
 export function newTab(workspaceId?: string, anchor: HTMLElement | null = null): void {
   const ws = workspaceId ? store.workspace(workspaceId) : store.focusedWorkspace();
   if (!ws) return;
-  void choosePaneKind({ anchor, title: tr("window.new_tab"), commands: anchor !== null, viewsFor: kindOf(ws)?.replyTab ? undefined : pickBase(store.snapshot, ws.active_tab_id) }).then((choice) => {
+  void choosePaneKind({ anchor, title: tr("window.new_tab"), commands: anchor !== null, workspaceId: ws.workspace_id, viewsFor: kindOf(ws)?.replyTab ? undefined : pickBase(store.snapshot, ws.active_tab_id) }).then((choice) => {
     if (!choice) return;
     if ("view" in choice) return openView(ws.workspace_id, choice.view);
     if ("command" in choice) return runCommandIndex(choice.command);
     if ("task" in choice) return openTaskDialog({ placement: "tab", workspaceId: ws.workspace_id });
     if ("agent" in choice) return void openOther(choice.agent, tr("window.new_tab"), { placement: "tab", workspace_id: ws.workspace_id });
-    if (choice.kind === "claude") return openClaude({ placement: "tab", workspace_id: ws.workspace_id });
+    if (choice.kind !== "terminal") return openChosen(choice.kind, tr("window.new_tab"), { placement: "tab", workspace_id: ws.workspace_id });
     newTerminalTab(ws.workspace_id);
   });
 }
@@ -259,7 +265,7 @@ export function split(direction: "right" | "down", paneId?: string): void {
     if (!choice || "command" in choice || "view" in choice) return;
     if ("task" in choice) return openTaskDialog({ placement: "split", targetPaneId: target, direction });
     if ("agent" in choice) return void openOther(choice.agent, direction === "right" ? tr("window.split_right") : tr("window.split_down"), { placement: "split", target_pane_id: target, direction });
-    if (choice.kind === "claude") return void call("agent.ui.open", { placement: "split", target_pane_id: target, direction, cwd: store.paneCwd(target), focus: true });
+    if (choice.kind !== "terminal") return openChosen(choice.kind, "", { placement: "split", target_pane_id: target, direction, cwd: store.paneCwd(target) });
     void call("pane.split", { target_pane_id: target, direction, focus: true });
   });
 }
@@ -328,7 +334,7 @@ function stepAgent(delta: number): void {
   void focusPane(next.pane.pane_id);
 }
 
-export function runIndexed(action: string, index: number): void {
+function goTo(action: string, index: number): void {
   if (action === "switch_tab") {
     const ws = store.focusedWorkspace();
     const tab = ws ? store.tabsOf(ws.workspace_id)[index - 1] : undefined;
@@ -342,6 +348,12 @@ export function runIndexed(action: string, index: number): void {
   }
 }
 
+export function runIndexed(action: string, index: number): void {
+  runAction(`${action}:${index}`);
+}
+
+const INDEXED = /^(switch_tab|switch_workspace|focus_agent):(\d+)$/;
+const SEARCH = /^search(?::(.+))?$/;
 const SCREEN_ACTIONS = new Set([
   "help",
   "settings",
@@ -366,17 +378,32 @@ const SCREEN_ACTIONS = new Set([
   "next_waiting",
 ]);
 
-export function chooseAction(action: string): void {
+export function chooseAction(action: string, from?: string): void {
   if (!SCREEN_ACTIONS.has(action)) closeScreen();
-  runAction(action);
+  runAction(action, from);
 }
 
-export function runAction(action: string): void {
-  void intercepted("action", { id: action, context: null }, ({ id }) => performAction(id));
+export function runAction(action: string, from?: string): void {
+  const done = intercepted("action", { id: action, context: null }, ({ id, context }) => runChosen(id, context, from), from);
+  Promise.resolve(done).catch((error: unknown) => hooks.actionFailed(action, error));
 }
 
-function performAction(action: string): void {
-  if (store.screen && !SCREEN_ACTIONS.has(action)) return closeScreen();
+export async function runChosen(id: string, context: InvocationContext | null, from?: string): Promise<void> {
+  if (!performAction(id)) await hooks.pluginAction(id, context, from);
+}
+
+function performAction(action: string): boolean {
+  if (action.includes(".")) return false;
+  const [, indexed, index] = INDEXED.exec(action) ?? [];
+  const search = SEARCH.exec(action);
+  if (indexed) goTo(indexed, Number(index));
+  else if (search) hooks.openSearch(search[1]);
+  else if (store.screen && !SCREEN_ACTIONS.has(action)) closeScreen();
+  else return runOwn(action) !== false;
+  return true;
+}
+
+function runOwn(action: string): void | false {
   switch (action) {
     case "help":
       return hooks.openHelp();
@@ -516,5 +543,7 @@ function performAction(action: string): void {
       return hooks.side("next-view");
     case "side_previous_view":
       return hooks.side("previous-view");
+    default:
+      return false;
   }
 }

@@ -8,7 +8,7 @@ import { backTarget } from "./side/tab.js";
 import { closedTabs, closeTab, openTabWindow, newTab, renameTab, reopenTab, runAction, toSide, type ClosedTab } from "./actions.js";
 import { hereOnly } from "./far-panes.js";
 import { bridge, type ActiveContext } from "./bridge.js";
-import { canClonePane, isClaudePane, openCloneDialog } from "./clone.js";
+import { canClonePane, canMovePane, openCloneDialog } from "./clone.js";
 import { contextMenu, h, showToast, type MenuItem } from "./layers.js";
 import { host, pluginTabMenuItems, tabBarPluginItems } from "./plugin-host.js";
 import { focusCurrentPane, offerTiles } from "./panes-view.js";
@@ -184,7 +184,7 @@ async function tabMenu(tabId: string, x: number, y: number): Promise<void> {
   const paneId = store.layout(tabId)?.focused_pane_id;
   const clone: MenuItem[] = [];
   if (canClonePane(paneId)) clone.push({ label: tr("window.duplicate_session_2"), action: () => openCloneDialog({ paneId }) });
-  if (paneId && isClaudePane(paneId)) clone.push({ label: tr("window.change_session_folder"), action: () => void pickSessionFolder(paneId) });
+  if (paneId && canMovePane(paneId)) clone.push({ label: tr("window.change_session_folder"), action: () => void pickSessionFolder(paneId) });
   const reopen: MenuItem[] = closed.length > 0 ? [{ label: tr("window.reopen_closed_tab"), action: () => void reopenTab() }, { label: tr("window.closed_tabs"), action: () => closedMenu(closed, x, y) }] : [];
   const part: MenuItem[] = groupOf(tabId) ? [{ label: tr("window.unsplit"), action: () => partTabs(tabId) }] : [];
   contextMenu(x, y, [

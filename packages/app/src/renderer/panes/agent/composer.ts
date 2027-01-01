@@ -31,6 +31,8 @@ export interface ComposerHost {
   pathForFile(file: File): string | Promise<string>;
   pickFiles(): Promise<string[]>;
   readImage(path: string): Promise<AgentUiImage | null>;
+  takesImages(): boolean;
+  refuseImages(): void;
   savePaste(text: string): Promise<string>;
   addTodo(text: string): void;
   snippets(): { name: string; text: string }[];
@@ -894,7 +896,7 @@ export class Composer {
     let added = false;
     for (const file of files) {
       const image = await readImage(file);
-      if (image) {
+      if (image && this.host.takesImages()) {
         this.attachments.push(image);
         added = true;
         continue;
@@ -903,7 +905,7 @@ export class Composer {
       if (path && !this.files.includes(path)) {
         this.files.push(path);
         added = true;
-      }
+      } else if (image && !path) this.host.refuseImages();
     }
     if (added) this.renderAttachments();
     this.refreshButton();
@@ -913,7 +915,7 @@ export class Composer {
   async pick(): Promise<void> {
     const paths = await this.host.pickFiles();
     for (const path of paths) {
-      const image = await this.host.readImage(path);
+      const image = this.host.takesImages() ? await this.host.readImage(path) : null;
       if (image) {
         this.attachments.push({ ...image, name: fileName(path), url: `data:${image.media_type};base64,${image.data}` });
       } else if (!this.files.includes(path)) {

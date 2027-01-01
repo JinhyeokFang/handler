@@ -85,7 +85,7 @@ export interface DaemonEvents {
   pane_exit_checkpointed: [];
 }
 
-export type MethodContext = { clientId: string | null; gone?: () => boolean; requestId?: string; fromApp?: () => Promise<boolean> };
+export type MethodContext = { clientId: string | null; gone?: () => boolean; requestId?: string; fromApp?: () => Promise<boolean>; plugin?: string };
 
 export type MethodHandler = (params: Params, context: MethodContext) => Promise<ResponseResult> | ResponseResult;
 
@@ -328,7 +328,7 @@ export class Daemon extends EventEmitter<DaemonEvents> {
     if (context.clientId === null && SHOWS_CWD.has(method)) await this.followTypedCwds();
     try {
       if (!this.intercepts.has(method)) return await handler(params, context);
-      const answer = await this.intercepts.run<DaemonRequest, unknown>(method, { method, params, clientId: context.clientId }, (value) => handler(value.params, context));
+      const answer = await this.intercepts.run<DaemonRequest, unknown>(method, { method, params, clientId: context.clientId }, (value) => handler(value.params, context), { from: context.plugin });
       if (answer === undefined) throw new ApiFailure("stopped_by_plugin", tr("plugins.a_plugin_stopped_this", { method }));
       return answer as ResponseResult;
     } finally {
@@ -897,7 +897,7 @@ export class Daemon extends EventEmitter<DaemonEvents> {
       foreground_program: this.foregroundPrograms.get(pane.id) ?? null,
       restore_error: pane.restoreError,
       label: pane.label,
-      agent: null,
+      agent: pane.agentChat?.agent ?? null,
       title: null,
       terminal_title: title,
       terminal_title_stripped: title === null ? null : stripTitle(title),

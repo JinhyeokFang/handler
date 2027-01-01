@@ -2,7 +2,7 @@ import { tr } from "@handler/shared/i18n";
 import type { McpServer } from "@handler/shared/mcp";
 import { bridge } from "../bridge.js";
 import { h } from "../layers.js";
-import { pluginClaudeProfiles } from "../plugin-host.js";
+import { pluginAgentProfiles } from "../plugin-host.js";
 import { McpPanel } from "./mcp-panel.js";
 import type { Page, PageContext } from "./page.js";
 import { SCOPE_LABEL, type Json } from "./state.js";
@@ -64,7 +64,7 @@ export function mcpPage(ctx: PageContext, _find: string, saved?: unknown): Page 
   const { desk } = panel;
 
   void desk.load();
-  void pluginClaudeProfiles()
+  void pluginAgentProfiles("claude")
     ?.list()
     .then((list) => {
       profiles = list;
@@ -86,7 +86,7 @@ export function mcpPage(ctx: PageContext, _find: string, saved?: unknown): Page 
                 profile = value;
                 desk.forget();
                 void desk.load();
-              }, pluginClaudeProfiles()?.title ?? "")
+              }, pluginAgentProfiles("claude")?.title ?? "")
             : null,
           button(loading ? tr("settings.checking") : tr("settings.check_connections"), () => void desk.load(true), { primary: true, disabled: loading }),
         ),
