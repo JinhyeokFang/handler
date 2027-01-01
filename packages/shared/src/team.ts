@@ -18,4 +18,5 @@ export interface TeamSettings {
   permission_mode?: "default" | "acceptEdits" | "bypassPermissions" | "plan" | "dontAsk" | "auto";
   instructions?: string;
   muted?: boolean;
+  theme?: string[];
 }

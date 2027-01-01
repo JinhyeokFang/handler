@@ -9,14 +9,15 @@ import { groupStatus, sessionsOf, STATUS_LABEL, teamStatus, type ShownStatus } f
 import { bridge } from "./bridge.js";
 import { contextMenu, h, showToast, type MenuItem } from "./layers.js";
 import { on, patch } from "./patch.js";
+import { part, steadyPart } from "./parts.js";
 import { pluginScreens, pluginStatuses, pluginTeamWork } from "./plugin-host.js";
-import { groupOfScreen, iconMarkup, screenNameOf, togglePluginScreen } from "./plugin-screens.js";
+import { groupNow, iconMarkup, screenNameOf, togglePluginScreen } from "./plugin-screens.js";
 import { store, teamColor, type AgentEntry, type ScreenName } from "./store.js";
 import { offerTiles } from "./panes-view.js";
 import { savedMachines, setSavedMachines } from "./saved-machines.js";
 import { teamName } from "./team-name.js";
 import { ICONS, iconElement, statusElement } from "./icons.js";
-import { waitingCount } from "./dashboard.js";
+import { toggleDashboard, waitingCount } from "./dashboard.js";
 import { toggleScreen } from "./screens.js";
 import { openSayDialog } from "./say.js";
 import { openSearch } from "./search.js";
@@ -288,7 +289,7 @@ function agentRow({ pane, workspace, tab }: AgentEntry): HTMLElement {
     item.append(line);
   });
   on(item, "click", () => void focusPane(pane.pane_id));
-  return item;
+  return part("sidebar.agent", pane.pane_id, item, () => ({ paneId: pane.pane_id, title: `${teamName(workspace)} · ${store.tabName(tab)}`, status: pane.agent_status, active: focused, open: () => void focusPane(pane.pane_id) }));
 }
 
 function agentSection(folded: boolean): HTMLElement {
@@ -347,12 +348,12 @@ function searchButton(): HTMLElement {
   const small = store.ui.sidebar_collapsed;
   const button = h("button", { class: "sidebar-search", title: tr("window.search_press_shift_twice") }, iconElement(ICONS.search), small ? null : h("span", {}, tr("window.search")));
   on(button, "click", () => openSearch());
-  return button;
+  return part("sidebar.search", "", button, () => ({ collapsed: small === true, open: () => openSearch() }));
 }
 
 function screenButton(name: ScreenName, icon: string, label: string, key: string, count: number, about: string): HTMLElement {
   const title = [key ? `${label} (${keySigns(key)})` : label, about].filter(Boolean).join(" · ");
-  const active = store.screen === name || (name.startsWith("plugin:") && store.screen?.startsWith("plugin:") && groupOfScreen(store.screen.slice("plugin:".length)) === name.slice("plugin:".length)) || (store.screen === null && name === kindScreen(store.focusedWorkspace()));
+  const active = groupNow() === name.replace(/^plugin:/, "") || (store.screen === null && name === kindScreen(store.focusedWorkspace()));
   const button = h(
     "button",
     { class: `sidebar-dashboard${active ? " active" : ""}`, title, "aria-label": label, dataset: { key: name } },
@@ -360,8 +361,9 @@ function screenButton(name: ScreenName, icon: string, label: string, key: string
     store.ui.sidebar_collapsed ? null : h("span", {}, label),
     count > 0 ? h("span", { class: "sidebar-dashboard-count" }, String(count)) : null,
   );
-  on(button, "click", () => (name.startsWith("plugin:") ? togglePluginScreen(name.slice("plugin:".length)) : toggleScreen(name)));
-  return button;
+  const open = () => (name.startsWith("plugin:") ? togglePluginScreen(name.slice("plugin:".length)) : name === "dashboard" ? toggleDashboard() : toggleScreen(name));
+  on(button, "click", open);
+  return part("sidebar.screen", name, button, () => ({ id: name.replace(/^plugin:/, ""), title: label, active, count, open }));
 }
 
 function screenButtons(): HTMLElement[] {
@@ -394,6 +396,10 @@ function placeStatuses(): void {
 
 function clearDropMarks(): void {
   sidebar.querySelectorAll(".drop-before,.drop-after").forEach((el) => el.classList.remove("drop-before", "drop-after"));
+}
+
+function teamPart(ws: WorkspaceInfo, row: HTMLElement, status: ShownStatus): HTMLElement {
+  return part("sidebar.team", ws.workspace_id, row, () => ({ workspaceId: ws.workspace_id, title: teamName(ws), status, active: store.isViewWorkspace(ws.workspace_id), open: () => void bridge.request("workspace.focus", { workspace_id: ws.workspace_id }) }));
 }
 
 function renderExpanded(): void {
@@ -504,7 +510,7 @@ function renderExpanded(): void {
       void bridge.request("workspace.move", { workspace_id: dragWorkspace, insert_index: insert });
     });
     if (position > 0 && !entry.indented && cfg.sidebar.spaces.row_gap > 0) item.style.marginTop = `calc(var(--row-h) * ${cfg.sidebar.spaces.row_gap})`;
-    list.append(item);
+    list.append(teamPart(ws, item, status));
   });
   if (!teamsFolded) for (const machine of headings.values()) list.append(headingOf(machine));
   spaces.append(list);
@@ -553,7 +559,7 @@ function renderCollapsed(): void {
     const selected = store.mode === "navigate" && store.navigateWorkspaceIndex === i;
     const row = h("div", { class: `collapsed-row${store.isViewWorkspace(ws.workspace_id) ? " focused" : ""}${selected ? " selected" : ""}`, dataset: { workspaceId: ws.workspace_id }, title: workLine(ws) ? `${teamName(ws)} · ${workLine(ws)!.text}` : teamName(ws) }, h("span", { class: "collapsed-number" }, String(i + 1)), statusElement(statusOf(ws), style));
     on(row, "click", () => void bridge.request("workspace.focus", { workspace_id: ws.workspace_id }));
-    top.append(row);
+    top.append(teamPart(ws, row, statusOf(ws)));
   });
   const toggle = h("button", { class: "icon-button", title: tr("window.show_sidebar") }, iconElement(ICONS.sidebar));
   on(toggle, "click", () => hooks.toggleSidebar());
@@ -574,6 +580,7 @@ export function renderSidebar(): void {
   if (!store.snapshot || !store.configPayload) return;
   drawSidebar();
   placeStatuses();
+  steadyPart("sidebar", "", sidebar, () => ({ collapsed: store.ui.sidebar_collapsed ?? false, screen: store.screen }));
 }
 
 function drawSidebar(): void {

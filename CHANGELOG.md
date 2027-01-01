@@ -2,12 +2,16 @@
 
 Changes that matter to people who use Handler or write plugins for it. The newest version comes first.
 
-## Unreleased
+## 0.2.0 - Unreleased
 
 - Search also finds conversations of 13 agents besides Claude, and shows a live preview of the selected pane
 - The full-screen view inside a terminal shows workspaces of other computers and, in terminals with kitty graphics, pictures
 - `handler machine add` also works from Windows. It hasn’t been tried there yet
 - `handler phone on`, which lets the herdr phone app use Handler over ssh. It hasn’t been tried with the real app yet
+- Plugins: a screen with `group: "dashboard"` becomes a tab of the dashboard
+- Plugins: a step-by-step [guide](docs/plugin-guide.md) and [examples](examples/README.md) you can turn on with `handler plugin link`
+- Themes: one `theme.toml` changes the colors, fonts, backgrounds, borders, icons, cursor, sounds, and motion of the whole window. Choose, mix, and make them under Settings › Themes, by workspace or by time of day
+- Themes: two examples, [pixel-quest](examples/plugins/pixel-quest) and [paper](examples/plugins/paper)
 - Documentation: pages for troubleshooting, running on a server, every command, and every setting
 
 ## [0.1.0](https://github.com/jinhyeokfang/handler/releases/tag/v0.1.0) - 2027-01-01

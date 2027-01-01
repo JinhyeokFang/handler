@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { envName, HERDR_ENV_PREFIX, HERDR_MANIFEST_FILE, type Program } from "@handler/shared";
+import { PLUGIN_KINDS, type PluginKind } from "./plugin-kinds.js";
 import { checkPlugin, createPlugin } from "./plugin-new.js";
 import { CliIoError, err, out, parseEnvAssignment, printResponse, ReportedError, sendRequest, UsageMessage, type Json } from "./common.js";
 
@@ -176,14 +177,16 @@ async function pluginSettings(args: string[]): Promise<number> {
 }
 
 async function pluginNew(args: string[]): Promise<number> {
-  const [id, folder] = args;
-  if (id === undefined || id.startsWith("-") || args.length > 2) {
-    err("usage: handler plugin new <plugin_id> [<folder>]");
+  const at = args.indexOf("--kind");
+  const kind = (at < 0 ? "screen" : args[at + 1]) as PluginKind;
+  const [id, folder, ...more] = at < 0 ? args : args.toSpliced(at, 2);
+  if (id === undefined || id.startsWith("-") || folder?.startsWith("-") || more.length > 0 || !PLUGIN_KINDS.includes(kind)) {
+    err(`usage: handler plugin new <plugin_id> [<folder>] [--kind ${PLUGIN_KINDS.join("|")}]`);
     return 2;
   }
   let path: string;
   try {
-    path = createPlugin(id, normalizePathArg(folder ?? id));
+    path = createPlugin(id, normalizePathArg(folder ?? id), kind);
   } catch (e) {
     err((e as Error).message);
     return 1;
@@ -895,7 +898,7 @@ function printPluginHelp(): void {
     "  handler plugin uninstall <plugin_id|owner/repo[/subdir...]>",
     "  handler plugin link <path> [--disabled]",
     "  handler plugin list [--plugin ID] [--json]",
-    "  handler plugin new <plugin_id> [<folder>]",
+    "  handler plugin new <plugin_id> [<folder>] [--kind screen|theme|game|command|wrap]",
     "  handler plugin check <folder>",
     "  handler plugin config-dir <plugin_id>",
     "  handler plugin settings <plugin_id>",

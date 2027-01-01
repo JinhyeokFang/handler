@@ -1,6 +1,7 @@
 import { keySigns } from "@handler/shared/os-text";
 import { tr } from "@handler/shared/i18n";
 import { shortenHome } from "../../kit/call.js";
+import { innerTarget } from "../../approval-box.js";
 import type { AgentUiRemote, AgentUiRequest } from "@handler/shared";
 import { changedFiles, requestShape } from "@handler/shared/talk/request";
 import { alwaysAllow, reasonText } from "./consent.js";
@@ -527,7 +528,7 @@ export function planDialog(request: AgentUiRequest, respond: (result: Permission
     element,
     focus: () => (editor.hidden ? element : editor).focus(),
     handleKey(event) {
-      if (event.target === editor) return false;
+      if (innerTarget(event.target) === editor) return false;
       if (event.ctrlKey && event.key.toLowerCase() === "g") {
         toggleEdit();
         return true;
@@ -887,7 +888,8 @@ export function elicitationDialog(request: AgentUiRequest, respond: (result: unk
     element,
     focus: () => (inputs[0] ?? element).focus(),
     handleKey(event) {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+      const typing = innerTarget(event.target);
+      if (typing instanceof HTMLInputElement || typing instanceof HTMLSelectElement) {
         if (event.key === "Enter") {
           accept();
           return true;

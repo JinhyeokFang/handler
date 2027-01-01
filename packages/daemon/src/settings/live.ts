@@ -1,6 +1,6 @@
 import type { Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { query } from "../agent/claude-sdk.js";
-import { envName } from "@handler/shared";
+import { envName, HANDLER_VERSION } from "@handler/shared";
 import { profileEnv } from "../agent/runtime/profiles.js";
 import { claudeMissing } from "../agent/runtime/executable.js";
 import { isChildAgentEnvKey } from "../child-env.js";
@@ -39,7 +39,7 @@ export function probeEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !isChildAgentEnvKey(key) && envName(key) === null && !key.startsWith("HERDR_")) env[key] = value;
   }
-  env.CLAUDE_AGENT_SDK_CLIENT_APP = "handler/0.1.0";
+  env.CLAUDE_AGENT_SDK_CLIENT_APP = `handler/${HANDLER_VERSION}`;
   return env;
 }
 

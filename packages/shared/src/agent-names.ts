@@ -25,6 +25,13 @@ export const AGENT_NAMES: Record<string, string> = {
   letta: "Letta Code",
 };
 
+const given = new Map<string, string>();
+
+export function setGivenAgentNames(names: { id: string; name: string }[]): void {
+  given.clear();
+  for (const { id, name } of names) given.set(id, name);
+}
+
 const FORKABLE = new Set(["claude", "codex"]);
 
 export function canFork(agent: string | null | undefined): boolean {
@@ -32,5 +39,5 @@ export function canFork(agent: string | null | undefined): boolean {
 }
 
 export function agentDisplayName(agent: string | null | undefined): string {
-  return (agent && AGENT_NAMES[agent]) || agent || AGENT_NAMES.claude!;
+  return (agent && (AGENT_NAMES[agent] ?? given.get(agent))) || agent || AGENT_NAMES.claude!;
 }

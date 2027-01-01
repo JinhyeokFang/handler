@@ -1,7 +1,7 @@
 import { folderOf, lastPart } from "@handler/shared/talk/home";
 import { agentDisplayName } from "@handler/shared/agent-names";
 import { tr } from "@handler/shared/i18n";
-import type { PluginDashboard, PluginDashboardPage, PluginDashboardPageView, PluginTeamButton, PluginTeamWork } from "@handler/shared/plugin-api";
+import type { PluginDashboard, PluginDashboardPage, PluginDashboardPageView, PluginScreen, PluginTeamButton, PluginTeamWork } from "@handler/shared/plugin-api";
 import { absTime, emptyText, errorText, relTime, shortenHome, usageBar } from "./kit/call.js";
 import { isMarkdownPath } from "./kit/render.js";
 import { focusPane } from "./actions.js";
@@ -19,7 +19,10 @@ import { madeLine, onMade, refreshMade, type MadeItem } from "./made.js";
 import { safeMarkdown } from "./panes/agent/sanitize.js";
 import { extension, OPENED_OUTSIDE, openFileViewer, VIEWED } from "./panes/agent/viewer.js";
 import { on, patch } from "./patch.js";
-import { brokenPart, guarded, host, isEarly, menuItems, onDashboardPagesChanged, pluginDashboardPages, pluginTeamButtons, pluginTeams, pluginTeamWork, pluginWaitings, refreshPluginTeams, reportPluginError } from "./plugin-host.js";
+import { onPartsChanged, part, steadyPart } from "./parts.js";
+import { MIDDLE_ORDER } from "@handler/shared/plugin-api";
+import { brokenPart, guarded, host, isEarly, menuItems, onDashboardPagesChanged, onPluginScreensChanged, pluginDashboardPages, pluginScreens, pluginTeamButtons, pluginTeams, pluginTeamWork, pluginWaitings, refreshPluginTeams, reportPluginError } from "./plugin-host.js";
+import { dashboardOpened, groupNow, groupOfScreen, onDashboardKey, openLastOfDashboard, openPluginScreen } from "./plugin-screens.js";
 import { SectionPlace } from "./plugin-sections.js";
 import { openSayDialog } from "./say.js";
 import { dismissScreen, openScreen, registerScreen } from "./screens.js";
@@ -41,12 +44,16 @@ interface OpenFile {
   body: HTMLElement;
 }
 
-interface Page {
+interface Tab {
+  key: string;
   label: string;
-  element: HTMLElement;
   button: HTMLElement;
-  load(): Promise<void>;
   here?(): boolean;
+}
+
+interface Page extends Tab {
+  element: HTMLElement;
+  load(): Promise<void>;
   dispose?(): void;
 }
 
@@ -78,11 +85,12 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
 let selectedKey: string | null = null;
 let openFile: OpenFile | null = null;
-let pages: Page[] = [];
+let tabs: Tab[] = [];
 let nowPage: Page;
 let mediaPage: Page;
-let tabs: HTMLElement;
+let tabLine: HTMLElement;
 const pluginPages = new Map<PluginDashboardPage, Page>();
+const screenTabs = new Map<PluginScreen, Tab>();
 let page: Page;
 let topPlugins: SectionPlace;
 let plugins: SectionPlace;
@@ -105,24 +113,53 @@ export function initDashboard(element: HTMLElement, value: Hooks): void {
   const main = h("div", { class: "dash-main" }, section("teams"), section("idle"), section("held"));
   const now = h("div", { class: "dash-page" }, section("needs"), h("div", { class: "dash-columns" }, main, side));
   const media = createMediaPage((path, body) => showPanel(path, body), (paneId) => void focusPane(paneId));
-  tabs = h("nav", { class: "dash-tabs" });
-  nowPage = pageOf({ label: tr("dashboard.now"), element: now, load: async () => undefined });
-  mediaPage = pageOf({ label: tr("dashboard.library"), ...media });
+  tabLine = h("nav", { class: "dash-tabs" });
+  nowPage = pageOf({ key: "now", label: tr("dashboard.now"), element: now, load: async () => undefined });
+  mediaPage = pageOf({ key: "library", label: tr("dashboard.library"), ...media });
   page = nowPage;
-  arrangePluginPages();
-  onDashboardPagesChanged(arrangePluginPages);
+  arrangeTabs();
+  onDashboardPagesChanged(arrangeTabs);
+  onPluginScreensChanged(arrangeTabs);
+  onDashboardKey((key, event) => tabKey(event, tabs.find((tab) => tab.key === key)));
   showPage(nowPage);
-  view.append(h("header", { class: "dash-header" }, h("h1", {}, tr("dashboard.dashboard")), tabs, updated, stayAwakeSwitch(), close), h("div", { class: "dash-body" }, scroller, filePanel));
+  view.append(h("header", { class: "dash-header" }, h("h1", { dataset: { word: "dashboard.dashboard" } }, tr("dashboard.dashboard")), tabLine, updated, stayAwakeSwitch(), close), h("div", { class: "dash-body" }, scroller, filePanel));
   onMade(() => renderDashboard());
+  onPartsChanged((name) => {
+    if (name !== "dashboard.team") return;
+    sections.get("teams")!.signature = "";
+    renderDashboard();
+  });
   onSeen(() => {
     if (store.screen === "dashboard") startPolling();
   });
 }
 
-function pageOf(item: Omit<Page, "button">): Page {
-  const made: Page = { ...item, button: h("button", { class: "dash-tab" }, item.label) };
-  made.button.addEventListener("click", () => showPage(made));
+function withButton<Item extends Omit<Tab, "button">>(item: Item): Item & Tab {
+  const made = { ...item, button: h("button", { class: "dash-tab" }, item.label) };
+  made.button.addEventListener("click", () => openTab(made));
   return made;
+}
+
+const pageOf = (item: Omit<Page, "button">): Page => withButton(item);
+
+const isPage = (tab: Tab): tab is Page => "element" in tab;
+
+export function dashboardHead(key: string, again?: () => void): HTMLElement[] {
+  const buttons = shownTabs().map((tab, index) => {
+    const active = tab.key === key;
+    const button = h("button", { class: `dash-tab${active ? " active" : ""}`, type: "button", tabindex: "-1", title: `${tab.label} (${index + 1})`, "aria-current": active ? "page" : null, dataset: { key: tab.key } }, tab.label);
+    on(button, "click", () => (active && again ? again() : openTab(tab)));
+    return button;
+  });
+  return [h("h1", { dataset: { word: "dashboard.dashboard" } }, tr("dashboard.dashboard")), h("nav", { class: "dash-tabs", dataset: { key: "tabs" } }, ...buttons)];
+}
+
+function openTab(tab: Tab | undefined): void {
+  if (!tab) return;
+  if (!isPage(tab)) return openPluginScreen(tab.key);
+  const here = store.screen === "dashboard";
+  showPage(tab, here);
+  if (!here) openScreen("dashboard");
 }
 
 function pluginPage(pluginId: string, value: PluginDashboardPage): Page {
@@ -139,10 +176,10 @@ function pluginPage(pluginId: string, value: PluginDashboardPage): Page {
     element.replaceChildren(view.element);
     return view;
   };
-  return pageOf({ label: value.title, element, load: async () => made().opened?.(), here: () => guarded(pluginId, value).here?.() !== false, dispose: () => view?.dispose?.() });
+  return pageOf({ key: `${pluginId}/page/${value.id}`, label: value.title, element, load: async () => made().opened?.(), here: () => guarded(pluginId, value).here?.() !== false, dispose: () => view?.dispose?.() });
 }
 
-function arrangePluginPages(): void {
+function arrangeTabs(): void {
   const entries = pluginDashboardPages();
   const wanted = new Set(entries.map(({ value }) => value));
   for (const [value, old] of [...pluginPages]) {
@@ -151,41 +188,45 @@ function arrangePluginPages(): void {
     old.dispose?.();
   }
   for (const { pluginId, value } of entries) if (!pluginPages.has(value)) pluginPages.set(value, pluginPage(pluginId, value));
-  const some = (early: boolean) => entries.flatMap(({ value }) => (isEarly(value.order) === early ? [pluginPages.get(value)!] : []));
-  pages = [nowPage, ...some(true), mediaPage, ...some(false)];
-  tabs.replaceChildren(...pages.map((item) => item.button));
+  const screens = pluginScreens().filter(({ key }) => groupOfScreen(key) === "dashboard");
+  for (const screen of [...screenTabs.keys()]) if (!screens.some((entry) => entry.screen === screen)) screenTabs.delete(screen);
+  for (const { key, screen } of screens) if (!screenTabs.has(screen)) screenTabs.set(screen, withButton({ key, label: screen.title }));
+  const added = [...entries.map(({ value }) => ({ order: value.order ?? MIDDLE_ORDER, tab: pluginPages.get(value)! as Tab })), ...screens.map(({ screen, order }) => ({ order, tab: screenTabs.get(screen)! }))].sort((a, b) => a.order - b.order);
+  const some = (early: boolean) => added.flatMap(({ order, tab }) => (isEarly(order) === early ? [tab] : []));
+  tabs = [nowPage, ...some(true), mediaPage, ...some(false)];
+  tabLine.replaceChildren(...tabs.map((tab) => tab.button));
+  const pages = tabs.filter(isPage);
   scroller.replaceChildren(...pages.map((item) => item.element));
-  if (store.configPayload) arrangePages();
+  if (store.configPayload) paintTabs();
   if (!pages.includes(page)) showPage(nowPage);
   else for (const item of pages) item.element.classList.toggle("hidden", item !== page);
 }
 
-const shownPages = () => pages.filter((item) => item.here?.() ?? true);
+const shownTabs = () => tabs.filter((tab) => tab.here?.() ?? true);
 
-function arrangePages(): void {
-  const shown = shownPages();
-  for (const item of pages) {
-    item.button.classList.toggle("hidden", !shown.includes(item));
-    item.button.title = `${item.label} (${shown.indexOf(item) + 1})`;
+function paintTabs(): void {
+  const shown = shownTabs();
+  for (const tab of tabs) {
+    tab.button.classList.toggle("hidden", !shown.includes(tab));
+    tab.button.title = `${tab.label} (${shown.indexOf(tab) + 1})`;
   }
 }
 
 function showPluginPage(pluginId: string, id: string): void {
   const found = pluginDashboardPages().find((entry) => entry.pluginId === pluginId && entry.value.id === id);
-  if (found) showPage(pluginPages.get(found.value));
+  if (found) showPage(pluginPages.get(found.value)!);
 }
 
-function showPage(next: Page | undefined): void {
-  if (!next) return;
+function showPage(next: Page, load = true): void {
   page = next;
-  for (const item of pages) {
-    item.element.classList.toggle("hidden", item !== next);
-    item.button.classList.toggle("active", item === next);
+  for (const tab of tabs) {
+    if (isPage(tab)) tab.element.classList.toggle("hidden", tab !== next);
+    tab.button.classList.toggle("active", tab === next);
   }
   for (const place of [topPlugins, plugins]) place.setShown(store.screen === "dashboard" && page === nowPage);
   scroller.scrollTop = 0;
   closeFile();
-  void page.load();
+  if (load) void page.load();
 }
 
 function section(name: string): HTMLElement {
@@ -207,11 +248,18 @@ export function waitingRows(): { key: string; paneId: string; uuid: string | nul
 }
 
 function opened(): void {
+  dashboardOpened();
   selectedKey = null;
   paintSelection(false);
   for (const place of [topPlugins, plugins]) place.setShown(page === nowPage);
   startPolling();
   void page.load();
+}
+
+export function toggleDashboard(): void {
+  if (store.screen === "dashboard" && page === nowPage) dismissScreen();
+  else if (groupNow() === "dashboard" || waitingCount() > 0) openTab(nowPage);
+  else openLastOfDashboard();
 }
 
 export function openDashboard(section?: string): void {
@@ -410,7 +458,12 @@ function teamCard(team: TeamBlock, works: PluginTeamWork[], buttons: PluginTeamB
   const counts = [team.blocked ? tr("dashboard.needs_approval_2", { blocked: team.blocked }) : "", team.warnings ? tr("dashboard.panes_to_check", { warnings: team.warnings }) : "", team.working ? tr("dashboard.working_2", { working: team.working }) : ""].filter(Boolean).join(" · ");
   const solo = team.rows.length === 1 && works.length === 0 && buttons.length === 0;
   const title = solo ? null : h("h3", { class: "dash-card-title" }, h("span", {}, team.label), h("span", { class: "dash-note" }, counts, ...buttons.map(teamButton)));
-  return h("div", { class: "dash-card", dataset: { key: `team:${team.workspaceId}` } }, title, ...works.map((work) => workRow(work, team.workspaceId)), ...team.rows.flatMap((member) => [memberRow(member, now, solo ? team.label : null), madeRow(member.paneId, now, member.file)]));
+  const card = h("div", { class: "dash-card", dataset: { key: `team:${team.workspaceId}` } }, title, ...works.map((work) => workRow(work, team.workspaceId)), ...team.rows.flatMap((member) => [memberRow(member, now, solo ? team.label : null), madeRow(member.paneId, now, member.file)]));
+  return part("dashboard.team", team.workspaceId, card, () => ({ workspaceId: team.workspaceId, title: team.label }));
+}
+
+export function showDashboardPart(): void {
+  steadyPart("dashboard", "", view, () => ({ waiting: waitingRows().map(({ key, paneId, text }) => ({ key, paneId, text })) }), true);
 }
 
 function teamsHeading(any: boolean): HTMLElement {
@@ -429,8 +482,8 @@ function usageBody(): Node[] {
 
 function renderDashboard(): void {
   if (store.screen !== "dashboard" || !store.snapshot) return;
-  arrangePages();
-  if (!shownPages().includes(page)) showPage(nowPage);
+  paintTabs();
+  if (!shownTabs().includes(page)) showPage(nowPage);
   const now = Date.now();
   const snapshot = store.snapshot;
   const minute = Math.floor(now / 60000);
@@ -482,9 +535,16 @@ function skipSelected(): boolean {
   return true;
 }
 
-function step(delta: number): void {
-  const shown = shownPages();
-  showPage(shown[shown.indexOf(page) + delta]);
+function tabKey(event: KeyboardEvent, now: Tab | undefined): boolean {
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  const shown = shownTabs();
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    if (now) openTab(shown[shown.indexOf(now) + (event.key === "ArrowRight" ? 1 : -1)]);
+    return true;
+  }
+  if (!/^[1-9]$/.test(event.key)) return false;
+  openTab(shown[Number(event.key) - 1]);
+  return true;
 }
 
 function dashboardKey(event: KeyboardEvent): boolean {
@@ -508,29 +568,12 @@ function dashboardKey(event: KeyboardEvent): boolean {
     case "Backspace":
     case "Delete":
       return event.repeat || skipSelected();
-    case "ArrowLeft":
-      step(-1);
-      return true;
-    case "ArrowRight":
-      step(1);
-      return true;
-    case "1":
-    case "2":
-    case "3":
-    case "4":
-    case "5":
-    case "6":
-    case "7":
-    case "8":
-    case "9":
-      showPage(shownPages()[Number(event.key) - 1]);
-      return true;
     case "Escape":
       if (openFile) closeFile();
       else dismissScreen();
       return true;
     default:
-      return false;
+      return tabKey(event, page);
   }
 }
 

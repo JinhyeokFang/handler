@@ -13,6 +13,7 @@ import { contextMenu, h, showToast, type MenuItem } from "./layers.js";
 import { host, pluginTabMenuItems, tabBarPluginItems } from "./plugin-host.js";
 import { focusCurrentPane, offerTiles } from "./panes-view.js";
 import { on, patch } from "./patch.js";
+import { part, steadyPart } from "./parts.js";
 import { store, teamColor } from "./store.js";
 import { teamName } from "./team-name.js";
 import { groupOf, joinPlan, moveTabs, partTabs, shownTabs, swapPlan, tabUnits, takeOut } from "./tab-pairs.js";
@@ -241,7 +242,7 @@ function dropSpot(event: DragEvent): DropSpot | null {
   const item = target.closest<HTMLElement>(".tab-item");
   if (!item) {
     const items = bar.querySelectorAll<HTMLElement>(".tab-item");
-    return own && !target.closest(".tab-pair") ? { item: items[items.length - 1]!, mark: "drop-after", drop: moveTo(null) } : null;
+    return own && !target.closest(".tab-pair") && items.length > 0 ? { item: items[items.length - 1]!, mark: "drop-after", drop: moveTo(null) } : null;
   }
   const tabId = item.dataset.tabId!;
   if (tabId === dragged.tab_id) return null;
@@ -306,10 +307,11 @@ export function renderTabBar(): void {
   bar.classList.toggle("hidden", hidden);
   document.body.classList.toggle("tabs-hidden", hidden);
   bar.classList.toggle("bottom", cfg.tab_bar_position === "bottom");
+  const whole = () => steadyPart("tabs", "", bar, () => ({ workspaceId: ws?.workspace_id ?? null, tabId: store.focusedTab()?.tab_id ?? null }));
   if (hidden) {
     bar.replaceChildren();
     shownTab = "";
-    return;
+    return whole();
   }
   const color = teamColor(ws);
   bar.classList.toggle("colored", color !== null);
@@ -338,7 +340,8 @@ export function renderTabBar(): void {
       zoomed ? iconElement(ICONS.zoom, "icon zoom-badge") : null,
       sidePane ? sideButton(sidePane) : null,
     );
-    on(item, "click", () => void bridge.request("tab.focus", { tab_id: tab.tab_id }));
+    const open = () => void bridge.request("tab.focus", { tab_id: tab.tab_id });
+    on(item, "click", open);
     on(item, "contextmenu", (event) => {
       event.preventDefault();
       void tabMenu(tab.tab_id, event.clientX, event.clientY);
@@ -351,7 +354,7 @@ export function renderTabBar(): void {
       if (dragTab && event.dataTransfer?.dropEffect === "none" && leftWindow(event)) openTabWindow(tab.tab_id, { x: event.screenX, y: event.screenY });
       endTabDrag();
     });
-    return item;
+    return part("tabs.tab", tab.tab_id, item, () => ({ tabId: tab.tab_id, title: label, status: mark, active: focused, open }));
   };
   for (const unit of tabUnits(tabs)) {
     if (unit.length === 1) {
@@ -376,7 +379,8 @@ export function renderTabBar(): void {
     strip.append(add);
   }
   const status = h("div", { class: "tab-status" });
-  statusSegments().forEach((segment, i) => {
+  const segments = statusSegments();
+  segments.forEach((segment, i) => {
     const separator = cfg.tab_bar_right_separator.replace(/[\x00-\x1f\x7f]/g, "");
     if (i > 0 && separator.trim()) status.append(h("span", { class: "tab-status-sep" }, separator.trim()));
     const el = h("span", { class: "tab-status-item", title: segment.title ?? segment.text }, segment.text);
@@ -391,7 +395,8 @@ export function renderTabBar(): void {
   const side = h("button", { class: `icon-button tab-side${sideOpen ? " on" : ""}`, dataset: { key: "side" }, title: sideOpen ? tr("window.hide_side_panel") : tr("window.show_side_panel") }, iconElement(ICONS.side));
   on(side, "click", () => runAction("toggle_side"));
   const machine = ws?.machine ? h("span", { class: `tab-machine${ws.machine.online ? "" : " offline"}`, title: ws.machine.online ? "" : tr("window.connecting_again") }, ws.machine.label) : null;
-  patch(bar, [machine, strip, status, side]);
+  patch(bar, [machine, strip, part("tabs.status", "", status, () => ({ items: segments.map(({ text, title }) => ({ text, title })) })), side]);
+  whole();
   requestAnimationFrame(() => {
     const live = bar.querySelector<HTMLElement>(".tab-scroller");
     if (!live) return;

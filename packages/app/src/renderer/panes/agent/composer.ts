@@ -272,7 +272,10 @@ export class Composer {
     this.textarea.placeholder = next;
   }
 
+  focusInstead: () => boolean = () => false;
+
   focus(): void {
+    if (this.focusInstead()) return;
     this.textarea.focus();
   }
 

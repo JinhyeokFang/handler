@@ -1,0 +1,9 @@
+id = "example.paper"
+name = "Paper"
+version = "1.0.0"
+description = "Ink on warm paper: one theme.toml, one picture, no code"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.2.0"
+
+[config.theme]
+use = ["example.paper"]

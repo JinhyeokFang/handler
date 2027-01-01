@@ -1,4 +1,5 @@
 import type { HandlerConfig, ThemeColors, ThemeToken } from "@handler/shared";
+import type { ThemeTerminal } from "@handler/shared/theme-file";
 
 const THEME_TOKENS: readonly ThemeToken[] = [
   "accent",
@@ -21,6 +22,7 @@ const THEME_TOKENS: readonly ThemeToken[] = [
   "teal",
   "peach",
 ];
+import { setApprovalColor } from "./approval-colors.js";
 import { ANSI_NAMES, resolvePalette, type Palette } from "./palettes.js";
 
 export { canonicalThemeName, parseColor, resolvePalette } from "./palettes.js";
@@ -105,6 +107,7 @@ export function applyPalette(palette: Palette, options: { useTheme: boolean; sys
   const set = (name: string, value: string | null) => {
     if (value === null) root.removeProperty(name);
     else root.setProperty(name, value);
+    setApprovalColor(name, value);
   };
   const color = (token: keyof Palette) => {
     const value = palette[token];
@@ -149,14 +152,28 @@ export function themeColors(config: HandlerConfig, name: string | null, systemAc
   });
 }
 
+let terminalLook: ThemeTerminal = {};
+let terminalAnsi: string[] | null = null;
+
+export const FOUND = { all: "#6b5417", now: "#c98500" };
+const PLAIN_FOUND = { ...FOUND };
+
+export function setTerminalColors(look: ThemeTerminal | null, ansi: string[] | null, found: [string, string] | null): void {
+  Object.assign(FOUND, found ? { all: found[0], now: found[1] } : PLAIN_FOUND);
+  terminalLook = look ?? {};
+  terminalAnsi = ansi;
+}
+
 export function terminalTheme(): Record<string, string> {
-  const a = HOST_TERMINAL.ansi;
+  const a = terminalAnsi ?? HOST_TERMINAL.ansi;
+  const background = terminalLook.background ?? HOST_TERMINAL.background;
+  const foreground = terminalLook.text ?? HOST_TERMINAL.foreground;
   return {
-    background: HOST_TERMINAL.background,
-    foreground: HOST_TERMINAL.foreground,
-    cursor: HOST_TERMINAL.foreground,
-    cursorAccent: HOST_TERMINAL.background,
-    selectionBackground: "#ffffff40",
+    background,
+    foreground,
+    cursor: terminalLook.cursor ?? foreground,
+    cursorAccent: background,
+    selectionBackground: terminalLook.selection ?? "#ffffff40",
     black: a[0]!,
     red: a[1]!,
     green: a[2]!,

@@ -1,0 +1,20 @@
+{
+  "manifest.name": "저장하면 시험",
+  "manifest.description": "폴더의 파일이 바뀔 때마다 시험을 돌립니다",
+  "manifest.actions.watch.title": "저장하면 시험: 이 폴더 지켜보기",
+  "manifest.settings.command.title": "처음에 적어 둘 명령",
+  "manifest.settings.notify.title": "실패하기 시작하거나 다시 통과하면 알리기",
+  "title": "저장하면 시험",
+  "prompt": "{folder}의 파일이 바뀌면 돌릴 명령",
+  "watch": "지켜보기",
+  "waiting": "기다리는 중",
+  "running": "시험을 돌리는 중…",
+  "passed": "시험 통과",
+  "failed": "시험 실패",
+  "all_pass": "시험 통과",
+  "failing": "시험 실패: {names}",
+  "run": "지금 돌리기",
+  "stop": "그만 보기",
+  "no_output": "명령이 아무것도 출력하지 않았습니다.",
+  "empty": "프로젝트 폴더에서 터미널을 열고, 검색에서 「저장하면 시험: 이 폴더 지켜보기」를 고르세요."
+}

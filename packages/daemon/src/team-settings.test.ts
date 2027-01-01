@@ -63,3 +63,11 @@ test("an item a plugin adds is read by that plugin, and refused once it is remov
   off();
   assert.throws(() => patchTeamSettings({}, { kind_of_work: "a" }));
 });
+
+test("a workspace keeps its own themes, and an empty list is the plain look", () => {
+  const worn = patchTeamSettings({}, { theme: ["paper"] });
+  assert.deepEqual(worn, { theme: ["paper"] });
+  assert.deepEqual(patchTeamSettings(worn, { theme: [] }), { theme: [] });
+  assert.deepEqual(patchTeamSettings(worn, { theme: null }), {});
+  assert.throws(() => patchTeamSettings({}, { theme: "paper" }));
+});

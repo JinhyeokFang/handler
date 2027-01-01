@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pluginFile } from "./plugin-path.js";
+import { byteRange, pluginFile } from "./plugin-path.js";
 
 function fixture() {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), "plugin-path-")));
@@ -30,9 +30,20 @@ test("only files inside an enabled plugin's folder are served", async () => {
   assert.equal(await pluginFile(at("sample.none", "app.js"), plugins), null);
 });
 
-test("paths outside the folder, hidden files, and unknown types are refused", async () => {
+test("a part of a large file can be asked for", () => {
+  assert.equal(byteRange(null, 100), null);
+  assert.deepEqual(byteRange("bytes=10-19", 100), { start: 10, end: 19 });
+  assert.deepEqual(byteRange("bytes=90-", 100), { start: 90, end: 99 });
+  assert.deepEqual(byteRange("bytes=-5", 100), { start: 95, end: 99 });
+  assert.deepEqual(byteRange("bytes=90-500", 100), { start: 90, end: 99 });
+  assert.equal(byteRange("bytes=100-", 100), "bad");
+  assert.equal(byteRange("bytes=-", 100), null);
+});
+
+test("paths outside the folder and hidden files are refused, and unknown types are plain bytes", async () => {
   const { plugins } = fixture();
-  for (const path of ["linked.js", ".secret.js", "run.py", "lib", "", "none.js", "..%2Foutside.js", "lib%2F..%2F..%2Foutside.js", "%2e%2e%2foutside.js", "a%00.js"]) assert.equal(await pluginFile(at("sample.one", path), plugins), null, path);
+  assert.equal((await pluginFile(at("sample.one", "run.py"), plugins))?.type, "application/octet-stream");
+  for (const path of ["linked.js", ".secret.js", "lib", "", "none.js", "..%2Foutside.js", "lib%2F..%2F..%2Foutside.js", "%2e%2e%2foutside.js", "a%00.js"]) assert.equal(await pluginFile(at("sample.one", path), plugins), null, path);
   assert.equal(await pluginFile("handler-plugin://other/sample.one/rev/app.js", plugins), null);
   assert.equal(await pluginFile("https://local/sample.one/rev/app.js", plugins), null);
 });

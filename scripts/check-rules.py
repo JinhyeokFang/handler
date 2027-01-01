@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import runpy
@@ -38,6 +39,7 @@ OTHER_HOME = re.compile(r"""\benv\.HOME\s*=[^=]|\bHOME:\s*(?!realHome\b|pick\()[
 WINDOW = re.compile(r"\belectron\.launch\(")
 MOCK_KEYCHAIN = re.compile(r"--use-mock-keychain|\bSHOWN\b")
 HOME_FILES = {os.path.join("scripts", "own-home.mjs"), os.path.join("scripts", "check-rules.py")}
+VERSION = json.load(open(os.path.join(ROOT, "package.json"), encoding="utf-8"))["version"]
 ENV_FILE = os.path.join(ROOT, ".env")
 ENV = dict(re.findall(r"^(\w+)=(.*)$", open(ENV_FILE, encoding="utf-8").read(), re.M)) if os.path.exists(ENV_FILE) else {}
 EXTRA = os.environ.get("HANDLER_EXTRA_PLUGINS") or ENV.get("HANDLER_EXTRA_PLUGINS")
@@ -70,6 +72,8 @@ for path in files():
     if in_scope or path.endswith(".md"):
         own_rules(path, lines, report)
     for number, line in enumerate(lines, 1):
+        if rel == os.path.join("packages", "shared", "src", "protocol.ts") and line.startswith("export const HANDLER_VERSION") and f'"{VERSION}"' not in line:
+            report(f"HANDLER_VERSION differs from {VERSION} in package.json", path, number, line)
         if path.endswith(CODE + SCRIPT) and BANNED and BANNED.search(line):
             report("banned word", path, number, line)
         if in_scope and tests and path.endswith(CODE + SCRIPT) and OTHER_HOME.search(re.sub(r"`[^`]*HOME=[^`]*`", "``", line)):

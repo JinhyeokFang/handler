@@ -36,6 +36,7 @@ export function icon(name: keyof typeof PATHS | string, className = ""): SVGSVGE
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 20 20");
   svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("data-icon", name);
   svg.classList.add("ag-icon");
   if (className) for (const name of className.split(" ")) if (name) svg.classList.add(name);
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");

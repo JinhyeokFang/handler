@@ -11,6 +11,7 @@ import { OpenCode, openFence } from "./open-code.js";
 import { settledLength } from "./settled.js";
 import type { StopAction } from "./stops.js";
 import { pluginClaudeProfiles } from "../../plugin-host.js";
+import { intercepting } from "../../intercepts.js";
 import { morph, on, patch } from "../../patch.js";
 import { letters, quoted, splitQuote } from "@handler/shared/quote";
 import { lasted, timeMarks } from "./times.js";
@@ -176,6 +177,7 @@ function formatDuration(ms: number): string {
 }
 
 export interface RenderContext {
+  show?(text: string): string;
   cwd: string | null;
   expanded: boolean;
   focus?: boolean;
@@ -463,7 +465,7 @@ function toolLine(tool: ToolItem, input: Json, cwd: string | null): { said: stri
   return { said, summary: said || toolSummary(tool.name, tool.name === "Bash" ? { command: String(input.command ?? "").trim().split("\n")[0] } : input, cwd) };
 }
 
-function toolText(tool: ToolItem, cwd: string | null): string {
+export function toolText(tool: ToolItem, cwd: string | null): string {
   const { input, result } = tool;
   const parts = [toolLine(tool, input, cwd).summary];
   if (tool.name === "Bash" && input.command) parts.push(String(input.command));
@@ -611,7 +613,7 @@ export function renderItem(item: Item, ctx: RenderContext, renderChildren: (item
     case "text": {
       const box = el("div", `ag-text${item.streaming ? " streaming" : ""}`);
       const md = el("div", "ag-md");
-      md.append(...written(item.text, ctx));
+      md.append(...written(ctx.show ? ctx.show(item.text) : item.text, ctx));
       box.appendChild(md);
       if (ctx.expanded && item.model) box.appendChild(el("div", "ag-meta", item.model));
       return box;
@@ -784,9 +786,16 @@ const REST_AFTER_MS = 10_000;
 const LEAD_ITEMS = 50;
 const PICTURE_AHEAD = "1500px 0px";
 
+interface Drawn {
+  node: HTMLElement;
+  outer: HTMLElement;
+  rev: number;
+  time: string | null;
+}
+
 export class TranscriptView {
   readonly element = el("div", "ag-transcript");
-  private nodes = new Map<Item, { node: HTMLElement; rev: number; time: string | null }>();
+  private nodes = new Map<Item, Drawn>();
   private itemOf = new WeakMap<Element, Item>();
   private written = new WeakMap<Item, { length: number; nodes: number; code?: OpenCode }>();
   private reopen = new Set<string>();
@@ -823,7 +832,7 @@ export class TranscriptView {
     if (this.held && window.getSelection()?.isCollapsed !== false) this.update();
   };
 
-  constructor(private transcript: Transcript, private context: () => Omit<RenderContext, "transcript" | "copy"> & { focus: boolean; working: boolean }) {
+  constructor(private transcript: Transcript, private dressed: (item: Item, node: HTMLElement, ctx: RenderContext) => HTMLElement, private context: () => Omit<RenderContext, "transcript" | "copy"> & { focus: boolean; working: boolean }) {
     this.element.tabIndex = -1;
     document.addEventListener("selectionchange", this.released);
     new ResizeObserver(() => {
@@ -1264,15 +1273,15 @@ export class TranscriptView {
       const old = key && before.get(key);
       if (!old) continue;
       before.delete(key);
-      const { node } = this.nodes.get(old)!;
+      const { node, outer } = this.nodes.get(old)!;
       this.nodes.delete(old);
-      nodes.set(item, { node, rev: -1, time: null });
-      this.itemOf.set(node, item);
+      nodes.set(item, { node, outer, rev: -1, time: null });
+      this.itemOf.set(outer, item);
       if (openedMessages.has(old)) openedMessages.add(item);
       if (shortMessages.has(old)) shortMessages.add(item);
       for (const said of node.querySelectorAll(".ag-user-text")) if (messageOf.has(said)) messageOf.set(said, item);
     }
-    for (const { node } of this.nodes.values()) node.remove();
+    for (const { outer } of this.nodes.values()) outer.remove();
     this.nodes = nodes;
     this.first = null;
     this.until = this.until && !this.follow ? (this.transcript.items[this.transcript.items.findLastIndex((item) => nodes.has(item)) + 1] ?? null) : null;
@@ -1309,7 +1318,7 @@ export class TranscriptView {
   }
 
   nodeOf(item: Item): HTMLElement | undefined {
-    const node = this.nodes.get(item)?.node;
+    const node = this.nodes.get(item)?.outer;
     return node?.parentNode === this.element ? node : undefined;
   }
 
@@ -1480,10 +1489,38 @@ export class TranscriptView {
     if (item) this.openMessage(item, !openedMessages.has(item));
   }
 
-  private draw(item: Item, ctx: RenderContext): { node: HTMLElement; rev: number; time: string | null } {
+  private draw(item: Item, ctx: RenderContext): Drawn {
+    const before = this.nodes.get(item);
+    const rev = before?.rev;
+    const drawn = this.drawNode(item, ctx);
+    if (drawn !== before || drawn.rev !== rev) this.dress(item, drawn, ctx);
+    return drawn;
+  }
+
+  private dress(item: Item, drawn: Drawn, ctx: RenderContext): void {
+    const outer = this.dressed(item, drawn.node, ctx);
+    if (outer === drawn.outer) return;
+    if (drawn.outer.parentNode === this.element) drawn.outer.replaceWith(outer);
+    drawn.outer = outer;
+    this.itemOf.set(outer, item);
+  }
+
+  redress(): void {
+    const ctx = this.drawing(this.context());
+    for (const [item, drawn] of this.nodes) {
+      const top = drawn.outer.parentNode === this.element ? drawn.outer.nextSibling : undefined;
+      const outer = this.dressed(item, drawn.node, ctx);
+      drawn.outer = outer;
+      this.itemOf.set(outer, item);
+      if (top !== undefined && outer.parentNode !== this.element) this.element.insertBefore(outer, top);
+    }
+    this.restore();
+  }
+
+  private drawNode(item: Item, ctx: RenderContext): Drawn {
     const entry = this.nodes.get(item);
     if (entry?.rev === item.rev) return entry;
-    if (entry && item.kind === "text" && item.streaming && this.writeOn(item, entry.node, ctx)) {
+    if (entry && item.kind === "text" && item.streaming && !intercepting("message.show") && this.writeOn(item, entry.node, ctx)) {
       entry.rev = item.rev;
       return entry;
     }
@@ -1493,11 +1530,12 @@ export class TranscriptView {
     const node = renderItem(item, ctx, (children, box) => this.renderList(children, box, ctx));
     this.markForkPoint(item, node);
     if (item.kind === "user" && this.editor && item.uuid === this.editor.uuid) this.putEditor(node, entry?.node);
-    const drawn = { node: entry ? morph(entry.node, node) : node, rev: item.rev, time: null };
+    const made = entry ? morph(entry.node, node) : node;
+    const drawn: Drawn = { node: made, outer: entry && entry.outer !== entry.node ? entry.outer : made, rev: item.rev, time: null };
     for (const img of drawn.node.querySelectorAll("img.coming")) this.coming.observe(img);
     this.openAgain(drawn.node, key);
     this.nodes.set(item, drawn);
-    this.itemOf.set(drawn.node, item);
+    this.itemOf.set(drawn.outer, item);
     return drawn;
   }
 
@@ -1604,7 +1642,7 @@ export class TranscriptView {
         keepDays.add(mark.day);
         placeNext(day);
       }
-      placeNext(entry.node);
+      placeNext(entry.outer);
       const turn = turns.get(item);
       if (!turn) continue;
       const box = this.turns.get(turn.key) ?? renderTurnChanges(turn, base.cwd);
@@ -1627,7 +1665,7 @@ export class TranscriptView {
       if (!keep.has(item)) {
         const key = anchorKey(item);
         if (key && !base.expanded && entry.node instanceof HTMLDetailsElement && entry.node.open) this.reopen.add(key);
-        entry.node.remove();
+        entry.outer.remove();
         this.nodes.delete(item);
       }
     }

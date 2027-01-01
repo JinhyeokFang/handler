@@ -7,6 +7,7 @@ import { h } from "../layers.js";
 import { AGENT_UI_METHODS } from "../panes/agent/constants.js";
 import { pluginTeamFields, reportPluginError } from "../plugin-host.js";
 import { store } from "../store.js";
+import { themeList } from "../themes/index.js";
 import { pickTeamFolder } from "../folders.js";
 import { EFFORTS, PERMISSION_MODES } from "./catalog.js";
 import type { Page, PageContext } from "./page.js";
@@ -14,6 +15,7 @@ import { errorText } from "./state.js";
 import { button, card, empty, field, input, note, section, select, textArea, toggle, type Option } from "./ui.js";
 
 const UNSET = "";
+const PLAIN_THEME = "-";
 const COLOR_LABEL: Record<keyof typeof TEAM_COLORS, string> = { red: tr("settings.color_red"), orange: tr("settings.color_orange"), yellow: tr("settings.color_yellow"), green: tr("settings.color_green"), teal: tr("settings.color_teal"), blue: tr("settings.color_blue"), purple: tr("settings.color_purple"), pink: tr("settings.color_pink") };
 
 let wanted: string | null = null;
@@ -107,6 +109,7 @@ export function teamPage(ctx: PageContext, _find: string, saved?: unknown): Page
             }, { label: tr("settings.workspace_name"), width: 260 })),
             field(tr("settings.icon"), tr("settings.icon_help"), input(settings.icon ?? "", (value) => void save({ icon: value.trim() || null }), { label: tr("settings.workspace_icon"), placeholder: "🚚", width: 80 })),
             field(tr("settings.color"), tr("settings.color_help"), colors(settings.color)),
+            field(tr("themes.team_theme"), null, select([{ value: UNSET, label: tr("themes.same_as_everywhere") }, { value: PLAIN_THEME, label: tr("themes.plain") }, ...themeList().map((theme) => ({ value: theme.id, label: theme.name }))], settings.theme ? (settings.theme[0] ?? PLAIN_THEME) : UNSET, (value) => void save({ theme: value === UNSET ? null : value === PLAIN_THEME ? [] : [value] }), tr("themes.team_theme"))),
           ),
         ),
         section(

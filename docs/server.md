@@ -18,7 +18,7 @@ For a macOS server, or to use your own build, make the bundle on a computer that
 
 ```sh
 npm run package:server -- --target linux-x64
-scp dist-server/handler-server-0.1.0-linux-x64.tar.gz server:handler-server.tar.gz
+scp dist-server/handler-server-0.2.0-linux-x64.tar.gz server:handler-server.tar.gz
 ```
 
 The build prints the name of the file it made. `--target` takes `linux-x64`, `linux-arm64`, `darwin-x64`, or `darwin-arm64`. On the server, install it with the same line.

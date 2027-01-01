@@ -2,7 +2,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: 2px solid var(--hd-accent);
+  border: var(--hd-line-thick) solid var(--hd-accent);
   background: color-mix(in srgb, var(--hd-accent) 18%, transparent);
   pointer-events: none;
 }
@@ -14,15 +14,15 @@
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 40px;
-  padding: 0 6px 0 12px;
-  border-radius: 10px;
+  gap: var(--hd-space-4);
+  height: var(--hd-height-40);
+  padding: 0 var(--hd-space-6) 0 var(--hd-space-12);
+  border-radius: var(--hd-round-10);
   background: var(--hd-bg-elevated);
   color: var(--hd-text);
   box-shadow: var(--hd-shadow);
   font-family: var(--hd-font);
-  font-size: 14px;
+  font-size: var(--hd-text-14);
 }
 
 .terminal-find-input {
@@ -51,10 +51,10 @@
 
 .terminal-find-button {
   min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
+  height: var(--hd-height-28);
+  padding: 0 var(--hd-space-6);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hd-round-6);
   background: transparent;
   color: var(--hd-text-secondary);
   font: inherit;
@@ -75,14 +75,14 @@
   right: 18px;
   bottom: 12px;
   z-index: 9;
-  height: 28px;
-  padding: 0 12px;
+  height: var(--hd-height-28);
+  padding: 0 var(--hd-space-12);
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--hd-round-14);
   background: var(--hd-bg-elevated);
   color: var(--hd-text-secondary);
   box-shadow: var(--hd-shadow);
-  font: 13px var(--hd-font);
+  font: var(--hd-text-13) var(--hd-font);
 }
 
 .terminal-bottom:hover {
@@ -91,7 +91,7 @@
 
 .terminal-bottom.fresh {
   background: var(--hd-accent);
-  color: #fff;
+  color: var(--hd-on-strong);
 }
 
 .terminal-bottom[hidden] {

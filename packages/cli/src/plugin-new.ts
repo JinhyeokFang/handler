@@ -1,7 +1,9 @@
 import { tr } from "@handler/shared/i18n";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parse } from "smol-toml";
+import { parseTheme } from "@handler/shared/theme-file";
+import { kindFiles, type PluginFiles, type PluginKind } from "./plugin-kinds.js";
 import { HERDR_MANIFEST_FILE, os } from "@handler/shared";
 
 const TOP_KEYS = ["id", "name", "version", "description", "platforms", "min_herdr_version", "min_handler_version", "pane", "aliases", "plugin_aliases", "requires", "enabled_by_default", "app", "daemon", "commands", "config_keys", "methods", "settings", "config", "actions", "events", "panes", "link_handlers", "startup", "build"];
@@ -82,11 +84,16 @@ settings = json.loads(os.environ["HANDLER_PLUGIN_SETTINGS_JSON"])
 json.dump({"text": f"{settings['greeting']}. ${tr("plugins.sample_hour", { hour: "{params['hour']}" })}"}, sys.stdout, ensure_ascii=False)
 `;
 
-export function createPlugin(id: string, folder: string): string {
+const screenFiles = (id: string): PluginFiles => ({ "handler-plugin.toml": manifest(id), "app.js": appScript(), "style.css": STYLE, "greet.py": method() });
+
+export function createPlugin(id: string, folder: string, kind: PluginKind = "screen"): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(id)) throw new Error(`invalid plugin id: ${id} (letters, digits, dot, underscore or hyphen)`);
   if (existsSync(folder)) throw new Error(`already exists: ${folder}`);
   mkdirSync(folder, { recursive: true });
-  for (const [name, content] of [["handler-plugin.toml", manifest(id)], ["app.js", appScript()], ["style.css", STYLE], ["greet.py", method()]] as const) writeFileSync(join(folder, name), content);
+  for (const [name, content] of Object.entries(kind === "screen" ? screenFiles(id) : kindFiles(kind, id))) {
+    mkdirSync(dirname(join(folder, name)), { recursive: true });
+    writeFileSync(join(folder, name), content);
+  }
   return folder;
 }
 
@@ -119,10 +126,13 @@ export function checkPlugin(plugin: CheckedPlugin, tables: string[] = []): { cou
       if (program && !runs(program, plugin.plugin_root)) problems.push(`${[kind, row.id ?? row.on].filter(Boolean).join(" ")}: command '${program}' was not found`);
     }
   }
+  const theme = join(plugin.plugin_root, "theme.toml");
+  const themed = existsSync(theme);
+  if (themed) for (const { line, text } of parseTheme(readFileSync(theme, "utf8"), (file) => file, (file) => existsSync(join(plugin.plugin_root, file))).problems) problems.push(`theme.toml${line === null ? "" : ` line ${line}`}: ${text}`);
   const app = plugin.app as { script: string } | null | undefined;
   if (app && !/export\s+(?:(?:async\s+)?function|const|let|var)\s+activate\b|export\s*\{[^}]*\bactivate\b[^}]*\}/.test(readFileSync(join(plugin.plugin_root, app.script), "utf8"))) problems.push(`[app] script '${app.script}' does not export activate`);
   return {
-    counts: [["app script", app ? 1 : 0], ["daemon script", plugin.daemon ? 1 : 0], ...["commands", "config_keys", "actions", "methods", "settings", "panes", "link_handlers", "events", "startup", "build"].map((key): [string, number] => [key.replace("_", " "), rows(key).length]), ["config sections", Object.keys((plugin.config as object | undefined) ?? {}).length]],
+    counts: [["app script", app ? 1 : 0], ["theme", themed ? 1 : 0], ["daemon script", plugin.daemon ? 1 : 0], ...["commands", "config_keys", "actions", "methods", "settings", "panes", "link_handlers", "events", "startup", "build"].map((key): [string, number] => [key.replace("_", " "), rows(key).length]), ["config sections", Object.keys((plugin.config as object | undefined) ?? {}).length]],
     problems,
   };
 }

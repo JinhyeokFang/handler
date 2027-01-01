@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { guardedShared, pasteText, shotRoot } from "./test-env.mjs";
+import { approvalCss } from "../packages/app/approval-css-plugin.mjs";
 import { locales, localesDir } from "../packages/app/locales-plugin.mjs";
 import { ownHome } from "./own-home.mjs";
 
@@ -60,7 +61,7 @@ async function bundle() {
   await Promise.all([
     build({ entryPoints: [join(appDir, "src/main/main.ts")], outfile: join(outDir, "main.js"), bundle: true, platform: "node", format: "esm", target: "node22", external: ["electron", "@handler/daemon"], logLevel: "error" }),
     build({ entryPoints: [join(appDir, "src/preload/window.ts")], outfile: join(outDir, "window.cjs"), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], logLevel: "error" }),
-    build({ entryPoints: [join(appDir, "src/renderer/app.ts")], outfile: join(outDir, "renderer.js"), bundle: true, platform: "browser", format: "iife", external: ["font-finder", "util"], target: "chrome130", loader: { ".css": "css" }, logLevel: "error", plugins: [locales] }),
+    build({ entryPoints: [join(appDir, "src/renderer/app.ts")], outfile: join(outDir, "renderer.js"), bundle: true, platform: "browser", format: "iife", external: ["font-finder", "util"], target: "chrome130", loader: { ".css": "css" }, logLevel: "error", plugins: [locales, approvalCss] }),
   ]);
   copyFileSync(join(appDir, "src/renderer/index.html"), join(outDir, "index.html"));
   cpSync(localesDir, join(outDir, "locales"), { recursive: true });
@@ -74,7 +75,11 @@ restoreConfig();
 
 mkdirSync(testHome, { recursive: true });
 const launchEnv = { ...process.env, HANDLER_CONFIG_DIR: configDir, ZDOTDIR: testHome };
-if (only?.includes("remote-paste")) launchEnv.HANDLER_REMOTE = "dev-ui-test-remote";
+if (only?.includes("remote-paste")) {
+  const { ensureDaemon } = await import("@handler/shared");
+  await ensureDaemon();
+  launchEnv.HANDLER_REMOTE = "dev-ui-test-remote";
+}
 for (const key of Object.keys(process.env).filter((name) => name.startsWith("CLAUDE"))) delete launchEnv[key];
 const app = await electron.launch({ args: ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", join(outDir, "main.js")], env: launchEnv });
 await app.evaluate(({ ipcMain, dialog, shell, clipboard }) => {

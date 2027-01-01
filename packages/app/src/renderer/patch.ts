@@ -59,6 +59,21 @@ export function morph<T extends Node>(old: T, fresh: T): T {
   return old;
 }
 
+const extras = new WeakMap<Element, { start: HTMLElement[]; end: HTMLElement[] }>();
+
+export function holdExtra(target: HTMLElement, start: HTMLElement[], end: HTMLElement[]): void {
+  const before = extras.get(target);
+  if (!before && start.length + end.length === 0) return;
+  for (const old of [...(before?.start ?? []), ...(before?.end ?? [])]) if (!start.includes(old) && !end.includes(old)) old.remove();
+  if (start.length + end.length === 0) {
+    extras.delete(target);
+    return;
+  }
+  extras.set(target, { start, end });
+  start.forEach((element, at) => target.children[at] === element || target.insertBefore(element, target.children[at] ?? null));
+  end.forEach((element, at) => target.children[target.children.length - end.length + at] === element || target.append(element));
+}
+
 function place(target: Element, node: Node, before: Node | null): void {
   const mover = target as Element & { moveBefore?(node: Node, child: Node | null): void };
   if (node.parentNode === target && target.isConnected && mover.moveBefore) mover.moveBefore(node, before);
@@ -66,8 +81,16 @@ function place(target: Element, node: Node, before: Node | null): void {
 }
 
 export function patch(target: Element, nodes: (Node | null)[]): void {
+  const extra = extras.get(target);
+  const added = extra ? new Set<Node>([...extra.start, ...extra.end]) : null;
+  const tail = extra?.end.find((element) => element.parentNode === target) ?? null;
+  const skip = (node: ChildNode | null) => {
+    while (node && added?.has(node)) node = node.nextSibling;
+    return node;
+  };
   const free = new Map<string, Node[]>();
   for (const child of target.childNodes) {
+    if (added?.has(child)) continue;
     const name = slot(child);
     const list = free.get(name);
     if (list) list.push(child);
@@ -80,10 +103,10 @@ export function patch(target: Element, nodes: (Node | null)[]): void {
       return old ? morph(old, node) : node;
     });
   const keep = new Set(placed);
-  for (const child of [...target.childNodes]) if (!keep.has(child)) child.remove();
-  let cursor = target.firstChild;
+  for (const child of [...target.childNodes]) if (!keep.has(child) && !added?.has(child)) child.remove();
+  let cursor = skip(target.firstChild);
   for (const node of placed) {
-    if (node === cursor) cursor = cursor.nextSibling;
-    else place(target, node, cursor);
+    if (node === cursor) cursor = skip(cursor.nextSibling);
+    else place(target, node, cursor ?? tail);
   }
 }

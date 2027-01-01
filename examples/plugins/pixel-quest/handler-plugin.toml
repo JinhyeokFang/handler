@@ -1,0 +1,9 @@
+id = "example.pixel-quest"
+name = "Pixel quest"
+version = "1.0.0"
+description = "Turns the whole window into a side-view pixel adventure"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.2.0"
+
+[config.theme]
+use = ["example.pixel-quest"]

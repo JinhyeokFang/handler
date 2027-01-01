@@ -1,6 +1,10 @@
 import type { Combo } from "./keys.js";
+import type { ThemeDraft } from "../main/themes.js";
+import type { ThemeEntry } from "@handler/shared/theme-file";
 import type { StorageFolder } from "../main/storage.js";
 import type { NewVersion } from "../main/updates.js";
+import { tr } from "@handler/shared/i18n";
+import { intercepted, intercepting } from "./intercepts.js";
 import { leads, type WindowPlace, type WindowsState } from "./windows.js";
 import type { EventEnvelope, HandlerConfig, ResponseResult, MachineState } from "@handler/shared";
 
@@ -60,6 +64,11 @@ export interface HandlerBridge {
   writeConfig(section: string | null, key: string, value: unknown): Promise<void>;
   previewConfig(changes: ConfigChange[]): Promise<{ path: string; before: string; after: string } | { error: string }>;
   applyConfig(changes: ConfigChange[], expected: string): Promise<{ path: string } | { error: string }>;
+  themes(): Promise<ThemeEntry[]>;
+  saveTheme(draft: ThemeDraft): Promise<{ id: string } | { error: string }>;
+  onThemes(listener: () => void): () => void;
+  redrawWindow(): void;
+  titleSymbols(color: string): void;
   machines(): Promise<MachineState[]>;
   hurryMachine(id: string): void;
   onMachines(listener: (machines: MachineState[]) => void): () => void;
@@ -111,6 +120,11 @@ export interface HandlerBridge {
   dropPictures(names: string[]): Promise<void>;
   sweepPictures(used: string[]): Promise<void>;
   readSheet(path: string, sheet: number): Promise<{ sheets: string[]; sheet: string; rows: string[][]; truncated: boolean } | { error: string }>;
+  setSafeMode(on: boolean): void;
+  pluginsStarting(): void;
+  pluginsStarted(): void;
+  setMenuBar(menus: { id: string; label: string; key: string | null }[]): void;
+  onMenuBarItem(listener: (id: string) => void): void;
   askMicrophone(): Promise<"granted" | "denied">;
   openMicrophoneSettings(): void;
   onBrowserOpen(listener: (visit: BrowserVisit) => void): void;
@@ -140,7 +154,23 @@ declare global {
 type RequestListener = (method: string, params: Record<string, unknown> | undefined, answer: Promise<unknown>) => void;
 
 const FOCUSING = new Set(["pane.focus", "tab.focus", "workspace.focus"]);
+const ANSWERS = new Set(["agent.ui.respond", "agent.ui.trust"]);
+const OPENING = new Set(["workspace.create", "tab.create", "tab.reopen", "pane.split", "agent.ui.open", "plugin.pane.open", "popup.open", "worktree.create", "worktree.open"]);
 const requestListeners = new Set<RequestListener>();
+
+function answered(given: unknown, method: string): Promise<ResponseResult> {
+  return Promise.resolve(given).then((answer) => {
+    if (answer === undefined) throw Object.assign(new Error(tr("plugins.a_plugin_stopped_this", { method })), { code: "stopped_by_plugin" });
+    return answer as ResponseResult;
+  });
+}
+
+function send(method: string, params: Record<string, unknown> = {}): Promise<ResponseResult> {
+  const last = (value: { method: string; params: Record<string, unknown> }) => window.handler.request(value.method, value.params);
+  if (ANSWERS.has(method) || !(intercepting("request") || (intercepting("pane.open") && OPENING.has(method)))) return last({ method, params });
+  const open = (value: { method: string; params: Record<string, unknown> }) => (OPENING.has(value.method) ? intercepted("pane.open", value, last) : last(value));
+  return answered(intercepted("request", { method, params }, open), method);
+}
 
 export function onRequest(listener: RequestListener): void {
   requestListeners.add(listener);
@@ -150,7 +180,7 @@ export const bridge: HandlerBridge = {
   ...window.handler,
   request(method, params) {
     if (FOCUSING.has(method) && !leads()) window.handler.leadWindows();
-    const answer = window.handler.request(method, params);
+    const answer = send(method, params);
     for (const listener of requestListeners) listener(method, params, answer);
     return answer;
   },

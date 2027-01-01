@@ -1,0 +1,18 @@
+{
+  "manifest.name": "브랜치 정리",
+  "manifest.description": "이제 쓰지 않는 git 브랜치를 찾아 한꺼번에 지웁니다",
+  "manifest.actions.open.title": "git 브랜치 정리",
+  "manifest.panes.sweep.title": "git 브랜치 정리",
+  "title": "git 브랜치 정리",
+  "menu": "git 브랜치 정리…",
+  "merged": "합쳐짐",
+  "gone": "원격에 없음",
+  "unmerged": "안 합쳐짐",
+  "none": "정리할 브랜치가 없습니다.",
+  "no_repository": "git 저장소가 아닌 폴더입니다.",
+  "close": "닫기",
+  "delete": "브랜치 {count}개 지우기",
+  "undo": "지운 브랜치 {count}개 되살리기",
+  "confirm": "{base}에 합쳐지지 않은 브랜치가 {count}개 있습니다. 그래도 지울까요?",
+  "delete_anyway": "지우기"
+}

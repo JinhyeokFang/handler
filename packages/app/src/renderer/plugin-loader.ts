@@ -1,27 +1,37 @@
 import { language, tr, translator } from "@handler/shared/i18n";
-import type { EventEnvelope } from "@handler/shared";
+import type { EventEnvelope, ToastCorner } from "@handler/shared";
 import { addTalkPatterns } from "@handler/shared/talk-patterns";
-import type { Dispose, HostApi, PluginActivate, PluginApi, PluginAppEntry, PluginSettingValue, PluginUi } from "@handler/shared/plugin-api";
+import type { Dispose, HostApi, PluginActivate, PluginPart, PluginApi, PluginAppEntry, PluginSettingValue, PluginUi } from "@handler/shared/plugin-api";
 import { josa, type Josa } from "./kit/josa.js";
 import { errorText } from "./kit/call.js";
 import { openFile, openSide } from "./side/side.js";
 import { folderFor } from "./side/tab.js";
 import { CORE_PARTS } from "./core-parts.js";
+import { chooseAction } from "./actions.js";
 import { bridge } from "./bridge.js";
+import { addIntercept, onInterceptFailed } from "./intercepts.js";
+import { registerLayout } from "./layouts.js";
+import { setMenuBar } from "./menu-bar.js";
+import { registerPart, refreshPart } from "./parts.js";
+import { setPluginCovers, type Hider } from "./plugin-cover.js";
+import { SAFE_MODE, startingPlugins } from "./safe-mode.js";
+import { PluginServices } from "@handler/shared/plugin-services";
 import { shortenHome } from "./home.js";
 import { iconElement } from "./icons.js";
 import { contextMenu, h, promptDialog, pushLayer, showToast } from "./layers.js";
 import { on, patch } from "./patch.js";
-import { host, menuItems, pluginWorkChanged, registerAppAction, registerPluginDashboardPage, registerPluginNewTaskOption, registerPluginScreen, registerPluginSearch, registerPluginSection, registerPluginSide, registerPluginTabMenu, registerPluginTalkLine, registerPluginTaskSection, registerPluginTeamField, registerPluginClaudeProfiles, registerPluginSettingsPage, registerPluginTeamRecords, registerPluginTeamWork, registerPluginTextMenu, registerPluginView, registerPluginWaiting, reportPluginError, setPluginBadge, setPluginEntries, setPluginStatus, setTabBarItem } from "./plugin-host.js";
+import { host, menuItems, pluginWorkChanged, registerAppAction, registerPluginDashboardPage, registerPluginNewTaskOption, registerPluginScreen, registerPluginSearch, registerPluginSection, registerPluginSide, registerPluginTabMenu, registerPluginTalkLine, registerPluginTaskSection, registerPluginTeamField, registerPluginClaudeProfiles, registerPluginSettingsPage, registerPluginTeamRecords, registerPluginTeamWork, registerPluginTextMenu, registerPluginView, registerPluginWaiting, forgetFault, onPluginFault, pluginFault, reportPluginError, setPluginBadge, setPluginEntries, setPluginStatus, setTabBarItem } from "./plugin-host.js";
 import { openDashboard } from "./dashboard.js";
 import * as parts from "./plugin-parts.js";
 import { iconMarkup, openPluginScreen, togglePluginScreen } from "./plugin-screens.js";
+import { placeAt } from "./plugin-place.js";
 import { prefs } from "./prefs.js";
 import { closeScreen } from "./screens.js";
-import { openConversation } from "./search.js";
+import { openConversation, openSearch } from "./search.js";
 import { isSeen, onSeen } from "./seen.js";
 import { openSettingsPage } from "./settings/index.js";
 import { store } from "./store.js";
+import { turnOffThemes } from "./themes/index.js";
 import { registerWorkspaceKind, teamInView } from "./workspace-kinds.js";
 
 interface Active {
@@ -34,19 +44,55 @@ interface Active {
 
 (globalThis as { handlerApp?: typeof parts }).handlerApp = parts;
 
+type PluginFault = NonNullable<ReturnType<typeof pluginFault>>;
+
 const LOAD_LIMIT_MS = 1_500;
+const PROBE_LIMIT_MS = 1_000;
 const active = new Map<string, Active>();
 const configListeners = new Set<() => void>();
 const seenListeners = new Set<(visible: boolean) => void>();
 const problems = new Map<string, string>();
 const turns = new Map<string, number>();
 let pluginEvents = new Set<string>();
+const services = new PluginServices((owner, error) => reportPluginError(owner, "service", error));
+const toldFaults = new Map<string, string>();
+const LOUD = /^(part|layout|intercept|service|worker)/;
 const daemonProblems = new Map<string, string>();
 let changed: Dispose = () => undefined;
 let syncing: Promise<void> | null = null;
 let again = false;
+let started = false;
+
+let probing = false;
+
+function syntaxPlace(url: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    let place: string | null = null;
+    const heard = (event: ErrorEvent) => {
+      place ??= placeAt(event.filename, event.lineno);
+      event.preventDefault();
+    };
+    const end = () => {
+      clearTimeout(timer);
+      window.removeEventListener("error", heard);
+      probing = false;
+      script.remove();
+      resolve(place);
+    };
+    const timer = setTimeout(end, PROBE_LIMIT_MS);
+    probing = true;
+    window.addEventListener("error", heard);
+    script.addEventListener("load", end);
+    script.addEventListener("error", end);
+    script.type = "module";
+    script.src = url;
+    document.head.append(script);
+  });
+}
 
 window.addEventListener("error", (event) => {
+  if (probing) return;
   const plugin = /^handler-plugin:\/\/[^/]+\/([^/]+)\//.exec(event.filename)?.[1];
   if (plugin) reportPluginError(decodeURIComponent(plugin), "uncaught error", event.error);
 });
@@ -169,6 +215,10 @@ function track(plugin: Active, dispose: () => unknown): Dispose {
   return once;
 }
 
+function toastError(error: unknown): void {
+  showToast({ title: tr("window.couldnt_run_the_plugin_action"), body: errorText(error), position: store.config.ui.toast.handler.position });
+}
+
 function apiOf(plugin: Active): PluginApi {
   const id = plugin.entry.plugin_id;
   return {
@@ -188,6 +238,19 @@ function apiOf(plugin: Active): PluginApi {
     storage: {
       get: (key) => prefs.getItem(`plugin.${id}.${key}`),
       set: (key, value) => prefs.setItem(`plugin.${id}.${key}`, value),
+    },
+    assets: {
+      url: (file) => urlOf(plugin.entry, file),
+      worker: (file) => {
+        const source = URL.createObjectURL(new Blob([`import ${JSON.stringify(urlOf(plugin.entry, file))};`], { type: "text/javascript" }));
+        const worker = new Worker(source, { type: "module", name: `${id} ${file}` });
+        worker.addEventListener("error", (event) => reportPluginError(id, `worker ${file}`, event.error ?? new Error(event.message || tr("plugins.the_worker_failed", { file })), placeAt(event.filename, event.lineno)));
+        track(plugin, () => {
+          worker.terminate();
+          URL.revokeObjectURL(source);
+        });
+        return worker;
+      },
     },
     config: () => store.config,
     onConfig: (listener) => {
@@ -225,6 +288,19 @@ function apiOf(plugin: Active): PluginApi {
     registerTeamField: (field) => track(plugin, registerPluginTeamField(id, field)),
     registerClaudeProfiles: (profiles) => track(plugin, registerPluginClaudeProfiles(id, profiles)),
     registerSettingsPage: (page) => track(plugin, registerPluginSettingsPage(id, page)),
+    runAction: (action) => {
+      if (action === "search") return openSearch();
+      if (!action.includes(".")) return chooseAction(action);
+      bridge.request("plugin.action.invoke", { action_id: action }).catch((error: unknown) => toastError(error));
+    },
+    registerPart: (name, part) => track(plugin, registerPart(id, name, part as unknown as PluginPart)),
+    refreshPart,
+    intercept: (point, handler, options) => track(plugin, addIntercept(id, point, handler, options?.order)),
+    registerLayout: (layout) => track(plugin, registerLayout(id, layout)),
+    setMenuBar: (items) => track(plugin, setMenuBar(id, items)),
+    provide: (service, version, value) => track(plugin, services.provide(id, service, version, value)),
+    use: <T>(service: string, version?: string) => services.use(service, version) as T | null,
+    onService: <T>(service: string, version: string, listener: (value: T | null) => void) => track(plugin, services.on(id, service, version, listener as (value: unknown) => void)),
     refresh: () => pluginWorkChanged(),
     setStatus: (element) => track(plugin, setPluginStatus(id, element)),
     onDispose: (run) => track(plugin, run),
@@ -250,6 +326,7 @@ function linkStyle(plugin: Active): void {
   link.rel = "stylesheet";
   link.href = urlOf(entry, entry.style);
   document.head.append(link);
+  link.dataset.plugin = entry.plugin_id;
   track(plugin, () => link.remove());
 }
 
@@ -257,17 +334,19 @@ function activate(entry: PluginAppEntry): Promise<void> | void {
   const id = entry.plugin_id;
   const corePart = entry.terminal ? undefined : CORE_PARTS[id];
   problems.delete(id);
+  forgetFault(id);
   if (!entry.script && !corePart) return;
+  if (entry.script && SAFE_MODE) return void problems.set(id, tr("plugins.off_in_safe_mode"));
   if (entry.script && store.configPayload?.remote) return void problems.set(id, tr("plugins.windows_connected_to_handler_on_another"));
   const plugin: Active = { entry, settings: entry.settings, settingListeners: new Set(), disposers: [], ended: false };
   active.set(id, plugin);
-  const failed = (error: unknown) => {
-    reportPluginError(id, "activate", error);
+  const failed = (error: unknown, at: string | null = null) => {
+    reportPluginError(id, "activate", error, at);
     if (plugin.ended) return;
     deactivate(plugin);
     active.set(id, { ...plugin, ended: true });
-    problems.set(id, errorText(error));
-    showToast({ title: tr("plugins.couldnt_turn_on_the_plugin", { name: entry.name }), body: errorText(error), position: store.config.ui.toast.handler.position });
+    problems.set(id, [pluginFault(id)?.place, errorText(error)].filter(Boolean).join(" · "));
+    showToast({ title: tr("plugins.couldnt_turn_on_the_plugin", { name: entry.name }), body: [pluginFault(id)?.place, errorText(error)].filter(Boolean).join(" · "), position: store.config.ui.toast.handler.position });
   };
   const run = (start: PluginActivate) => {
     const answer = start(apiOf(plugin));
@@ -276,7 +355,7 @@ function activate(entry: PluginAppEntry): Promise<void> | void {
     return undefined;
   };
   try {
-    if (!entry.script) return run(corePart!)?.catch(failed);
+    if (!entry.script) return run(corePart!)?.catch((error: unknown) => failed(error));
     linkStyle(plugin);
     const turn = (turns.get(id) ?? 0) + 1;
     turns.set(id, turn);
@@ -286,7 +365,7 @@ function activate(entry: PluginAppEntry): Promise<void> | void {
         if (typeof module.activate !== "function") throw new Error(tr("plugins.has_no_activate_function", { script: entry.script }));
         return run(module.activate as PluginActivate);
       })
-      .catch(failed);
+      .catch(async (error: unknown) => failed(error, error instanceof SyntaxError ? await syntaxPlace(`${urlOf(entry, entry.script!)}?${turn}-check`) : null));
   } catch (error) {
     failed(error);
   }
@@ -324,7 +403,44 @@ async function arrange(): Promise<void> {
   await Promise.all(loading);
 }
 
+function awayFromApproval(): ToastCorner {
+  return store.config.ui.toast.handler.position.replace("bottom", "top") as ToastCorner;
+}
+
+function haltPlugin(id: string, reason: string): boolean {
+  const plugin = active.get(id);
+  if (!plugin || plugin.ended) return false;
+  deactivate(plugin);
+  active.set(id, { ...plugin, ended: true });
+  problems.set(id, reason);
+  changed();
+  showToast({ title: tr("plugins.turned_off", { name: plugin.entry.name }), body: reason, position: awayFromApproval() });
+  return true;
+}
+
+function stopHiding(hider: Hider): void {
+  if (hider === "theme") {
+    turnOffThemes();
+    showToast({ title: tr("plugins.the_theme_is_off"), body: tr("plugins.the_theme_covered_the_approval"), position: awayFromApproval() });
+  } else if (!hider || !haltPlugin(hider.plugin, tr("plugins.it_covered_the_approval"))) bridge.setSafeMode(true);
+}
+
+function tellFault(id: string, { what, text, place }: PluginFault): void {
+  const plugin = active.get(id);
+  if (!plugin || what === "activate" || (!LOUD.test(what) && (turns.get(id) ?? 0) < 2)) return;
+  const body = [place, text].filter(Boolean).join(" · ");
+  if (toldFaults.get(id) === body) return;
+  toldFaults.set(id, body);
+  setTimeout(() => toldFaults.get(id) === body && toldFaults.delete(id), 10_000);
+  showToast({ title: tr("plugins.error_in", { name: plugin.entry.name }), body, kind: "request", position: store.config.ui.toast.handler.position });
+}
+
 export function syncPlugins(): Promise<void> {
+  if (!started) {
+    startingPlugins();
+    bridge.request("plugin.safe_mode", { on: SAFE_MODE }).catch(() => undefined);
+  }
+  started = true;
   again = true;
   syncing ??= (async () => {
     try {
@@ -372,10 +488,14 @@ export function pluginEvent(event: EventEnvelope): boolean {
 }
 
 export function pluginProblem(pluginId: string): string | null {
-  return problems.get(pluginId) ?? daemonProblems.get(pluginId) ?? null;
+  const fault = pluginFault(pluginId);
+  return problems.get(pluginId) ?? daemonProblems.get(pluginId) ?? (fault && [fault.place, fault.text].filter(Boolean).join(" · "));
 }
 
 export function initPlugins(afterChange: Dispose): void {
   changed = afterChange;
+  onPluginFault(tellFault);
+  onInterceptFailed(reportPluginError);
+  setPluginCovers(stopHiding);
   onSeen(() => seenListeners.forEach((listener) => listener(isSeen())));
 }

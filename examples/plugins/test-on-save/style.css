@@ -1,0 +1,82 @@
+.tests-status {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--hd-radius);
+  background: none;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tests-status:hover {
+  background: var(--hd-hover);
+}
+
+.tests-status.passed,
+.tests-row.passed .tests-mark {
+  color: var(--hd-green);
+}
+
+.tests-status.failed,
+.tests-row.failed .tests-mark {
+  color: var(--hd-red);
+}
+
+.tests-status.running {
+  opacity: 0.6;
+}
+
+.tests-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tests-row {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border-radius: var(--hd-radius);
+}
+
+.tests-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tests-name code {
+  color: var(--hd-text-secondary);
+  font: 12px var(--hd-font-mono);
+}
+
+.tests-line {
+  grid-area: 2 / 2 / auto / -1;
+  overflow: hidden;
+  color: var(--hd-text-secondary);
+  font: 12px var(--hd-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tests-time,
+.tests-empty {
+  color: var(--hd-text-secondary);
+  font-size: 12px;
+}
+
+.tests-output {
+  margin: 0;
+  padding: 16px;
+  font: 12px/1.6 var(--hd-font-mono);
+  white-space: pre-wrap;
+}

@@ -4,6 +4,8 @@ import type { EventEnvelope, PaneInfo, PluginPaneBadge, PluginPanePlacement, Res
 import type { TalkPatterns } from "./talk-patterns.js";
 import type { TeamSettings } from "./team.js";
 
+export const MIDDLE_ORDER = 50;
+export const BESIDE_ONLY_PARTS: readonly string[] = ["chat.approval"];
 export const PLUGIN_SETTING_TYPES = ["string", "number", "boolean", "select"] as const;
 
 export type PluginSectionSlot = string;
@@ -49,6 +51,7 @@ export interface PluginAppEntry {
   settings: Record<string, PluginSettingValue>;
   messages?: Record<string, string>;
   events?: string[];
+  agents?: { id: string; name: string }[];
   config_keys?: PluginConfigKey[];
   actions: PluginAppAction[];
   problem?: string | null;
@@ -103,6 +106,139 @@ export interface HostApi {
   notify(title: string, body?: string | null): void;
   readSelection(paneId?: string | null): string | null;
   cellSize(): { width: number; height: number };
+  mountPane(paneId: string): PluginPaneMount;
+  mirrorTerminal(paneId: string, options?: PluginMirrorOptions): PluginTerminalMirror;
+}
+
+export interface PluginPaneMount {
+  readonly element: HTMLElement;
+  focus(): void;
+  dispose(): void;
+}
+
+export interface PluginMirrorOptions {
+  scale?: number;
+}
+
+export interface PluginTerminalMirror {
+  readonly canvas: HTMLCanvasElement;
+  readonly cols: number;
+  readonly rows: number;
+  onPaint(run: () => void): Dispose;
+  focus(): void;
+  blur(): void;
+  write(text: string): void;
+  resize(cols: number, rows: number): void;
+  dispose(): void;
+}
+
+export type PluginPartStatus = "working" | "blocked" | "done" | "idle" | "unknown" | (string & {});
+
+export interface PluginSearchGroup {
+  title: string;
+  total: number;
+  rows: { key: string; title: string; detail: string }[];
+}
+
+export interface PluginPartProps {
+  "title-bar": { menus: string[] };
+  sidebar: { collapsed: boolean; screen: string | null };
+  "sidebar.search": { collapsed: boolean; open(): void };
+  "sidebar.screen": { id: string; title: string; active: boolean; count: number; open(): void };
+  "sidebar.team": { workspaceId: string; title: string; status: PluginPartStatus; active: boolean; open(): void };
+  "sidebar.agent": { paneId: string; title: string; status: PluginPartStatus; active: boolean; open(): void };
+  tabs: { workspaceId: string | null; tabId: string | null };
+  "tabs.tab": { tabId: string; title: string; status: PluginPartStatus | null; active: boolean; open(): void };
+  "tabs.status": { items: { text: string; title?: string }[] };
+  main: Record<string, never>;
+  panes: { tabId: string | null };
+  "pane.title": { paneId: string; title: string; place: string };
+  "mode-bar": { mode: string };
+  start: { newTeam(): void };
+  "chat.header": { paneId: string; status: PluginPartStatus | null };
+  "chat.message": { paneId: string; id: string; kind: string; text: string; tool: string | null; streaming: boolean };
+  "chat.activity": { paneId: string; status: PluginPartStatus | null };
+  "chat.input": { paneId: string; busy: boolean; locked: boolean; text: string; send(text: string): void; write(text: string): void; stop(): void };
+  "chat.approval": { paneId: string; title: string | null };
+  dashboard: { waiting: { key: string; paneId: string; text: string }[] };
+  "dashboard.team": { workspaceId: string; title: string };
+  settings: Record<string, never>;
+  search: { query: string; groups: PluginSearchGroup[]; selected: string | null; setQuery(text: string): void; select(key: string): void; open(key: string): void; close(): void };
+  toast: { title: string; body: string | null; kind: string; open: (() => void) | null; close(): void };
+}
+
+export type PluginPartName = keyof PluginPartProps;
+export type PluginPartPlace = "replace" | "wrap" | "before" | "after" | "start" | "end";
+
+export interface PluginPartContext<N extends PluginPartName = PluginPartName> {
+  readonly name: N;
+  readonly props: PluginPartProps[N];
+  readonly original: HTMLElement;
+  readonly host: HostApi;
+}
+
+export interface PluginPartView<N extends PluginPartName = PluginPartName> {
+  readonly element: HTMLElement;
+  update?(props: PluginPartProps[N]): void;
+  focus?(): void;
+  dispose?(): void;
+}
+
+export interface PluginPart<N extends PluginPartName = PluginPartName> {
+  place?: PluginPartPlace;
+  order?: number;
+  when?(props: PluginPartProps[N]): boolean;
+  create(context: PluginPartContext<N>): PluginPartView<N>;
+}
+
+export interface PluginIntercepts {
+  key: { value: { event: KeyboardEvent; keys: string[] }; answer: boolean };
+  action: { value: { id: string; context: InvocationContext | null }; answer: void | Promise<void> };
+  "message.send": { value: { paneId: string; text: string; images: unknown[]; priority: string | null }; answer: Promise<void> };
+  "message.show": { value: { paneId: string; text: string }; answer: string };
+  "pane.open": { value: { method: string; params: Record<string, unknown> }; answer: Promise<unknown> };
+  notification: { value: { title: string; body: string | null; paneId: string | null; kind: string }; answer: void };
+  menu: { value: { items: PluginMenuItem[] }; answer: PluginMenuItem[] };
+  request: { value: { method: string; params: Record<string, unknown> }; answer: Promise<unknown> };
+}
+
+export type PluginInterceptPoint = keyof PluginIntercepts;
+export type PluginInterceptor<P extends PluginInterceptPoint> = (value: PluginIntercepts[P]["value"], next: (value?: PluginIntercepts[P]["value"]) => PluginIntercepts[P]["answer"]) => PluginIntercepts[P]["answer"] | (PluginIntercepts[P]["answer"] extends Promise<unknown> ? Promise<void> | void : never);
+
+export interface PluginOrder {
+  order?: number;
+}
+
+export type PluginLayoutPart = "sidebar" | "tabs" | "panes" | "main";
+
+export interface PluginLayoutContext {
+  readonly host: HostApi;
+  part(name: PluginLayoutPart): HTMLElement;
+  mountPane(paneId: string): PluginPaneMount;
+}
+
+export interface PluginLayoutView {
+  readonly element: HTMLElement;
+  render?(): void;
+  dispose?(): void;
+}
+
+export interface PluginLayout {
+  id: string;
+  title: string;
+  order?: number;
+  create(context: PluginLayoutContext): PluginLayoutView;
+}
+
+export interface PluginMenuBarItem {
+  label: string;
+  key?: string;
+  run(): void;
+}
+
+export interface PluginAssets {
+  url(file: string): string;
+  worker(file: string): Worker;
 }
 
 export interface PluginTabState {
@@ -569,6 +705,7 @@ export interface PluginApi {
   readonly ui: PluginUi;
   readonly settings: PluginSettings;
   readonly storage: PluginStorage;
+  readonly assets: PluginAssets;
   config(): HandlerConfig;
   onConfig(listener: (config: HandlerConfig) => void): Dispose;
   request<T = ResponseResult>(method: string, params?: Record<string, unknown>): Promise<T>;
@@ -592,6 +729,15 @@ export interface PluginApi {
   registerTeamField(field: PluginTeamField): Dispose;
   registerClaudeProfiles(profiles: PluginClaudeProfiles): Dispose;
   registerSettingsPage(page: PluginSettingsPage): Dispose;
+  runAction(id: string): void;
+  registerPart<N extends PluginPartName>(name: N, part: PluginPart<N>): Dispose;
+  refreshPart(name: PluginPartName): void;
+  intercept<P extends PluginInterceptPoint>(point: P, handler: PluginInterceptor<P>, options?: PluginOrder): Dispose;
+  registerLayout(layout: PluginLayout): Dispose;
+  setMenuBar(items: PluginMenuBarItem[]): Dispose;
+  provide<T>(service: string, version: string, value: T): Dispose;
+  use<T = unknown>(service: string, version?: string): T | null;
+  onService<T = unknown>(service: string, version: string, listener: (value: T | null) => void): Dispose;
   refresh(): void;
   registerSideView(side: PluginSide): Dispose;
   registerSearch(search: PluginSearch): Dispose;

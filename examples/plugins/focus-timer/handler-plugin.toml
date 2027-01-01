@@ -1,0 +1,40 @@
+id = "example.focus-timer"
+name = "Focus timer"
+version = "1.0.0"
+description = "Counts down focus and break time in the tab bar"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.1.0"
+
+[app]
+script = "app.js"
+
+[[actions]]
+id = "toggle"
+title = "Focus timer: start or pause"
+key = "prefix+t"
+
+[[actions]]
+id = "skip"
+title = "Focus timer: skip to the next part"
+
+[[actions]]
+id = "reset"
+title = "Focus timer: start over"
+
+[[settings]]
+key = "focus"
+title = "Focus (min)"
+type = "number"
+default = 25
+
+[[settings]]
+key = "break"
+title = "Break (min)"
+type = "number"
+default = 5
+
+[[settings]]
+key = "continue"
+title = "Start the next part by itself"
+type = "boolean"
+default = false

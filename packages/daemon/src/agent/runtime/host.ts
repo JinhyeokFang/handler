@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { PermissionMode, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudeSession } from "@handler/shared/plugin-daemon";
 import { claudeSdkStatus, forkSession, installClaudeSdk } from "../claude-sdk.js";
-import { AGENT_SOURCE, AGENT_UI_CONTROL_OPS, AGENT_UI_EVENTS, AGENT_UI_METHODS, holdKeyOf, readEnv, type AgentUiAsk, type AgentUiForkInfo, type AgentUiForkPlacement, type AgentUiBackground, type AgentUiEnd, type AgentUiHelper, type AgentUiImage, type AgentUiLimit, type AgentUiStuck, type NewAgentPermissionMode, type PaneRequest, type SplitDirection, type TeamSettings } from "@handler/shared";
+import { AGENT_SOURCE, AGENT_UI_CONTROL_OPS, AGENT_UI_EVENTS, AGENT_UI_METHODS, HANDLER_VERSION, holdKeyOf, readEnv, type AgentUiAsk, type AgentUiForkInfo, type AgentUiForkPlacement, type AgentUiBackground, type AgentUiEnd, type AgentUiHelper, type AgentUiImage, type AgentUiLimit, type AgentUiStuck, type NewAgentPermissionMode, type PaneRequest, type SplitDirection, type TeamSettings } from "@handler/shared";
 import { stripTitle, type Daemon, type MethodContext, type MethodHandler, type OpenPaneRequest, type Params } from "../../daemon.js";
 import { optBool, optNum, optStr, reqStr, requirePane, requireWorkspace, strArray } from "../../methods/params.js";
 import { ApiFailure, isSidePane, leafPaneIds, sideConsoleKey, type PaneState, type WorkspaceState } from "../../state.js";
@@ -343,7 +343,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     if (shellBin && env.PATH) env.PATH = env.PATH.split(delimiter).filter((p) => p !== shellBin).join(delimiter);
     env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = "1";
     env.CLAUDE_CODE_ENABLE_TODO_TOOLS ??= this.todoTools();
-    env.CLAUDE_AGENT_SDK_CLIENT_APP = "handler/0.1.0";
+    env.CLAUDE_AGENT_SDK_CLIENT_APP = `handler/${HANDLER_VERSION}`;
     return withPaneAdditions(env);
   }
 

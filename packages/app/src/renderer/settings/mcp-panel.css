@@ -12,7 +12,7 @@
 .mcp-signing {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--hd-space-10);
 }
 
 .st-inline.mcp-actions,
@@ -23,7 +23,7 @@
 
 .mcp-tools {
   display: grid;
-  gap: 6px;
+  gap: var(--hd-space-6);
   max-height: 260px;
   margin: 0;
   padding: 0;
@@ -35,16 +35,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: var(--hd-space-2) var(--hd-space-8);
 }
 
 .mcp-tool {
-  font-weight: 500;
+  font-weight: var(--hd-weight-medium);
 }
 
 .mcp-tools code {
   flex: 1 1 100%;
-  font: 12px var(--hd-font-mono);
+  font: var(--hd-text-12) var(--hd-font-mono);
   color: var(--hd-text-secondary);
   overflow-wrap: anywhere;
   user-select: text;
@@ -53,9 +53,9 @@
 .ag-mcp-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--hd-space-10);
   max-height: 46vh;
-  margin: 8px 0;
+  margin: var(--hd-space-8) 0;
   overflow-y: auto;
 }
 
@@ -64,7 +64,7 @@
 }
 
 .ag-mcp-message {
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   color: var(--hd-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -82,5 +82,5 @@
 }
 
 .ag-mcp-list .st-row {
-  padding: 8px 12px;
+  padding: var(--hd-space-8) var(--hd-space-12);
 }

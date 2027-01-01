@@ -114,7 +114,7 @@
 "plugin install": "Install a plugin from GitHub\n\nUsage: handler plugin install [OPTIONS] <OWNER/REPO[/SUBDIR]>\n\nArguments:\n  <OWNER/REPO[/SUBDIR]>\n          \n\nOptions:\n      --ref <REF>\n          \n\n  -y, --yes\n\n",
 "plugin uninstall": "Uninstall a plugin\n\nUsage: handler plugin uninstall <PLUGIN>\n\nArguments:\n  <PLUGIN>\n\n",
 "plugin update": "Update GitHub-installed plugins\n\nUsage: handler plugin update [OPTIONS] [PLUGIN]...\n\nArguments:\n  [PLUGIN]...\n          \n\nOptions:\n  -y, --yes\n\n",
-"plugin new": "Create a plugin folder with a working example\n\nUsage: handler plugin new <PLUGIN_ID> [FOLDER]\n\nArguments:\n  <PLUGIN_ID>\n  [FOLDER]     Defaults to a folder named after the plugin id\n\n",
+"plugin new": "Create a plugin folder with a working example\n\nUsage: handler plugin new [OPTIONS] <PLUGIN_ID> [FOLDER]\n\nArguments:\n  <PLUGIN_ID>\n  [FOLDER]     Defaults to a folder named after the plugin id\n\nOptions:\n      --kind <KIND>  [default: screen] [possible values: screen, theme, game, command, wrap]\n\n",
 "plugin check": "Check a plugin folder before linking it\n\nUsage: handler plugin check <FOLDER>\n\nArguments:\n  <FOLDER>\n\n",
 "plugin settings": "Print a plugin's setting values\n\nUsage: handler plugin settings <PLUGIN_ID>\n\nArguments:\n  <PLUGIN_ID>\n\n",
 "plugin link": "Link a local plugin\n\nUsage: handler plugin link [OPTIONS] <PATH>\n\nArguments:\n  <PATH>\n          \n\nOptions:\n      --disabled\n          \n\n      --enabled\n\n",

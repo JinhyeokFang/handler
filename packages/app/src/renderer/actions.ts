@@ -7,9 +7,11 @@ import { chooseAgent, openAgent } from "./agents.js";
 import { openTaskDialog } from "./task.js";
 import { bridge } from "./bridge.js";
 import { cloneFocused } from "./clone.js";
+import { toggleDashboard } from "./dashboard.js";
 import { confirmDialog, promptDialog, showToast } from "./layers.js";
+import { intercepted } from "./intercepts.js";
 import { host, pluginTabEntries } from "./plugin-host.js";
-import { closeScreen, toggleScreen } from "./screens.js";
+import { closeScreen } from "./screens.js";
 import { moveToSide } from "./side/side.js";
 import { folderFor, openFileTab, openSideTab, pickBase } from "./side/tab.js";
 import type { ViewName } from "./side/views.js";
@@ -370,6 +372,10 @@ export function chooseAction(action: string): void {
 }
 
 export function runAction(action: string): void {
+  void intercepted("action", { id: action, context: null }, ({ id }) => performAction(id));
+}
+
+function performAction(action: string): void {
   if (store.screen && !SCREEN_ACTIONS.has(action)) return closeScreen();
   switch (action) {
     case "help":
@@ -391,7 +397,7 @@ export function runAction(action: string): void {
     case "workspace_picker":
       return hooks.enterMode("navigate");
     case "dashboard":
-      return toggleScreen("dashboard");
+      return toggleDashboard();
     case "goto":
       return hooks.openGoto();
     case "detach":

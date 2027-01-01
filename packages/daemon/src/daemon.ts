@@ -1,3 +1,5 @@
+import { InterceptChains } from "@handler/shared/intercept-chain";
+import type { DaemonRequest } from "@handler/shared/plugin-daemon";
 import { tr } from "@handler/shared/i18n";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
@@ -27,6 +29,7 @@ import {
   type TabLayoutEvent,
   type WorkspaceInfo,
   os,
+  recordError,
 } from "@handler/shared";
 import { WindowPasses } from "./window-passes.js";
 import { ApiFailure, SessionState, unavailableDirectoryError, isDirectory, isPopupPane, isSidePane, leafPaneIds, type PaneState, type TabState, type WorkspaceState, type WorkspaceKind } from "./state.js";
@@ -226,6 +229,7 @@ export class Daemon extends EventEmitter<DaemonEvents> {
   }
 
   readonly methodOptions = new Map<string, DaemonMethodOptions>();
+  readonly intercepts = new InterceptChains((owner, method, error) => recordError(`plugin:${owner} intercept ${method}`, error, null));
   pluginCode: { readonly ready: Promise<void>; readonly settling: boolean; expect(): void; close(): void } | null = null;
 
   addMethod(name: string, handler: MethodHandler, options: DaemonMethodOptions = {}): () => void {
@@ -323,7 +327,10 @@ export class Daemon extends EventEmitter<DaemonEvents> {
     if (FOLLOWS_CWD.has(method) && typeof params.cwd !== "string") await this.refreshSourceCwds(params);
     if (context.clientId === null && SHOWS_CWD.has(method)) await this.followTypedCwds();
     try {
-      return await handler(params, context);
+      if (!this.intercepts.has(method)) return await handler(params, context);
+      const answer = await this.intercepts.run<DaemonRequest, unknown>(method, { method, params, clientId: context.clientId }, (value) => handler(value.params, context));
+      if (answer === undefined) throw new ApiFailure("stopped_by_plugin", tr("plugins.a_plugin_stopped_this", { method }));
+      return answer as ResponseResult;
     } finally {
       this.noteFocusSoon();
     }

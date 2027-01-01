@@ -1,0 +1,20 @@
+id = "example.slides"
+name = "Slides"
+version = "1.0.0"
+description = "Shows a Markdown file as slides in a tab"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.1.0"
+
+[app]
+script = "app.js"
+style = "style.css"
+
+[[panes]]
+id = "deck"
+title = "Slides"
+placement = "tab"
+
+[[commands]]
+name = "slides"
+script = "command.js"
+help = "Show a Markdown file as slides"

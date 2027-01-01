@@ -1,0 +1,16 @@
+@import "./tokens.css";
+@import "./style.css";
+@import "./panes/agent/agent.css";
+
+.ag-safe {
+  --hd-font: system-ui, sans-serif;
+  --hd-font-mono: ui-monospace, monospace;
+  --hd-font-mono-chat: ui-monospace, monospace;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  color: var(--ag-fg);
+  font: var(--hd-text-15)/1.5 var(--ag-font);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}

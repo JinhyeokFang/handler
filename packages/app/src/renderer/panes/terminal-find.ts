@@ -2,15 +2,11 @@ import { tr } from "@handler/shared/i18n";
 import type { Terminal } from "@xterm/xterm";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { h } from "../layers.js";
+import { FOUND } from "../theme.js";
 
 const HIGHLIGHT_LIMIT = 5000;
 
-const DECORATIONS = {
-  matchBackground: "#6b5417",
-  matchOverviewRuler: "#6b5417",
-  activeMatchBackground: "#c98500",
-  activeMatchColorOverviewRuler: "#c98500",
-};
+const decorations = () => ({ matchBackground: FOUND.all, matchOverviewRuler: FOUND.all, activeMatchBackground: FOUND.now, activeMatchColorOverviewRuler: FOUND.now });
 
 export interface SavedFind {
   query: string;
@@ -37,7 +33,7 @@ export function createTerminalFind(term: Terminal, container: HTMLElement): Term
     el.addEventListener("click", action);
     return el;
   };
-  const options = (incremental: boolean): ISearchOptions => ({ caseSensitive, incremental, decorations: DECORATIONS });
+  const options = (incremental: boolean): ISearchOptions => ({ caseSensitive, incremental, decorations: decorations() });
   const refresh = () => {
     if (input.value) {
       search.findPrevious(input.value, options(true));

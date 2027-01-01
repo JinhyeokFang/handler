@@ -16,6 +16,7 @@ export interface SavedPlace {
   lines?: string[];
   selection?: SavedSelection | null;
   find?: SavedFind | null;
+  cursor?: boolean;
 }
 
 export type LineAt = (row: number) => string | null;

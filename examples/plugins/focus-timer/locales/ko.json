@@ -1,0 +1,18 @@
+{
+  "manifest.name": "집중 타이머",
+  "manifest.description": "집중 시간과 쉬는 시간을 탭 줄에서 셉니다",
+  "manifest.actions.toggle.title": "집중 타이머: 시작·멈춤",
+  "manifest.actions.skip.title": "집중 타이머: 다음으로 넘기기",
+  "manifest.actions.reset.title": "집중 타이머: 처음부터",
+  "manifest.settings.focus.title": "집중(분)",
+  "manifest.settings.break.title": "휴식(분)",
+  "manifest.settings.continue.title": "다음을 저절로 시작",
+  "focus": "집중",
+  "break": "휴식",
+  "start": "누르면 시작",
+  "pause": "누르면 멈춤",
+  "focus.over": "집중 시간이 끝났습니다",
+  "focus.next": "일어나서 잠깐 쉬세요.",
+  "break.over": "쉬는 시간이 끝났습니다",
+  "break.next": "다시 시작할까요?"
+}

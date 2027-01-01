@@ -29,6 +29,15 @@ Handler reads `~/.config/handler/config.toml`. Every setting is optional. The fi
 # dark_name = "catppuccin"
 # light_name = "catppuccin-latte"
 
+# Themes that change the whole window: colors, fonts, pictures, icons and sounds.
+# Each one is a folder name in themes/ next to this file, or a plugin ID.
+# Later themes lie on top of earlier ones.
+# use = []
+# Themes to use at night instead. Leave it out to keep the same look all day.
+# night = []
+# night_from = "19:00"
+# night_until = "07:00"
+
 # Override individual color tokens on top of the base theme.
 # Accepts: hex (#rrggbb), named colors, rgb(r,g,b), or panel_bg = "reset"
 # [theme.custom]

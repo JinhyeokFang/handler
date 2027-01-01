@@ -351,7 +351,7 @@ SessionState
 | `HANDLER_PANE_ID` | `w1:p2` |
 | `HANDLER_SOCKET_PATH` | `/Users/me/.config/handler/handler.sock` |
 | `HANDLER_BIN_PATH` | `handler` CLI 경로(CLI 로 데몬을 띄웠을 때만) |
-| `TERM`, `COLORTERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION` | `xterm-256color`, `truecolor`, `handler`, `0.1.0` |
+| `TERM`, `COLORTERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION` | `xterm-256color`, `truecolor`, `handler`, `0.2.0` |
 
 데몬은 물려받은 환경에서 `HANDLER_*`·`HERDR_*` 를 모두 지운 뒤 `HANDLER_*` 를 새로 넣는다. 켜진 플러그인의 `[pane.env]` 도 더한다(`plugins/pane-additions.ts`). `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` 등 자식 에이전트 표시 변수도 지운다.
 

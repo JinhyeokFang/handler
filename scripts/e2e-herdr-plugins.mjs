@@ -31,6 +31,14 @@ const until = async (read, ms = 6000) => {
 };
 
 const app = await env.launch();
+
+await app.evaluate(({ ipcMain }) => {
+
+  ipcMain.removeHandler("handler:context-menu");
+
+  ipcMain.handle("handler:context-menu", () => -1);
+
+});
 await app.evaluate(({ app: electronApp, BrowserWindow, shell }) => {
   globalThis.openedOutside = [];
   shell.openExternal = async (url) => void globalThis.openedOutside.push(url);

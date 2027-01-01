@@ -6,6 +6,8 @@ A plugin is a folder. Without changing the app, it can add screens, items in the
 
 A plugin has two parts. `app.js` draws screens inside the Handler window, and separate processes started by the daemon do work such as reading files and running commands. A plugin can have both or just one.
 
+This page is for looking things up. To learn by building one, start with the [plugin guide](plugin-guide.md). Complete plugins are in the [examples](../examples/README.md).
+
 > **Install only plugins you trust.** Plugin commands run with your account’s permissions and can read and write your files, and `app.js` can use everything in the Handler window. Nothing prevents this. See [Permissions](#permissions).
 
 ## Make your first plugin
@@ -17,6 +19,8 @@ handler plugin new my.hello ~/my-hello
 handler plugin check ~/my-hello
 handler plugin link ~/my-hello
 ```
+
+`--kind` chooses another start: `screen` (used if you leave it out), `theme`, `game`, `command`, or `wrap`.
 
 After `link`, “Greeting” appears in the menu on the left. Click it to see a greeting and the current hour. You don’t need to reopen the app.
 
@@ -72,9 +76,9 @@ export function activate(api) {}
 ### While you work
 
 - `handler plugin check <folder>` reports unknown keys, missing files, commands that can’t be found, and a missing `activate`. The exit code is 1 if there is a problem.
-- The app watches the top folder of the plugin and the folders that contain `script` and `style` from `[app]`. It doesn’t watch other folders inside. If you only changed files there, turn the plugin off and on.
+- The app watches the plugin folder and the folders inside it, and loads the plugin again when you save code, pictures, sounds, or fonts. It skips `node_modules` and folders that start with a dot. Inside subfolders it only watches `.json` files in `locales`.
 - Method files are started fresh on every call, so changes take effect right away.
-- If `activate` fails, the app shows a notification, and “Has a problem” appears under “Plugins” in Settings. Other plugins and the app aren’t affected.
+- If `activate` fails, the app shows a notification, and “Has a problem” appears under “Plugins” in Settings, with the file and line. Other plugins and the app aren’t affected.
 - See the output of actions, events, and startup commands with `handler plugin log list --plugin <ID>`.
 - Errors in functions the app calls, such as `create` and `render`, appear in the developer tools console on lines that start with `plugin <ID>:`. Open the developer tools from the View menu.
 
@@ -192,7 +196,7 @@ Actions appear under “Settings and commands” in search, and you can give the
 | `title` | Yes | Name to show |
 | `description` | | Description |
 | `command` | | Command the daemon runs. Leave it out if `app.js` handles the action with `registerAction`. If both exist, the app calls `app.js` |
-| `key` | | Suggested shortcut, such as `"prefix+g"`. It is used only if the keys are free and you haven’t set a shortcut for the action |
+| `key` | | Suggested shortcut, such as `"prefix+g"`. It is used only if the keys are free and you haven’t set a shortcut for the action. The terminal interface doesn’t use it |
 | `config_key` | | Name to read from `[keys]` in `config.toml` as this action’s shortcut. If you set it, it replaces `key` |
 | `old_config_keys` | | Earlier names of `config_key`. A shortcut saved under one of them still works until `config_key` is set |
 | `contexts` | | `"global"`, `"workspace"`, `"tab"`, `"pane"`, `"selection"` |
@@ -300,6 +304,13 @@ This is the value `activate(api)` receives. Every register function returns a fu
 | `registerTalkLine(lines)` | A line above the conversation’s input box. Clicking it opens “Tasks” in the side panel |
 | `registerTalkPatterns(patterns)` | Regular expressions that recognize messages from other sessions and commands that wait. Pass the same ones to the daemon. See [How conversations are read](#how-conversations-are-read) |
 | `refresh()` | Redraws the places above because their values changed |
+| `registerPart(name, part)`, `refreshPart(name)` | Replaces, wraps, or adds to a piece of the interface. `refreshPart` asks `when` and calls `update` again. See [Pieces of the interface](#pieces-of-the-interface) |
+| `intercept(point, handler, { order })` | Changes or stops something before it happens. See [Interception](#interception) |
+| `registerLayout(layout)` | Arranges the whole window. See [Layouts](#layouts) |
+| `runAction(id)` | Runs one of Handler’s own actions by its name in `[keys]`, a plugin’s action by its full name, or `"search"` |
+| `setMenuBar(items)` | Adds commands to the menu bar. Each item is `{ label, key, run }` |
+| `assets.url(file)`, `assets.worker(file)` | The address of a file in the plugin folder, and a web worker started from one. Workers stop when the plugin is turned off. An error in a worker is shown with its file and line |
+| `provide(service, version, value)`, `use(service, version)`, `onService(service, version, listener)` | Offers something to other plugins and gets what they offer. See [Services](#services) |
 | `setStatus(element)` | Indicator at the bottom of the menu on the left. When the sidebar is hidden, it moves above the tab bar. One per plugin. `null` clears it |
 | `registerSideView(side)` | A tab in the side panel |
 | `registerSearch(search)` | A group in search |
@@ -347,6 +358,8 @@ This is the value `activate(api)` receives. Every register function returns a fu
 | `notify(title, body)` | A macOS notification or one inside the window, depending on Settings |
 | `readSelection(paneId)` | Text selected in the pane. `null` if there is none |
 | `cellSize()` | Size of one terminal cell in px |
+| `mountPane(paneId)` | `{ element, focus(), dispose() }` with the real pane in it. Its usual place shows a note until you call `dispose()` |
+| `mirrorTerminal(paneId, { scale })` | Draws a terminal on a canvas, even one that isn’t in view: `{ canvas, cols, rows, onPaint(run), focus(), blur(), write(text), resize(cols, rows), dispose() }`. After `focus()`, typing goes to the terminal until `blur()` |
 | `bridge` | Daemon events `onEvent`, reconnection `onReconnect`, the clipboard `writeClipboard` and `readClipboard`, `openExternal(url)`, `openPath(path, line, column)` (opens in the default app or an editor), the home folder `home`, `pickFiles()`, `pickFolder(from)` |
 
 ### Screens
@@ -360,7 +373,7 @@ Values for `registerScreen`:
 | `order` | Position in the menu. The dashboard is 10, and the default is 50. Settings always comes last |
 | `menu` | `false` leaves it out of the menu |
 | `menuBar` | `true` also adds it to the View menu in the menu bar |
-| `group` | `id` of another screen in this plugin, or `"plugin ID/screen"` for a screen of another plugin. The screens share one menu item, which opens the one you looked at last |
+| `group` | `id` of another screen in this plugin, or `"plugin ID/screen"` for a screen of another plugin. The screens share one menu item, which opens the one you looked at last. `"dashboard"` makes the screen a tab of the dashboard instead of a menu item |
 | `create({ host, saved, close })` | Called once, the first time the screen opens. Returns the values below |
 
 Of the values `create` returns, only `element` is required.
@@ -398,6 +411,8 @@ Plugins can open places in their own screens too. Create `new SectionPlace("name
 ### Dashboard pages
 
 `create` in `registerDashboardPage({ id, title, order, here, create })` is called once, the first time the page opens, and returns `element`, `opened()`, and `dispose()`. `opened()` is called each time the page is shown. If `here()` returns `false`, the page is hidden. Pages with an `order` below 50 go before “Library,” and the rest after it. `create` also receives the `dashboard` value above.
+
+For a screen with its own keys and saved state, pass `group: "dashboard"` to `registerScreen` to make it a tab. Screens grouped with it become tabs too. The screen takes up the whole window when chosen, so put the title and tabs returned by `dashboardHead("plugin ID/screen", again)` from `handler-plugin://local/app.js` in the `class="dash-header"` row at the top of it, and draw them again on each `render()`. `again` is called when the current tab is clicked. Number keys and the left and right arrows switch tabs unless the screen handles them. `order` sets the position of the tab.
 
 ### Workspaces that aren’t teams
 
@@ -578,6 +593,129 @@ If you also return `save()`, that value arrives when the app is updated. It isn�
 
 Use the app’s colors so your plugin fits any theme. CSS variables include `--hd-bg`, `--hd-bg-elevated`, `--hd-bg-control`, `--hd-text`, `--hd-text-secondary`, `--hd-separator`, `--hd-accent`, `--hd-hover`, `--hd-red`, `--hd-orange`, `--hd-green`, `--hd-radius`, and `--hd-font-mono`. The full list is under `:root` in `packages/app/src/renderer/style.css`. The classes to use are `plugin-page`, `plugin-page-head`, `plugin-page-body`, and `plugin-button`. CSS applies to the whole window, so start your own class names with the plugin’s name.
 
+## Changing the app itself
+
+### Pieces of the interface
+
+```js
+api.registerPart("sidebar.team", {
+  place: "wrap",
+  when: ({ active }) => active,
+  create: ({ props, original }) => ({ element: api.ui.h("div", { class: "my-frame", title: props.title }, original), update(next) {}, dispose() {} }),
+});
+```
+
+| Key | Meaning |
+|---|---|
+| `place` | `"replace"` (used if left out), `"wrap"`, `"before"`, `"after"`, `"start"`, or `"end"` |
+| `order` | 50 if left out. With `replace`, the highest one shows. With `wrap`, the lowest is innermost |
+| `when(props)` | `false` leaves this piece alone |
+| `create({ name, props, original, host })` | Called once for each piece. Returns `element`, and optionally `update(props)`, `focus()`, and `dispose()` |
+
+If `create`, `update`, or `when` throws an error, that part is removed and the original comes back. `chat.approval` accepts only `before` and `after`. If something a plugin draws covers “Allow” or “Deny,” or its CSS hides or fades the approval window, Handler turns that plugin off. The original element of every piece has `data-part="<name>"`, which CSS can use too.
+
+| Name | Piece | `props` |
+|---|---|---|
+| `title-bar` | The title bar with menus on Windows and Linux | `menus` |
+| `sidebar` | The whole menu on the left | `collapsed`, `screen` |
+| `sidebar.search` | The search button | `collapsed`, `open()` |
+| `sidebar.screen` | Each of Dashboard, Settings, and plugin screens | `id`, `title`, `active`, `count`, `open()` |
+| `sidebar.team` | One workspace | `workspaceId`, `title`, `status`, `active`, `open()` |
+| `sidebar.agent` | One agent | `paneId`, `title`, `status`, `active`, `open()` |
+| `tabs` | The whole tab bar | `workspaceId`, `tabId` |
+| `tabs.tab` | One tab | `tabId`, `title`, `status`, `active`, `open()` |
+| `tabs.status` | The text on the right of the tab bar | `items` |
+| `main` | Everything to the right of the sidebar |  |
+| `panes` | The area with the panes | `tabId` |
+| `pane.title` | The title of a pane | `paneId`, `title`, `place` |
+| `mode-bar` | The line that explains a key mode | `mode` |
+| `start` | What shows when no tab is open | `newTeam()` |
+| `chat.header` | The line at the top of a conversation | `paneId`, `status` |
+| `chat.message` | One message, answer, tool, or picture | `paneId`, `id`, `kind`, `text`, `tool`, `streaming` |
+| `chat.activity` | The line shown while an agent works | `paneId`, `status` |
+| `chat.input` | The input box | `paneId`, `busy`, `locked`, `text`, `send(text)`, `write(text)`, `stop()` |
+| `chat.approval` | The approval window | `paneId`, `title` |
+| `dashboard` | The dashboard | `waiting` |
+| `dashboard.team` | A workspace’s card on the dashboard | `workspaceId`, `title` |
+| `settings` | Settings |  |
+| `search` | The search window | `query`, `groups`, `selected`, `setQuery(text)`, `select(key)`, `open(key)`, `close()` |
+| `toast` | One notification inside the window | `title`, `body`, `kind`, `open()`, `close()` |
+
+### Interception
+
+`handler(value, next)` gets the value and passes it on with `next(value)`. Not calling `next` stops it. Handlers with a lower `order` come first. One that throws an error is skipped.
+
+| Point | `value` | What to return |
+|---|---|---|
+| `key` | `{ event, keys }` | `true` if you used the key. Otherwise `next(value)` |
+| `action` | `{ id, context }` | |
+| `message.send` | `{ paneId, text, images, priority }` | A promise |
+| `message.show` | `{ paneId, text }` | The text to draw, such as `next(value)` |
+| `pane.open` | `{ method, params }` | The answer from `next` |
+| `notification` | `{ title, body, paneId, kind }` | |
+| `menu` | `{ items }` | The items to show |
+| `request` | `{ method, params }`, without answers to approvals | The answer from `next` |
+
+`key`, `message.show`, `notification`, and `menu` don’t wait for promises. These points see what happens in this window. For requests from anywhere, use `intercept` in [daemon code](#code-inside-the-daemon).
+
+### Layouts
+
+`create({ part, mountPane, host })` in `registerLayout({ id, title, order, create })` returns `element`, and optionally `render()` and `dispose()`. `part(name)` gives you Handler’s own `"sidebar"`, `"tabs"`, `"panes"`, or `"main"` to put where you like. If several layouts are on, the one with the highest `order` is used. People switch with “Switch to the default layout and back.” If `main` isn’t placed, the dashboard and Settings open over the layout.
+
+### Services
+
+`provide("weather", "1.2.0", value)` offers any value. `use("weather", "1.1")` returns it if the first number is the same and the version isn’t older, and `null` otherwise. `onService` calls `listener` with the value when it appears and with `null` when it’s gone. Services in `app.js` and in daemon code are separate.
+
+### Safe mode
+
+“Turn Off All Plugins and Themes” in the View menu (`Cmd+Shift+Option+P`, or `Ctrl+Shift+Alt+P` on Windows and Linux) starts the windows without plugins’ screen code and without themes. Choosing it again turns them back on. Daemon code keeps running, but its `intercept` and the menus from `setMenuBar` rest until then. Handler offers safe mode after it stopped while starting, and `--safe-mode` starts it that way.
+
+## Themes
+
+A theme is a `theme.toml` in the top folder of a plugin, or in `~/.config/handler/themes/<name>/`. A plugin’s theme has the plugin’s ID. People choose themes under “Themes” in Settings or in `config.toml`:
+
+```toml
+[theme]
+use = ["example.paper", "my-colors"]
+night = ["example.deep-sea"]
+night_from = "19:00"
+night_until = "07:00"
+```
+
+Later themes go on top of earlier ones. A plugin shows its theme right away with the same `use` under `[config.theme]`, unless people chose one themselves. Windows change as soon as a file in the folder is saved.
+
+| Section | Values |
+|---|---|
+| Top level | `name`, `version`, `description`, `base` (`"dark"` or `"light"`), `extends` (ID of a theme to start from), `pixelated`, `css` (a CSS file) |
+| `[colors]` | `background` `pane` `panel` `control` `sidebar` `text` `text_soft` `text_faint` `line` `line_soft` `accent` `on_accent` `selection` `hover` `row` `row_selected` `red` `orange` `yellow` `green` `teal` `blue` `purple` `warning` `on_strong` `found` `found_now` `on_found` `knob` `mode_resize` `heading`. Missing ones are made from `text`, `background`, and `accent` |
+| `[fonts]` | `text`, `mono`, `heading`, `size` (1 is normal), `files = [{ family, file, weight, style }]` |
+| `[shape]` | `round` (0 is square, 1 is normal), `space`, `height`, `line` (px), `shadow`, `flat` |
+| `[terminal]` | `background`, `text`, `cursor`, `selection`, `colors` (16 of them), `font`, `size`, `line_height` |
+| `[syntax]` | `text` `keyword` `title` `value` `string` `builtin` `comment` `tag` `section` `bullet` `added` `added_back` `removed` `removed_back` |
+| `[backgrounds]` | `window` `sidebar` `tabs` `chat` `dashboard` `settings` `search` `side` `start`. A file name, `{ image, color, size, repeat, position, opacity, move, tile, seconds, steps }`, or a list of them from back to front |
+| `[parts.<name>]` | See below |
+| `[icons]`, `[status]` | A file name or `{ image, frames, seconds, size, tint }`. Names for `status` are `working` `done` `waiting` `limit` `idle` `unknown` |
+| `[cursors]` | `default` `pointer` `text` `grab` `grabbing` `zoom-in` `zoom-out` `col-resize` `row-resize`, each `{ image, x, y }` |
+| `[sounds]` | `send`, `done`, `request`, `volume` |
+| `[scrollbar]` | `width` `thumb` `thumb_hover` `track` `round` `thumb_image` `track_image` `slice` |
+| `[title_bar]` | `height`, and `symbols` for the color of the window buttons on Windows and Linux |
+| `[motion]` | `speed` (0 stops all movement), `appear` (`none` `fade` `pop` `slide`), `press`, `spin_steps` |
+| `[stage]` | `height` `ground` (how many px from the bottom the characters stand) `image` `tile` `color` `walk_seconds`, and `[stage.actors]` with `working` `done` `waiting` `limit` `idle` |
+| `[texts.<language>]` | Handler’s own text, with the keys from `packages/shared/src/locales` |
+| `[tokens]` | Any value in `packages/app/src/renderer/tokens.css` without the `--`, such as `hd-space-8 = "10px"` |
+
+Names for `parts`: `sidebar` `menu_item` `menu_search` `team` `tabs` `tab` `pane` `pane_title` `button` `button_main` `button_danger` `icon_button` `input` `switch` `badge` `key` `bubble_me` `bubble_ai` `tool` `code` `composer` `send` `chat_header` `todo` `notice` `card` `row` `menu` `dialog` `approval` `search` `toast` `bar` `bar_fill` `table` `page` `settings` `settings_menu` `settings_item` `footer` `waiting` `switch_knob` `chat_note` `time` `inline_code` `terminal`.
+
+`page` is the dashboard, and `settings_menu` and `settings_item` are the menu on the left of Settings and its buttons. What you leave out of `settings_item` comes from `menu_item`. `footer` is the row at the bottom of a screen, `waiting` a row waiting for an answer in the dashboard, `chat_note` the dates and notes between messages, and `time` when a message was sent. `terminal` takes only borders and spacing.
+
+Values for each: `image`, `hover`, and `on` (nine-slice pictures), `slice`, `width`, `outset`, `repeat`, `fill`, `hover_fill`, `on_fill`, `text`, `text_soft`, `on_text`, `line`, `border`, `round`, `shadow`, `padding`, `margin`, `height`, `font`, `size`, `weight`. Numbers are px. With an `image`, `fill` isn’t painted: it tells Handler the color of the picture, so text on it stays readable.
+
+Unknown names are skipped, and “Themes” in Settings shows their line. After a syntax error, windows keep the last look that could be read. The names for `icons` are all in [Pixel quest’s `theme.toml`](../examples/plugins/pixel-quest/theme.toml).
+
+Text in the approval window, plans, and the folder trust window can’t be changed. “Allow” and “Deny” always keep a plain background and a contrast of at least 4.5, and Handler also corrects colors of the command, plan, and changes shown there. CSS from themes and plugins doesn’t reach these windows. `approval` and `code` pass on only colors, `image`, `slice`, `width`, and `repeat`, and the rest of the theme only its colors, text size, and corners. Letters there are always the system’s, because a font file can draw any letter as another one.
+
+A value with a backslash, a bracket or quote that isn’t closed, or one that doesn’t fit its name (such as `round = "red"`) is skipped and listed in “Themes.”
+
 ## Methods
 
 Calling `api.call("greet", { hour: 9 })` makes the daemon run `command`. The working folder is the plugin folder.
@@ -641,6 +779,12 @@ Bundle it into one file. Don’t `import` Handler’s modules. Use them only thr
 | `request(method, params)` | Calls another daemon method. It counts as a call from outside a window |
 | `tables(name)`, `onPluginsChanged(fn)` | Reads tables with that name from the manifests of other plugins that are on, and listens for plugin changes |
 | `teamSettings(workspaceId)`, `registerTeamSetting(key, read)` | Reads workspace settings and adds an entry. If `read` returns `undefined`, the entry is removed |
+| `storage` | JSON values that survive a restart: `get(key)`, `set(key, value)`, `delete(key)`, `keys()` |
+| `schedule(name, when, run)` | Runs something every `{ every: <ms> }` (at least 1000) or at `{ at: "09:30" }` each day |
+| `intercept(method, handler, { order })` | Steps in before a daemon method, wherever the request comes from. `handler` gets `({ method, params, clientId }, next)`. Names that start with `plugin.`, `client.`, or `server.`, and answers to approvals, can’t be intercepted |
+| `registerAgent({ id, name, command, args, login, install })` | Adds an agent that speaks the Agent Client Protocol. A `command` or argument that starts with `./` is in the plugin folder |
+| `registerPaneKind(entrypoint, { opened(pane) })` | Called for each open pane of that view. The function it returns is called when the pane closes |
+| `provide`, `use`, `onService` | [Services](#services) between plugins’ daemon code |
 | `registerTabRoles(fn)` | Decides the role of tabs. The function receives `{ workspaceId, label }` and returns `{ rank, name }` or `null`. `rank` is `"lead"` or `"member"`. If your rule changes, undo the registration and register again |
 | `registerTalkPatterns(patterns)` | Regular expressions that recognize messages from other sessions and commands that wait. See [How conversations are read](#how-conversations-are-read) |
 | `registerUsageSource({ read })` | Gives Handler usage data that Claude sessions don’t report. `read(refresh)` returns `{ api, api_age_seconds, latest, profiles }`, typed as `UsageReport` in `plugin-daemon.ts`. Handler shows whichever is newer, this or what sessions reported |
@@ -693,7 +837,7 @@ If you use a tool that lets sessions message each other, pass regular expression
 
 Put text in `locales/<language>.json` in the plugin folder. Without the folder, the plugin runs untranslated. Text missing in the current language comes from `en.json`.
 
-To change Handler’s own text, put `app-locales/<language>.json` in the plugin folder with the keys from `packages/shared/src/locales`. It applies while the plugin is on, and open windows are redrawn when it changes.
+To change Handler’s own text, put `app-locales/<language>.json` in the plugin folder with the keys from `packages/shared/src/locales`. Text in the approval window can’t be changed. It applies while the plugin is on, and open windows are redrawn when it changes.
 
 ```json
 {
@@ -734,7 +878,7 @@ Read the rest with `api.t("greeting.count", { count: 3 })` in `app.js` and daemo
 - **`app.js`** can call every daemon method. That includes typing into terminals and reading conversations.
 - Handler doesn’t block plugin requests or ask about them. Before installing, read the commands `handler plugin install` shows and the code in the repository.
 - `app.js` can’t send requests directly to outside addresses. The window’s security policy blocks them. If you need the network, make a method.
-- From the plugin folder, the app only serves `.js` `.mjs` `.css` `.json` files, images, and fonts. It doesn’t serve hidden files or links that lead outside the folder.
+- The app serves every kind of file in the plugin folder to the window, except hidden files and links that lead outside the folder.
 - Windows connected to Handler on another computer don’t load `app.js`.
 
 ## herdr plugins

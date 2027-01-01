@@ -18,7 +18,7 @@ macOS 서버이거나 직접 만든 것을 쓰려면 소스가 있는 컴퓨터�
 
 ```sh
 npm run package:server -- --target linux-x64
-scp dist-server/handler-server-0.1.0-linux-x64.tar.gz server:handler-server.tar.gz
+scp dist-server/handler-server-0.2.0-linux-x64.tar.gz server:handler-server.tar.gz
 ```
 
 만든 파일의 이름은 묶기가 끝날 때 나온다. `--target` 에는 `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64` 를 쓸 수 있다. 서버에서는 같은 줄로 설치한다.

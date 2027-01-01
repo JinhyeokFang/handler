@@ -519,10 +519,15 @@ export function registerPluginMethods(daemon: Daemon): void {
     "plugin.enable": (params) => setEnabled(daemon, host, pluginIdParam(params), true),
     "plugin.disable": (params) => setEnabled(daemon, host, pluginIdParam(params), false),
 
+    "plugin.safe_mode": (params) => {
+      daemon.intercepts.paused = params.on === true;
+      return { type: "plugin_safe_mode", on: daemon.intercepts.paused };
+    },
+
     "plugin.app.list": () => {
       runtime.invalidate();
       const usable = [...runtime.installed().values()].filter((p) => p.enabled && manifestAvailable(p) && platformSupported(null, p.platforms));
-      return { type: "plugin_app_list", plugins: appEntries(usable, aliasTable(runtime.installed())).map((entry) => ({ ...entry, problem: host.modules.problem(entry.plugin_id) })) };
+      return { type: "plugin_app_list", plugins: appEntries(usable, aliasTable(runtime.installed())).map((entry) => ({ ...entry, problem: host.modules.problem(entry.plugin_id), agents: host.modules.agentsOf(entry.plugin_id) })) };
     },
 
     "plugin.settings.get": (params) => {

@@ -16,6 +16,8 @@ Start with the [README](../README.md) ([한국어](../README.ko.md)) to install 
 
 | Document | Contents | Languages |
 |---|---|---|
+| [Plugin guide](plugin-guide.md) | Building plugins step by step, with an example for every place | English, [한국어](plugin-guide.ko.md) |
+| [Plugin examples](../examples/README.md) | Complete plugins to use, read, and change | English, [한국어](../examples/README.ko.md) |
 | [Plugins](plugins.md) | Writing, installing, and sharing plugins, and using herdr plugins | English, [한국어](plugins.ko.md) |
 
 ## Working on Handler

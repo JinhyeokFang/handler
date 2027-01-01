@@ -53,7 +53,7 @@ function shortModel(model: string | null): string {
   return model;
 }
 
-const ANSI_16 = ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5", "#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#ffffff"];
+const ANSI_16 = ["var(--hd-ansi-0, #000000)", "var(--hd-ansi-1, #cd3131)", "var(--hd-ansi-2, #0dbc79)", "var(--hd-ansi-3, #e5e510)", "var(--hd-ansi-4, #2472c8)", "var(--hd-ansi-5, #bc3fbc)", "var(--hd-ansi-6, #11a8cd)", "var(--hd-ansi-7, #e5e5e5)", "var(--hd-ansi-8, #666666)", "var(--hd-ansi-9, #f14c4c)", "var(--hd-ansi-10, #23d18b)", "var(--hd-ansi-11, #f5f543)", "var(--hd-ansi-12, #3b8eea)", "var(--hd-ansi-13, #d670d6)", "var(--hd-ansi-14, #29b8db)", "var(--hd-ansi-15, #ffffff)"];
 
 function ansi256(n: number): string {
   if (n < 16) return ANSI_16[n]!;
@@ -468,6 +468,11 @@ export class StatusArea {
     patch(this.row, [...fixed.map((part) => part.node), el("span", "ag-footer-gap"), ...rest.map((part) => part.node), more]);
     if (changed) this.fit(signature);
     this.renderMore();
+  }
+
+  refit(): void {
+    this.fitted = "";
+    this.renderFooter();
   }
 
   private fit(signature: string): void {

@@ -106,7 +106,7 @@ export async function conversationSearch(host: ExtHost, params: Params) {
   const panes = host.sessionPanes();
   const openable = new Map<string, boolean>();
   const opens = (agent: string) => {
-    if (!openable.has(agent)) openable.set(agent, agent === "claude" || (findProgram(providerOf(agent)!.command) !== null && !TALK_STORES.some((store) => store.agent === agent && store.readOnly)));
+    if (!openable.has(agent)) openable.set(agent, agent === "claude" || (findProgram(providerOf(agent)?.command ?? agent) !== null && !TALK_STORES.some((store) => store.agent === agent && store.readOnly)));
     return openable.get(agent)!;
   };
   const result = ({ id, ...session }: ChatFound): ConversationResult => {

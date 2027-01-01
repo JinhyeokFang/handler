@@ -1832,11 +1832,14 @@ Options:
 ```text
 Create a plugin folder with a working example
 
-Usage: handler plugin new <PLUGIN_ID> [FOLDER]
+Usage: handler plugin new [OPTIONS] <PLUGIN_ID> [FOLDER]
 
 Arguments:
   <PLUGIN_ID>
   [FOLDER]     Defaults to a folder named after the plugin id
+
+Options:
+      --kind <KIND>  [default: screen] [possible values: screen, theme, game, command, wrap]
 ```
 
 ### `handler plugin check`

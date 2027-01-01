@@ -8,6 +8,55 @@ English · [한국어](README.ko.md)
 
 Handler is an app for macOS, Windows, and Linux for running many terminals and Claude Code sessions in one window. Split the window into workspaces, tabs, and panes, and see at a glance which conversations are working and which are waiting for you.
 
+## Make it yours
+
+**Handler is made to be taken apart.** Plugins can add to any part of it, replace almost any part of it, or turn the whole window into something else. Everything below is a plugin from this repository. None of them needed a change to Handler. The adventure, the 3D world, the desk, and the themes need Handler 0.2.0 or newer.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/pixel-quest"><img src="examples/images/en/pixel-quest.png" alt="Another app entirely"></a><br><b>Another app entirely</b><br>A theme that turns Handler into a pixel-art adventure, with its own pictures, letters, and sounds.</td>
+<td width="50%" valign="top"><a href="examples/plugins/block-world"><img src="examples/images/en/block-world.png" alt="A 3D world in a pane"></a><br><b>A 3D world in a pane</b><br>Walk, dig, and build with blocks. A live terminal stands in the world, and you can type in it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/desk-layout"><img src="examples/images/en/desk-layout.png" alt="A different window"></a><br><b>A different window</b><br>No sidebar, no tabs: one pane in the middle of a desk, and the others around it as live miniatures.</td>
+<td width="50%" valign="top"><a href="examples/plugins/color-lab"><img src="examples/images/en/color-lab.png" alt="A screen of its own"></a><br><b>A screen of its own</b><br>Ten shades from one color, with contrast checked and CSS ready to copy.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/slides"><img src="examples/images/en/slides.png" alt="A new kind of tab"></a><br><b>A new kind of tab</b><br>Present a Markdown file with <code>handler slides talk.md</code>.</td>
+<td width="50%" valign="top"><a href="examples/plugins/test-on-save"><img src="examples/images/en/test-on-save.png" alt="Work in the background"></a><br><b>Work in the background</b><br>Runs your tests on every save, even with no window open. The window shows when they break.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/todo-comments"><img src="examples/images/en/todo-comments.png" alt="Next to your terminal"></a><br><b>Next to your terminal</b><br>Every TODO and FIXME in the repository. One click opens the line.</td>
+<td width="50%" valign="top"><a href="examples/plugins/branch-sweeper"><img src="examples/images/en/branch-sweeper.png" alt="A shortcut and a popup"></a><br><b>A shortcut and a popup</b><br>Finds merged git branches, deletes them together, and can bring them back.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/paper"><img src="examples/images/en/paper.png" alt="Ink on paper"></a><br><b>Ink on paper</b><br>A light theme: one file, one picture, no code.</td>
+<td width="50%" valign="top"><a href="examples/plugins/deep-sea"><img src="examples/images/en/deep-sea.png" alt="Your own colors"></a><br><b>Your own colors</b><br>A theme: one small file, and a picture of waves that roll under the sidebar. No code.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/focus-timer"><img src="examples/images/en/focus-timer.png" alt="The tab bar"></a><br><b>The tab bar</b><br>A focus timer in about 50 lines.</td>
+<td width="50%" valign="top"><a href="examples/plugins/snake"><img src="examples/images/en/snake.png" alt="A terminal game"></a><br><b>A terminal game</b><br>Snake in a popup. It also works over ssh.</td>
+</tr>
+</table>
+
+What a plugin can change:
+
+- **The interface.** Add screens, dashboard sections, side panels, tabs, popups, search groups, menu items, and settings. Wrap or replace any named piece, from a workspace in the sidebar to a single message. The one exception is the approval window: you can add to it, but not change it.
+- **The whole window.** Rearrange it, recolor it, reword it, and put terminals wherever you like, even on a 3D surface.
+- **What happens.** Step in when someone sends a message, presses a key, opens a pane, or gets a notification, and change it or stop it.
+- **What runs.** Add `handler` commands, react to events, and keep working in the background with no window open.
+
+You write plain JavaScript and CSS, and commands in any language. There’s nothing to compile: save the file, and Handler reloads the plugin in about half a second. If a plugin breaks the window, one shortcut turns all of them off. That shortcut, replacing and rearranging parts, stepping in, and `--kind` are new in 0.2.0.
+
+```sh
+handler plugin new my.idea ~/my-idea --kind screen
+handler plugin link ~/my-idea
+```
+
+**[Build your first plugin in 5 min →](docs/plugin-guide.md#your-first-plugin)** · [Full guide](docs/plugin-guide.md) · [All examples](examples/README.md) · [Reference](docs/plugins.md)
+
+## What Handler does
+
 ![A Claude conversation with its changed files next to it](docs/images/window.png)
 
 - **Keeps running when you close the window.** A background daemon owns the programs in your panes. Quit the app, reopen it, or update it, and your work carries on.
@@ -19,6 +68,8 @@ Handler is an app for macOS, Windows, and Linux for running many terminals and C
 
 ## Contents
 
+- [Make it yours](#make-it-yours)
+- [What Handler does](#what-handler-does)
 - [How it relates to herdr](#how-it-relates-to-herdr)
 - [Requirements](#requirements)
 - [Install](#install)
@@ -209,7 +260,7 @@ ticket_url = "https://example.com/issue/{id}"
 
 ## Plugins
 
-Handler comes with no plugins. The ones you install appear under “Plugins” in Settings, where you can turn them on or off. To write your own, run `handler plugin new` and see [docs/plugins.md](docs/plugins.md).
+Handler comes with no plugins. The ones you install appear under “Plugins” in Settings, where you can turn them on or off. To write your own, follow the [plugin guide](docs/plugin-guide.md). [docs/plugins.md](docs/plugins.md) lists every key and function.
 
 herdr plugins work without changes. Before installing one, Handler shows every command it will run and asks you to confirm.
 
@@ -231,7 +282,9 @@ Plugins run with your account’s permissions. Install only the ones you trust.
 | [Running on a server](docs/server.md) | Handler without a window, over ssh |
 | [Command reference](docs/cli.md) | Every `handler` command |
 | [Configuration reference](docs/configuration.md) | Every setting |
-| [Plugins](docs/plugins.md) | Writing, installing, and sharing plugins |
+| [Plugin guide](docs/plugin-guide.md) | Building plugins step by step, with an example for every place |
+| [Plugin examples](examples/README.md) | Complete plugins to use, read, and change |
+| [Plugins](docs/plugins.md) | Reference for writing, installing, and sharing plugins |
 | [Overview of the code](docs/overview.md) | For people who want to change Handler |
 
 [docs/README.md](docs/README.md) has the full list. Changes between versions are in [CHANGELOG.md](CHANGELOG.md).

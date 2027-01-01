@@ -1,0 +1,12 @@
+{
+  "manifest.name": "책상 배치",
+  "manifest.description": "칸 하나를 책상 가운데에 두고 나머지 칸은 둘레에 작은 실물 화면으로 띄웁니다",
+  "title": "책상",
+  "before": "이전 워크스페이스",
+  "after": "다음 워크스페이스",
+  "search": "검색",
+  "dashboard": "대시보드",
+  "settings": "설정",
+  "new_tab": "새 탭",
+  "plain": "기본 배치"
+}

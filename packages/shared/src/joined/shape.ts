@@ -95,6 +95,7 @@ const settings = shaped<TeamSettings>({
   permission_mode: orNone(oneOf("default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto")),
   instructions: orNone(line),
   muted: orNone(flag),
+  theme: orNone(listOf(label, MOST_ITEMS)),
 });
 const worktree = shaped<WorkspaceWorktreeInfo>({ repo_key: whole(PATH), repo_name: label, repo_root: path, checkout_path: path, is_linked_worktree: no });
 const workspace = shaped<WorkspaceInfo>({

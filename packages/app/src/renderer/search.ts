@@ -22,6 +22,7 @@ import { ICONS, iconElement, statusElement } from "./icons.js";
 import { keyMatches, keyText, workingLabels, type Binding } from "./keys.js";
 import { confirmDialog, h, pushLayer, showToast, textField, type Layer } from "./layers.js";
 import { rendererFor } from "./panes-view.js";
+import { endPart, focusPart, steadyPart } from "./parts.js";
 import { on, patch } from "./patch.js";
 import { prefs } from "./prefs.js";
 import { host, isEarly, isListedAction, namedActions, pluginSearches, reportPluginError, resolveActionId } from "./plugin-host.js";
@@ -981,8 +982,24 @@ export function openSearch(first: Scope = "all"): void {
     schedulePreview();
     const item = rowOf(selected)?.item;
     const hint = (key: string, label: string) => h("span", {}, h("kbd", {}, keySigns(key)), label);
+    showPart();
     patch(footer, [hint("Enter", tr("search.open_2")), hint("Tab", tr("search.type")), ...(item?.tabId ? [hint("⌃R", tr("search.rename_tab")), hint("⌦", tr("search.close_tab"))] : []), hint("⌃O", previewOn ? tr("search.hide_preview") : tr("search.show_preview"))]);
   };
+
+  const rowText = (nodes: (Node | string | null)[]) => nodes.map((node) => (typeof node === "string" ? node : node?.textContent)?.trim()).filter(Boolean).join(" · ");
+  const showPart = () =>
+    steadyPart("search", "", panel, () => ({
+      query: field.value(),
+      groups: sections.map((section) => ({ title: section.title, total: section.total, rows: shown(section).map((row) => ({ key: row.key, title: row.title.textContent?.trim() ?? "", detail: rowText(row.meta ?? []) })) })),
+      selected,
+      setQuery: (text) => {
+        field.element.value = text;
+        input();
+      },
+      select: (key) => select(key),
+      open: (key) => choose(key),
+      close: () => layer.close(),
+    }));
 
   const setScope = (next: Scope) => {
     scope = next;
@@ -1112,8 +1129,9 @@ export function openSearch(first: Scope = "all"): void {
     element: panel,
     kind: "search",
     handleKey,
-    focus: () => field.element.focus(),
+    focus: () => focusPart("search", "") || field.element.focus(),
     onClose: () => {
+      endPart("search", "");
       timers.forEach(clearTimeout);
       clearTimeout(previewTimer);
       clearTimeout(screenTimer);

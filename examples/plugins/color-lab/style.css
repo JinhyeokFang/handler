@@ -1,0 +1,92 @@
+.lab-base {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.lab-field {
+  width: 92px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--hd-radius);
+  background: var(--hd-bg-control);
+  color: var(--hd-text);
+  font: 13px var(--hd-font-mono);
+}
+
+.lab-field.wrong {
+  border-color: var(--hd-red);
+}
+
+.lab-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lab-step {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--hd-radius-lg);
+  font-size: 12px;
+  text-align: left;
+}
+
+.lab-step b {
+  font-size: 18px;
+}
+
+.lab-step code {
+  align-self: center;
+  font-family: var(--hd-font-mono);
+}
+
+.lab-step span {
+  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-note {
+  margin: 12px 0 24px;
+  color: var(--hd-text-secondary);
+  font-size: 12px;
+}
+
+.lab-previews {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.lab-preview {
+  padding: 28px;
+  border-radius: var(--hd-radius-lg);
+}
+
+.lab-card {
+  padding: 20px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.lab-card h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.lab-card p {
+  margin: 0 0 16px;
+  line-height: 1.5;
+}
+
+.lab-button {
+  display: inline-block;
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-weight: 600;
+}

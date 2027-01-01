@@ -8,6 +8,55 @@
 
 Handler 는 터미널과 Claude Code 여러 개를 한 창에서 돌리는 앱이다. macOS, Windows, Linux 에서 쓴다. 창을 워크스페이스, 탭, 칸으로 나눠 두고, 어느 대화가 일하는 중이고 어느 대화가 답을 기다리는지 한눈에 본다.
 
+## 내 것으로 바꾸기
+
+**Handler 는 뜯어고치라고 만든 앱이다.** 플러그인으로 어느 부분에든 무언가를 더하고, 거의 모든 부분을 바꾸고, 창 전체를 다른 것으로 만들 수 있다. 아래는 모두 이 저장소에 있는 플러그인이다. 이것들을 만들면서 Handler 는 고치지 않았다. 도트 그림 모험, 3D 세상, 책상 배치, 테마 둘은 Handler 0.2.0 이상에서 된다.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/pixel-quest"><img src="examples/images/ko/pixel-quest.png" alt="아예 다른 앱"></a><br><b>아예 다른 앱</b><br>Handler 를 도트 그림 모험처럼 바꾸는 테마. 그림, 글자, 소리를 모두 따로 갖췄다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/block-world"><img src="examples/images/ko/block-world.png" alt="칸 안의 3D 세상"></a><br><b>칸 안의 3D 세상</b><br>블록을 부수고 쌓으며 걸어 다닌다. 그 안에 살아 있는 터미널이 서 있어 글자를 칠 수 있다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/desk-layout"><img src="examples/images/ko/desk-layout.png" alt="다르게 생긴 창"></a><br><b>다르게 생긴 창</b><br>사이드바도 탭 줄도 없다. 책상 가운데에 칸 하나가 있고, 나머지는 작게 줄어 그 둘레에 살아 있다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/color-lab"><img src="examples/images/ko/color-lab.png" alt="새 화면"></a><br><b>새 화면</b><br>색 하나로 열 단계를 만들고 명암비를 본다. CSS 로 복사한다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/slides"><img src="examples/images/ko/slides.png" alt="새로운 탭"></a><br><b>새로운 탭</b><br><code>handler slides talk.md</code> 로 마크다운 파일을 발표한다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/test-on-save"><img src="examples/images/ko/test-on-save.png" alt="뒤에서 하는 일"></a><br><b>뒤에서 하는 일</b><br>저장할 때마다 시험을 돌린다. 창이 없어도 돌고, 깨지면 창에 보인다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/todo-comments"><img src="examples/images/ko/todo-comments.png" alt="터미널 옆"></a><br><b>터미널 옆</b><br>저장소의 TODO 와 FIXME 를 모은다. 누르면 그 줄이 열린다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/branch-sweeper"><img src="examples/images/ko/branch-sweeper.png" alt="단축키와 팝업"></a><br><b>단축키와 팝업</b><br>합쳐진 git 브랜치를 찾아 한꺼번에 지운다. 되살릴 수도 있다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/paper"><img src="examples/images/ko/paper.png" alt="종이와 잉크"></a><br><b>종이와 잉크</b><br>밝은 테마. 파일 하나와 그림 하나로 되어 있고 코드는 없다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/deep-sea"><img src="examples/images/ko/deep-sea.png" alt="내 색"></a><br><b>내 색</b><br>작은 파일 하나와 물결 그림 하나로 된 테마. 사이드바 아래로 물결이 흐른다. 코드는 없다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/focus-timer"><img src="examples/images/ko/focus-timer.png" alt="탭 줄"></a><br><b>탭 줄</b><br>50줄쯤으로 만든 집중 타이머.</td>
+<td width="50%" valign="top"><a href="examples/plugins/snake"><img src="examples/images/ko/snake.png" alt="터미널 게임"></a><br><b>터미널 게임</b><br>팝업에서 하는 스네이크. ssh 로 들어와도 된다.</td>
+</tr>
+</table>
+
+플러그인으로 바꿀 수 있는 것은 이렇다.
+
+- **화면.** 새 화면, 대시보드의 덩이, 사이드, 탭, 팝업, 검색 묶음, 메뉴의 줄, 설정을 더한다. 사이드바의 워크스페이스부터 대화 글 하나까지, 이름이 있는 조각은 감싸거나 바꾼다. 승인 창만은 앞뒤에 더할 수만 있고 바꾸지 못한다.
+- **창 전체.** 다시 배치하고, 색을 바꾸고, 쓰인 말을 바꾼다. 터미널은 3D 면 위를 비롯해 원하는 곳에 놓는다.
+- **일어나는 일.** 글을 보낼 때, 키를 누를 때, 칸을 열 때, 알림이 올 때 끼어들어 바꾸거나 막는다.
+- **도는 것.** `handler` 명령을 더하고, 이벤트에 맞춰 움직이고, 창이 없어도 뒤에서 계속 일한다.
+
+화면은 JavaScript 와 CSS 로 쓰고, 명령은 아무 언어로나 쓴다. 컴파일하지 않아도 된다. 파일을 저장하면 0.5초쯤 뒤에 Handler 가 플러그인을 다시 불러온다. 플러그인 때문에 창이 망가지면 단축키 하나로 모두 끈다. 이 단축키, 조각을 바꾸고 다시 배치하고 끼어드는 것, `--kind` 는 0.2.0 에서 생겼다.
+
+```sh
+handler plugin new my.idea ~/my-idea --kind screen
+handler plugin link ~/my-idea
+```
+
+**[5분 만에 첫 플러그인 만들기 →](docs/plugin-guide.ko.md#첫-플러그인)** · [전체 가이드](docs/plugin-guide.ko.md) · [예시 모두](examples/README.ko.md) · [참고서](docs/plugins.ko.md)
+
+## Handler 가 하는 일
+
 ![Claude 대화와 그 옆에 놓인 바뀐 파일](docs/images/window.png)
 
 - **창을 닫아도 계속 돈다.** 칸의 프로그램은 뒤에서 도는 데몬이 맡는다. 앱을 껐다 켜거나 새 판으로 바꿔도 하던 일이 이어진다.
@@ -19,6 +68,8 @@ Handler 는 터미널과 Claude Code 여러 개를 한 창에서 돌리는 앱�
 
 ## 차례
 
+- [내 것으로 바꾸기](#내-것으로-바꾸기)
+- [Handler 가 하는 일](#handler-가-하는-일)
 - [herdr 와의 관계](#herdr-와의-관계)
 - [필요한 것](#필요한-것)
 - [설치하기](#설치하기)
@@ -209,7 +260,7 @@ ticket_url = "https://example.com/issue/{id}"
 
 ## 플러그인
 
-앱에 딸려 오는 플러그인은 없다. 설치한 것은 설정의 「플러그인」에 나오고, 거기서 켜고 끈다. 만들 때는 `handler plugin new` 로 시작하고 [docs/plugins.ko.md](docs/plugins.ko.md) 를 본다.
+앱에 딸려 오는 플러그인은 없다. 설치한 것은 설정의 「플러그인」에 나오고, 거기서 켜고 끈다. 만들 때는 [플러그인 가이드](docs/plugin-guide.ko.md)를 따라 한다. 키와 함수는 [docs/plugins.ko.md](docs/plugins.ko.md) 에 모두 있다.
 
 herdr 플러그인은 고치지 않고 넣는다. 설치하기 전에 실행할 명령을 모두 보여 주고 묻는다.
 
@@ -231,7 +282,9 @@ handler plugin list
 | [서버에서 돌리기](docs/server.ko.md) | 창 없이 돌리고 ssh 로 붙기 |
 | [명령](docs/cli.md) | `handler` 명령 전체(영어) |
 | [설정](docs/configuration.md) | 설정 전체(영어) |
-| [플러그인](docs/plugins.ko.md) | 만들기, 설치, 나누기 |
+| [플러그인 가이드](docs/plugin-guide.ko.md) | 자리마다 예를 하나씩 따라 하며 플러그인 만들기 |
+| [플러그인 예시](examples/README.ko.md) | 그대로 쓰거나 읽거나 고쳐 쓸 온전한 플러그인 |
+| [플러그인](docs/plugins.ko.md) | 만들기, 설치, 나누기를 찾아보는 참고서 |
 | [구조](docs/architecture.md), [동작](docs/internals.md) | 코드를 고치려는 사람이 볼 것 |
 
 전체 목록은 [docs/README.md](docs/README.md) 에, 판마다 바뀐 것은 [CHANGELOG.md](CHANGELOG.md) 에 있다.

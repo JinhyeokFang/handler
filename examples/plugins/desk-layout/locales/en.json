@@ -1,0 +1,10 @@
+{
+  "title": "Desk",
+  "before": "Previous workspace",
+  "after": "Next workspace",
+  "search": "Search",
+  "dashboard": "Dashboard",
+  "settings": "Settings",
+  "new_tab": "New tab",
+  "plain": "Default layout"
+}

@@ -1,5 +1,5 @@
-const BASE = ["#1e2127", "#e06c75", "#98c379", "#d19a66", "#61afef", "#c678dd", "#56b6c2", "#abb2bf"];
-const BRIGHT = ["#5c6370", "#ff7b86", "#b5e890", "#f0c674", "#82c4ff", "#e099ff", "#7fd8e3", "#ffffff"];
+const BASE = ["var(--hd-ansi-0, #1e2127)", "var(--hd-ansi-1, #e06c75)", "var(--hd-ansi-2, #98c379)", "var(--hd-ansi-3, #d19a66)", "var(--hd-ansi-4, #61afef)", "var(--hd-ansi-5, #c678dd)", "var(--hd-ansi-6, #56b6c2)", "var(--hd-ansi-7, #abb2bf)"];
+const BRIGHT = ["var(--hd-ansi-8, #5c6370)", "var(--hd-ansi-9, #ff7b86)", "var(--hd-ansi-10, #b5e890)", "var(--hd-ansi-11, #f0c674)", "var(--hd-ansi-12, #82c4ff)", "var(--hd-ansi-13, #e099ff)", "var(--hd-ansi-14, #7fd8e3)", "var(--hd-ansi-15, #ffffff)"];
 
 function color256(n: number): string {
   if (n < 8) return BASE[n]!;

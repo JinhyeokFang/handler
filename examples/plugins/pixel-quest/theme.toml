@@ -1,0 +1,523 @@
+base = "light"
+pixelated = true
+
+[colors]
+background = "#f8ebc8"
+pane = "#241c2e"
+panel = "#fdf3d6"
+control = "#ecd9ab"
+sidebar = "#6b4226"
+text = "#3b2a1a"
+text_soft = "#6a4e33"
+text_faint = "#826444"
+line = "#c9a874"
+line_soft = "#dcc08a"
+accent = "#a93324"
+on_accent = "#fff6dc"
+selection = "#f4cf74"
+hover = "#f4e0ae"
+row = "#f4c64e"
+row_selected = "#f4c64e"
+red = "#b02e26"
+orange = "#9a4a10"
+yellow = "#8a5a00"
+green = "#2f6f2a"
+teal = "#1f6a70"
+blue = "#2c5fa0"
+purple = "#7a3fa3"
+knob = "#fff6dc"
+heading = "#a93324"
+
+[fonts]
+text = "Quest Dots"
+mono = "Quest Dots"
+files = [{ family = "Quest Dots", file = "fonts/quest-dots.woff" }]
+
+[shape]
+round = 0
+line = 2
+shadow = "0 4px 0 rgba(46, 26, 18, 0.35)"
+flat = true
+
+[terminal]
+background = "#241c2e"
+text = "#f8ebc8"
+cursor = "#f4c64e"
+selection = "#6b4f86"
+font = "Quest Dots"
+size = 14
+line_height = 1.2
+colors = [
+  "#3d3149", "#f0766a", "#8fd06a", "#f4c64e", "#7db4f0", "#d59af0", "#6fd3cf", "#f8ebc8",
+  "#8d7c9c", "#ff9a8c", "#b2ea8c", "#ffe08a", "#a6cdfa", "#e6b9fa", "#9be8e4", "#ffffff",
+]
+
+[syntax]
+text = "#f8ebc8"
+keyword = "#ff9a8c"
+title = "#e6b9fa"
+value = "#a6cdfa"
+string = "#b2ea8c"
+builtin = "#ffc98a"
+comment = "#a393b3"
+tag = "#8fd06a"
+section = "#a6cdfa"
+bullet = "#ffe08a"
+added = "#b2ea8c"
+added_back = "#2e4a2c"
+removed = "#ffb0a6"
+removed_back = "#5a2730"
+
+[backgrounds]
+window = [
+  { image = "images/sky.png", size = "auto 100%", repeat = "repeat-x" },
+  { image = "images/clouds.png", size = 720, repeat = "repeat-x", position = "0 40px", move = "left", tile = 720, seconds = 180, steps = 720 },
+  { image = "images/hills.png", size = 720, repeat = "repeat-x", position = "0 100%" },
+  { image = "images/woods.png", size = 720, repeat = "repeat-x", position = "0 100%" },
+]
+sidebar = { image = "images/planks.png", size = 128 }
+tabs = { image = "images/planks.png", size = 128 }
+
+[parts.sidebar]
+image = "images/post.png"
+slice = "1 5 1 1"
+width = "2 10 0 0"
+text = "#fff1cf"
+text_soft = "#f0d9a6"
+padding = "0 8 0 0"
+
+[parts.menu_item]
+image = "images/sign.png"
+fill = "#83502c"
+hover = "images/sign-hover.png"
+on = "images/sign-on.png"
+slice = 5
+width = 10
+text = "#fff1cf"
+on_text = "#3b2a1a"
+margin = "0 10 5"
+
+[parts.menu_search]
+image = "images/slot.png"
+slice = 3
+width = 6
+text = "#6a4e33"
+
+[parts.team]
+hover = "images/sign-hover.png"
+on = "images/paper.png"
+slice = 5
+width = 10
+text = "#fff1cf"
+text_soft = "#f0d9a6"
+on_text = "#3b2a1a"
+
+[parts.tabs]
+text = "#fff1cf"
+
+[parts.tab]
+image = "images/tab.png"
+on = "images/tab-on.png"
+slice = "4 4 2 4"
+width = "8 8 4 8"
+text = "#fff1cf"
+on_text = "#3b2a1a"
+
+[parts.pane]
+shadow = "none"
+
+[parts.terminal]
+image = "images/sign.png"
+slice = 5
+width = 10
+border = 10
+
+[parts.pane_title]
+image = "images/sign.png"
+fill = "#83502c"
+slice = 5
+width = 10
+text = "#fff1cf"
+
+[parts.button]
+image = "images/button.png"
+hover = "images/button-hover.png"
+slice = 3
+width = 6
+text = "#3b2a1a"
+
+[parts.button_main]
+image = "images/button-main.png"
+hover = "images/button-main-hover.png"
+slice = 3
+width = 6
+text = "#fff6dc"
+
+[parts.button_danger]
+image = "images/button-danger.png"
+slice = 3
+width = 6
+text = "#8f211a"
+
+[parts.icon_button]
+hover = "images/button-hover.png"
+on = "images/button.png"
+slice = 3
+width = 6
+
+[parts.input]
+image = "images/slot.png"
+slice = 3
+width = 6
+text = "#3b2a1a"
+
+[parts.switch]
+image = "images/bar.png"
+on = "images/switch-on.png"
+slice = 3
+width = 6
+
+[parts.switch_knob]
+image = "images/knob.png"
+slice = 3
+width = 6
+
+[parts.badge]
+image = "images/tag.png"
+slice = 3
+width = 6
+text = "#3b2a1a"
+
+[parts.key]
+image = "images/key.png"
+slice = 3
+width = 6
+text = "#3b2a1a"
+
+[parts.bubble_me]
+image = "images/bubble-me.png"
+slice = "4 9 6 4"
+width = "8 18 12 8"
+outset = "0 0 8 0"
+text = "#22360f"
+text_soft = "#3f5a22"
+padding = "12 20 14 16"
+margin = "18 0 26 auto"
+
+[parts.bubble_ai]
+image = "images/bubble-other.png"
+slice = 6
+width = 12
+padding = "16 20"
+margin = "18 0 30"
+
+[parts.chat_note]
+image = "images/tag.png"
+slice = 3
+width = 6
+text = "#3b2a1a"
+text_soft = "#5a4028"
+padding = "4 14"
+
+[parts.time]
+fill = "#e9cf98"
+text = "#3b2a1a"
+padding = "1 6"
+
+[parts.tool]
+image = "images/card.png"
+slice = 5
+width = 10
+padding = "6 12"
+
+[parts.code]
+image = "images/code.png"
+slice = 3
+width = 6
+text = "#f8ebc8"
+text_soft = "#cdbda0"
+padding = 12
+
+[parts.inline_code]
+fill = "#ecd9ab"
+text = "#7a2418"
+
+[parts.composer]
+image = "images/dialog.png"
+slice = 9
+width = 18
+padding = "14 16"
+margin = "10 max(20px, calc(50% - 488px)) 14"
+
+[parts.send]
+image = "images/button-main.png"
+hover = "images/button-main-hover.png"
+slice = 3
+width = 6
+
+[parts.chat_header]
+image = "images/sign.png"
+fill = "#83502c"
+padding = "0 14"
+slice = 5
+width = 10
+text = "#fff1cf"
+text_soft = "#f0d9a6"
+
+[parts.todo]
+image = "images/quest.png"
+slice = "7 5 7 5"
+width = "14 10 14 10"
+padding = "18 16"
+
+[parts.notice]
+image = "images/card.png"
+slice = 5
+width = 10
+padding = "10 14"
+
+[parts.page]
+image = "images/paper.png"
+slice = 5
+width = 10
+padding = "30 40"
+margin = "18 max(18px, calc(50% - 660px))"
+
+[parts.settings]
+image = "images/paper.png"
+slice = 5
+width = 10
+padding = "0 10 10"
+margin = "12 12 12 0"
+
+[parts.settings_menu]
+image = "images/paper.png"
+slice = 5
+width = 10
+padding = "18 18 10"
+margin = 12
+
+[parts.settings_item]
+margin = 0
+
+[parts.footer]
+fill = "transparent"
+
+[parts.card]
+image = "images/card.png"
+slice = 5
+width = 10
+
+[parts.waiting]
+padding = 16
+
+[parts.row]
+on = "images/row.png"
+slice = 3
+width = 6
+on_text = "#3b2a1a"
+
+[parts.menu]
+image = "images/dialog.png"
+slice = 9
+width = 18
+text = "#3b2a1a"
+text_soft = "#6a4e33"
+padding = 14
+
+[parts.dialog]
+image = "images/dialog.png"
+slice = 9
+width = 18
+padding = 22
+
+[parts.approval]
+image = "images/dialog.png"
+slice = 9
+width = 18
+fill = "#f8ebc8"
+text = "#3b2a1a"
+text_soft = "#6a4e33"
+on_fill = "#a93324"
+on_text = "#fff6dc"
+padding = 22
+
+[parts.search]
+image = "images/dialog.png"
+slice = 9
+width = 18
+padding = 14
+
+[parts.toast]
+image = "images/dialog.png"
+slice = 9
+width = 18
+padding = "16 20"
+
+[parts.bar]
+height = 14
+image = "images/bar.png"
+slice = 3
+width = 4
+
+[parts.bar_fill]
+image = "images/fill.png"
+slice = "3 1 3 1"
+width = 4
+
+[icons]
+agent = "icons/agent.png"
+bolt = "icons/bolt.png"
+brain = "icons/brain.png"
+branch = "icons/branch.png"
+changes = "icons/changes.png"
+check = "icons/check.png"
+chevron = "icons/chevron.png"
+chevronDown = "icons/chevronDown.png"
+chevronLeft = "icons/chevronLeft.png"
+chevronRight = "icons/chevronRight.png"
+clip = "icons/clip.png"
+clock = "icons/clock.png"
+close = "icons/close.png"
+closed = "icons/closed.png"
+code = "icons/code.png"
+compress = "icons/compress.png"
+copy = "icons/copy.png"
+dashboard = "icons/dashboard.png"
+diff = "icons/diff.png"
+down = "icons/down.png"
+edit = "icons/edit.png"
+error = "icons/error.png"
+file = "icons/file.png"
+folder = "icons/folder.png"
+globe = "icons/globe.png"
+image = "icons/image.png"
+info = "icons/info.png"
+latest = "icons/latest.png"
+ledger = "icons/ledger.png"
+list = "icons/list.png"
+more = "icons/more.png"
+newTab = "icons/newTab.png"
+next = "icons/next.png"
+none = "icons/none.png"
+open = "icons/open.png"
+pencil = "icons/pencil.png"
+pin = "icons/pin.png"
+plan = "icons/plan.png"
+plus = "icons/plus.png"
+prev = "icons/prev.png"
+pull = "icons/pull.png"
+question = "icons/question.png"
+refresh = "icons/refresh.png"
+reload = "icons/reload.png"
+remote = "icons/remote.png"
+reply = "icons/reply.png"
+ring = "icons/ring.png"
+search = "icons/search.png"
+send = "icons/send.png"
+settings = "icons/settings.png"
+shield = "icons/shield.png"
+side = "icons/side.png"
+sidebar = "icons/sidebar.png"
+sliders = "icons/sliders.png"
+space = "icons/space.png"
+sparkle = "icons/sparkle.png"
+splitDown = "icons/splitDown.png"
+splitRight = "icons/splitRight.png"
+stop = "icons/stop.png"
+table = "icons/table.png"
+tasks = "icons/tasks.png"
+terminal = "icons/terminal.png"
+toTab = "icons/toTab.png"
+tool = "icons/tool.png"
+trash = "icons/trash.png"
+up = "icons/up.png"
+warning = "icons/warning.png"
+x = "icons/x.png"
+zoom = "icons/zoom.png"
+
+[status]
+working = { image = "icons/status-working.png", frames = 4, seconds = 0.64, size = 18 }
+done = { image = "icons/status-done.png", size = 18 }
+waiting = { image = "icons/status-blocked.png", frames = 2, seconds = 0.8, size = 18 }
+limit = { image = "icons/status-limit.png", frames = 3, seconds = 2.4, size = 18 }
+idle = { image = "icons/status-idle.png", size = 18 }
+unknown = { image = "icons/status-unknown.png", size = 18 }
+
+[cursors]
+default = { image = "images/arrow.png", x = 1, y = 1 }
+pointer = { image = "images/hand.png", x = 9, y = 1 }
+
+[sounds]
+send = "sounds/send.wav"
+done = "sounds/done.wav"
+request = "sounds/request.wav"
+volume = 0.5
+
+[scrollbar]
+width = 14
+thumb = "#b07a48"
+track = "#4c2d1a"
+thumb_image = "images/thumb.png"
+track_image = "images/track.png"
+slice = 3
+
+[title_bar]
+symbols = "#fff1cf"
+
+[motion]
+appear = "pop"
+press = 2
+spin_steps = 4
+
+[stage]
+height = 72
+ground = 22
+image = "images/ground.png"
+tile = "128px 32px"
+walk_seconds = 22
+
+[stage.actors]
+working = { image = "images/kid-walk.png", frames = 4, seconds = 0.56, size = 48 }
+done = { image = "images/kid-cheer.png", frames = 4, seconds = 0.8, size = 48 }
+waiting = { image = "images/kid-ask.png", frames = 2, seconds = 0.7, size = 48 }
+limit = { image = "images/kid-wait.png", frames = 2, seconds = 1.2, size = 48 }
+idle = { image = "images/kid-sleep.png", frames = 4, seconds = 3.2, size = 48 }
+
+[texts.ko]
+"window.dashboard" = "마을 지도"
+"dashboard.dashboard" = "마을 지도"
+"window.settings" = "배낭"
+"settings.settings" = "배낭"
+"window.search" = "살펴보기"
+
+[texts.en]
+"window.dashboard" = "Town map"
+"dashboard.dashboard" = "Town map"
+"window.settings" = "Backpack"
+"settings.settings" = "Backpack"
+"window.search" = "Look around"
+
+[tokens]
+hd-dim-color = "46, 26, 18"
+hd-height-34 = "36px"
+hd-text-10 = "calc(14px * var(--hd-text-scale))"
+hd-text-11 = "calc(14px * var(--hd-text-scale))"
+hd-text-11-5 = "calc(14px * var(--hd-text-scale))"
+hd-text-12 = "calc(14px * var(--hd-text-scale))"
+hd-text-12-5 = "calc(14px * var(--hd-text-scale))"
+hd-text-13 = "calc(14px * var(--hd-text-scale))"
+hd-text-14 = "calc(14px * var(--hd-text-scale))"
+hd-text-15 = "calc(14px * var(--hd-text-scale))"
+hd-text-15-5 = "calc(14px * var(--hd-text-scale))"
+hd-text-16 = "calc(14px * var(--hd-text-scale))"
+hd-text-18 = "calc(21px * var(--hd-text-scale))"
+hd-text-20 = "calc(28px * var(--hd-text-scale))"
+hd-weight-medium = "400"
+hd-weight-strong = "400"
+hd-weight-semibold = "400"
+hd-weight-bold = "400"
+hd-cover-dialog = "rgba(46, 26, 18, 0.3)"
+hd-cover-soft = "rgba(46, 26, 18, 0.3)"
+hd-cover-search = "rgba(46, 26, 18, 0.4)"
+hd-cover-strong = "rgba(46, 26, 18, 0.5)"

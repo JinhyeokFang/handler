@@ -91,6 +91,10 @@ export interface HandlerConfig {
     dark_name: string | null;
     light_name: string | null;
     custom: (ThemeColors & { light?: ThemeColors; dark?: ThemeColors }) | null;
+    use: string[];
+    night: string[] | null;
+    night_from: string;
+    night_until: string;
   };
   terminal: {
     default_shell: string;
@@ -272,7 +276,7 @@ export const DEFAULT_KEYS: Record<string, BindingValue> = {
 export function defaultConfig(): HandlerConfig {
   return {
     onboarding: null,
-    theme: { name: null, auto_switch: false, dark_name: null, light_name: null, custom: null },
+    theme: { name: null, auto_switch: false, dark_name: null, light_name: null, custom: null, use: [], night: null, night_from: "19:00", night_until: "07:00" },
     terminal: { default_shell: "", shell_mode: "auto", new_cwd: "follow", kitty_graphics: null, shared_memory_images: false, option_as_alt: "off" },
     session: { resume_agents_on_restore: true, continue_interrupted_on_restore: true, continue_team_after_limit: false, limit_continue_gap_seconds: 60, keep_agents_alive: false, startup_per_agent_delay_ms: 100, new_agent_permission_mode: "inherit", todo_tools: true, remote_control: false, summarize_workspaces: false },
     server: { allow_unelevated_clients: false, headless_cols: 120, headless_rows: 40 },
@@ -516,6 +520,18 @@ function themeColors(path: string, value: unknown, allowModes: boolean): ThemeCo
   return out;
 }
 
+function themeIds(path: string, value: unknown): string[] {
+  const ids = typeof value === "string" ? [value] : value;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || id === "")) throw new SectionError(`${path}: invalid type: expected a list of theme names`);
+  return ids as string[];
+}
+
+function clockTime(path: string, value: unknown): string {
+  const text = expectString(path, value);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) throw new SectionError(`${path}: expected a time such as 19:00`);
+  return text;
+}
+
 function readTheme(table: Table, current: HandlerConfig["theme"], unknown: string[]): HandlerConfig["theme"] {
   const out = { ...current, custom: current.custom };
   assign(out as unknown as Table, table, "theme", {
@@ -524,6 +540,10 @@ function readTheme(table: Table, current: HandlerConfig["theme"], unknown: strin
     dark_name: expectString,
     light_name: expectString,
     custom: (p: string, v: unknown) => themeColors(p, v, true),
+    use: themeIds,
+    night: themeIds,
+    night_from: clockTime,
+    night_until: clockTime,
   }, unknown);
   return out;
 }

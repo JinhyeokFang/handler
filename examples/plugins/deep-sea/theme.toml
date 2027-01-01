@@ -1,0 +1,28 @@
+name = "Deep sea"
+version = "1.0.0"
+description = "Dark blue, with waves under the sidebar"
+base = "dark"
+
+[colors]
+background = "#0a1e2b"
+panel = "#0e2636"
+sidebar = "#071722"
+text = "#e3f1f7"
+text_soft = "#93b4c4"
+text_faint = "#7395a6"
+line = "#1b3f54"
+accent = "#ff8f6b"
+on_accent = "#2b1008"
+green = "#6fe3b4"
+yellow = "#ffd479"
+red = "#ff6b81"
+blue = "#6cc4ff"
+teal = "#5fe0dd"
+
+[terminal]
+background = "#0a1e2b"
+text = "#e3f1f7"
+cursor = "#ff8f6b"
+
+[backgrounds]
+sidebar = { image = "waves.svg", size = "240px 96px", repeat = "repeat-x", position = "left bottom", move = "left", tile = 240, seconds = 24 }

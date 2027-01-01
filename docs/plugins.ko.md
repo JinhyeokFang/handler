@@ -6,6 +6,8 @@
 
 플러그인은 두 부분으로 나뉜다. 화면은 `app.js` 가 Handler 창 안에서 그리고, 파일을 읽거나 명령을 실행하는 일은 데몬이 따로 띄우는 프로세스가 맡는다. 둘 다 있어도 되고 하나만 있어도 된다.
 
+이 글은 찾아보는 참고서다. 만들면서 배우려면 [플러그인 가이드](plugin-guide.ko.md)부터 본다. 온전한 플러그인은 [예시](../examples/README.ko.md)에 있다.
+
 > **믿을 수 있는 플러그인만 설치한다.** 플러그인 명령은 내 계정 권한으로 실행되어 내 파일을 읽고 쓸 수 있고, `app.js` 는 Handler 창의 모든 기능을 쓴다. 이를 막는 장치는 없다. 자세한 것은 [권한](#권한)에 있다.
 
 ## 처음 만들기
@@ -17,6 +19,8 @@ handler plugin new my.hello ~/my-hello
 handler plugin check ~/my-hello
 handler plugin link ~/my-hello
 ```
+
+`--kind` 로 다른 시작을 고른다. `screen`(적지 않으면 이것), `theme`, `game`, `command`, `wrap` 이 있다.
 
 `link` 를 마치면 왼쪽 메뉴에 「인사말」이 생긴다. 누르면 인사말과 지금 시각이 나온다. 앱을 다시 켜지 않아도 된다.
 
@@ -72,9 +76,9 @@ export function activate(api) {}
 ### 고치는 동안
 
 - `handler plugin check <폴더>` 는 모르는 키, 없는 파일, 찾지 못한 명령, 빠진 `activate` 를 알려 준다. 문제가 있으면 종료 코드가 1이다.
-- 앱은 `[app]` 의 `script`·`style` 이 있는 폴더와 플러그인 맨 위 폴더를 지켜본다. 그 안의 다른 폴더는 보지 않는다. 거기 있는 파일만 고쳤으면 껐다 켠다.
+- 앱은 플러그인 폴더를 하위 폴더까지 지켜본다. 코드, 그림, 소리, 글꼴을 저장하면 다시 부른다. `node_modules` 와 점으로 시작하는 폴더는 보지 않고, 하위 폴더의 `.json` 은 `locales` 에 있는 것만 본다.
 - 메서드 파일은 부를 때마다 새로 띄우므로 고친 것이 바로 실행된다.
-- `activate` 가 실패하면 앱에 알림이 뜨고 설정의 「플러그인」에 「문제 있음」이 보인다. 다른 플러그인과 앱에는 영향이 없다.
+- `activate` 가 실패하면 앱에 알림이 뜨고 설정의 「플러그인」에 「문제 있음」이 파일과 줄 번호와 함께 보인다. 다른 플러그인과 앱에는 영향이 없다.
 - 동작·이벤트·시작 명령의 출력은 `handler plugin log list --plugin <ID>` 로 본다.
 - `create`, `render` 처럼 앱이 부르는 함수에서 난 오류는 개발자 도구의 콘솔에 `plugin <ID>:` 로 시작하는 줄로 남는다. 보기 메뉴에서 연다.
 
@@ -192,7 +196,7 @@ ticket_url = "https://linear.app/my-team/issue/{id}"
 | `title` | 예 | 보일 이름 |
 | `description` | | 설명 |
 | `command` | | 데몬이 띄울 명령. `app.js` 가 `registerAction` 으로 받으면 적지 않는다. 둘 다 있으면 앱에서는 `app.js` 쪽을 부른다 |
-| `key` | | 권하는 단축키. 예: `"prefix+g"`. 비어 있는 자리에만 붙고, 사용자가 이 명령에 단축키를 정했으면 붙지 않는다 |
+| `key` | | 권하는 단축키. 예: `"prefix+g"`. 비어 있는 자리에만 붙고, 사용자가 이 명령에 단축키를 정했으면 붙지 않는다. 터미널 화면은 쓰지 않는다 |
 | `config_key` | | `config.toml` 의 `[keys]` 에서 이 명령의 단축키로 읽을 이름. 사용자가 적으면 `key` 대신 그것을 쓴다 |
 | `old_config_keys` | | `config_key` 의 옛 이름 목록. `config_key` 를 적지 않은 사용자의 옛 단축키를 이어 받는다 |
 | `contexts` | | `"global"`, `"workspace"`, `"tab"`, `"pane"`, `"selection"` |
@@ -300,6 +304,13 @@ api.host.bridge.onEvent(({ event, data }) => {
 | `registerTalkLine(lines)` | 대화 입력칸 위에 더할 한 줄. 누르면 사이드의 「작업」이 열린다 |
 | `registerTalkPatterns(patterns)` | 다른 세션이 보낸 말과 기다리는 명령을 알아보는 정규식. 데몬에도 같은 것을 넘긴다. 아래 「대화를 읽는 법」에 있다 |
 | `refresh()` | 위 자리의 값이 바뀌었으니 다시 그리게 한다 |
+| `registerPart(이름, part)`, `refreshPart(이름)` | 화면 조각을 바꾸거나 감싸거나 곁에 더한다. `refreshPart` 는 `when` 을 다시 묻고 `update` 를 다시 부른다. [화면 조각](#화면-조각) |
+| `intercept(지점, 함수, { order })` | 일어나기 전에 바꾸거나 막는다. [가로채기](#가로채기) |
+| `registerLayout(layout)` | 창 전체를 배치한다. [배치](#배치) |
+| `runAction(id)` | Handler 의 동작은 `[keys]` 의 이름으로, 플러그인의 동작은 전체 이름으로 부른다. 검색 창은 `"search"` |
+| `setMenuBar(줄들)` | 메뉴 막대에 명령을 더한다. 줄마다 `{ label, key, run }` |
+| `assets.url(파일)`, `assets.worker(파일)` | 플러그인 폴더에 있는 파일의 주소와, 그 파일로 띄운 웹 워커. 플러그인을 끄면 워커도 멈춘다. 워커에서 난 오류는 파일과 줄 번호와 함께 보인다 |
+| `provide(이름, 판, 값)`, `use(이름, 판)`, `onService(이름, 판, 함수)` | 다른 플러그인에 기능을 내주고 받는다. [기능 주고받기](#기능-주고받기) |
 | `setStatus(element)` | 왼쪽 메뉴 맨 아래의 표시. 사이드바를 숨기면 탭 줄 위에 선다. 플러그인마다 하나. `null` 이면 지운다 |
 | `registerSideView(side)` | 사이드의 탭 하나 |
 | `registerSearch(search)` | 검색 화면의 묶음 |
@@ -347,6 +358,8 @@ api.host.bridge.onEvent(({ event, data }) => {
 | `notify(title, body)` | 설정에 맞춰 macOS 알림이나 창 안 알림 |
 | `readSelection(paneId)` | 칸에서 고른 글. 없으면 `null` |
 | `cellSize()` | 터미널 글자 한 칸의 크기(px) |
+| `mountPane(칸 ID)` | 진짜 칸이 든 `{ element, focus(), dispose() }`. `dispose()` 를 부를 때까지 원래 자리에는 안내 글이 나온다 |
+| `mirrorTerminal(칸 ID, { scale })` | 터미널을 캔버스에 그린다. 화면에 없는 터미널도 된다: `{ canvas, cols, rows, onPaint(run), focus(), blur(), write(text), resize(cols, rows), dispose() }`. `focus()` 를 부르면 `blur()` 를 부를 때까지 친 글자가 그 터미널로 간다 |
 | `bridge` | 데몬 이벤트 `onEvent`, 다시 연결됐을 때 `onReconnect`, 클립보드 `writeClipboard`·`readClipboard`, `openExternal(url)`, `openPath(path, line, column)`(기본 앱이나 편집기로 열기), 홈 폴더 `home`, `pickFiles()`, `pickFolder(from)` |
 
 ### 화면
@@ -360,7 +373,7 @@ api.host.bridge.onEvent(({ event, data }) => {
 | `order` | 메뉴 자리. 대시보드 10, 적지 않으면 50. 설정은 늘 맨 뒤 |
 | `menu` | `false` 면 메뉴에 넣지 않는다 |
 | `menuBar` | `true` 면 앱 메뉴의 「보기」에도 넣는다 |
-| `group` | 이 플러그인의 다른 화면 `id`. 다른 플러그인의 화면은 `"플러그인 ID/화면"` 으로 적는다. 메뉴 단추 하나를 여러 화면이 함께 쓴다. 단추를 누르면 마지막에 본 쪽이 열린다 |
+| `group` | 이 플러그인의 다른 화면 `id`. 다른 플러그인의 화면은 `"플러그인 ID/화면"` 으로 적는다. 메뉴 단추 하나를 여러 화면이 함께 쓴다. 단추를 누르면 마지막에 본 쪽이 열린다. `"dashboard"` 를 적으면 메뉴 단추 대신 대시보드의 탭이 된다 |
 | `create({ host, saved, close })` | 처음 열 때 한 번 부른다. 아래 값을 돌려준다 |
 
 `create` 가 돌려주는 값에서 `element` 만 꼭 있어야 한다.
@@ -398,6 +411,8 @@ api.host.bridge.onEvent(({ event, data }) => {
 ### 대시보드의 쪽
 
 `registerDashboardPage({ id, title, order, here, create })` 의 `create` 는 처음 열 때 한 번 부르고 `element`, `opened()`, `dispose()` 를 돌려준다. `opened()` 는 그 쪽을 볼 때마다 부른다. `here()` 가 `false` 면 그 쪽을 숨긴다. `order` 가 50 보다 작으면 「보관함」 앞에, 아니면 뒤에 선다. `create` 도 위의 `dashboard` 를 받는다.
+
+자기 키와 상태가 있는 화면은 `registerScreen` 에 `group: "dashboard"` 를 주어 탭으로 만든다. 그 화면과 묶은 화면도 함께 탭이 된다. 고르면 그 화면이 창을 다 쓰므로, 화면 맨 위 `class="dash-header"` 줄에 `handler-plugin://local/app.js` 의 `dashboardHead("플러그인 ID/화면", again)` 이 주는 이름과 탭 줄을 넣는다. `again` 은 지금 탭을 다시 눌렀을 때 부른다. 화면의 `render()` 마다 다시 그린다. 화면이 처리하지 않은 숫자 키와 좌우 화살표는 탭을 바꾼다. 탭의 자리는 `order` 로 정한다.
 
 ### 종류가 다른 워크스페이스
 
@@ -578,6 +593,129 @@ api.registerAction("new", () => api.ui.openTab("notes", { text: "오늘 할 일"
 
 앱의 색을 쓰면 테마를 바꿔도 어울린다. CSS 변수는 `--hd-bg`, `--hd-bg-elevated`, `--hd-bg-control`, `--hd-text`, `--hd-text-secondary`, `--hd-separator`, `--hd-accent`, `--hd-hover`, `--hd-red`, `--hd-orange`, `--hd-green`, `--hd-radius`, `--hd-font-mono` 등이고 전체는 `packages/app/src/renderer/style.css` 의 `:root` 에 있다. 클래스는 `plugin-page`, `plugin-page-head`, `plugin-page-body`, `plugin-button` 을 쓴다. CSS 는 창 전체에 걸리므로 내 클래스 이름 앞에는 플러그인 이름을 붙인다.
 
+## 앱 자체를 바꾸기
+
+### 화면 조각
+
+```js
+api.registerPart("sidebar.team", {
+  place: "wrap",
+  when: ({ active }) => active,
+  create: ({ props, original }) => ({ element: api.ui.h("div", { class: "my-frame", title: props.title }, original), update(next) {}, dispose() {} }),
+});
+```
+
+| 키 | 뜻 |
+|---|---|
+| `place` | `"replace"`(적지 않으면 이것), `"wrap"`, `"before"`, `"after"`, `"start"`, `"end"` |
+| `order` | 적지 않으면 50. `replace` 는 가장 큰 것이 보이고, `wrap` 은 가장 작은 것이 맨 안쪽이다 |
+| `when(props)` | `false` 를 주면 그 조각은 그대로 둔다 |
+| `create({ name, props, original, host })` | 조각마다 한 번 부른다. `element` 를 돌려주고, 필요하면 `update(props)`, `focus()`, `dispose()` 를 더한다 |
+
+`create`, `update`, `when` 이 오류를 내면 그것만 빠지고 원래 조각이 돌아온다. `chat.approval` 에는 `before` 와 `after` 만 된다. 플러그인이 그린 것이 「허용」이나 「거절」을 가리거나, 플러그인의 CSS 가 승인 창을 숨기거나 흐리게 하면 Handler 가 그 플러그인을 끈다. 모든 조각의 원래 요소에는 `data-part="<이름>"` 이 있어 CSS 에서도 쓴다.
+
+| 이름 | 조각 | `props` |
+|---|---|---|
+| `title-bar` | Windows 와 Linux 의 메뉴가 있는 제목 줄 | `menus` |
+| `sidebar` | 왼쪽 메뉴 전체 | `collapsed`, `screen` |
+| `sidebar.search` | 검색 단추 | `collapsed`, `open()` |
+| `sidebar.screen` | 대시보드, 설정, 플러그인 화면의 단추 하나하나 | `id`, `title`, `active`, `count`, `open()` |
+| `sidebar.team` | 워크스페이스 하나 | `workspaceId`, `title`, `status`, `active`, `open()` |
+| `sidebar.agent` | 에이전트 하나 | `paneId`, `title`, `status`, `active`, `open()` |
+| `tabs` | 탭 줄 전체 | `workspaceId`, `tabId` |
+| `tabs.tab` | 탭 하나 | `tabId`, `title`, `status`, `active`, `open()` |
+| `tabs.status` | 탭 줄 오른쪽의 글 | `items` |
+| `main` | 사이드바 오른쪽 전체 |  |
+| `panes` | 칸들이 놓이는 곳 | `tabId` |
+| `pane.title` | 칸의 제목 | `paneId`, `title`, `place` |
+| `mode-bar` | 단축키 모드를 알려 주는 줄 | `mode` |
+| `start` | 열린 탭이 없을 때의 화면 | `newTeam()` |
+| `chat.header` | 대화 맨 위의 줄 | `paneId`, `status` |
+| `chat.message` | 보낸 글, 답, 도구, 그림 하나 | `paneId`, `id`, `kind`, `text`, `tool`, `streaming` |
+| `chat.activity` | 에이전트가 일하는 동안 나오는 줄 | `paneId`, `status` |
+| `chat.input` | 입력창 | `paneId`, `busy`, `locked`, `text`, `send(text)`, `write(text)`, `stop()` |
+| `chat.approval` | 승인 창 | `paneId`, `title` |
+| `dashboard` | 대시보드 | `waiting` |
+| `dashboard.team` | 대시보드의 워크스페이스 카드 | `workspaceId`, `title` |
+| `settings` | 설정 |  |
+| `search` | 검색 창 | `query`, `groups`, `selected`, `setQuery(text)`, `select(key)`, `open(key)`, `close()` |
+| `toast` | 창 안의 알림 하나 | `title`, `body`, `kind`, `open()`, `close()` |
+
+### 가로채기
+
+`handler(value, next)` 는 값을 받아 `next(value)` 로 넘긴다. `next` 를 부르지 않으면 막힌다. `order` 가 작은 것이 먼저 받는다. 오류를 낸 것은 건너뛴다.
+
+| 지점 | `value` | 돌려줄 것 |
+|---|---|---|
+| `key` | `{ event, keys }` | 내가 쓴 키면 `true`. 아니면 `next(value)` |
+| `action` | `{ id, context }` | |
+| `message.send` | `{ paneId, text, images, priority }` | 프로미스 |
+| `message.show` | `{ paneId, text }` | 그릴 글. 그대로 두려면 `next(value)` |
+| `pane.open` | `{ method, params }` | `next` 가 준 답 |
+| `notification` | `{ title, body, paneId, kind }` | |
+| `menu` | `{ items }` | 보일 줄들 |
+| `request` | `{ method, params }`. 승인에 답하는 것은 빠진다 | `next` 가 준 답 |
+
+`key`, `message.show`, `notification`, `menu` 는 프로미스를 기다리지 않는다. 이 지점들은 그 창에서 일어나는 일만 본다. 어디서 온 요청이든 보려면 [데몬 코드](#데몬-안에서-도는-코드)의 `intercept` 를 쓴다.
+
+### 배치
+
+`registerLayout({ id, title, order, create })` 의 `create({ part, mountPane, host })` 는 `element` 를 돌려주고, 필요하면 `render()` 와 `dispose()` 를 더한다. `part(이름)` 은 Handler 의 `"sidebar"`, `"tabs"`, `"panes"`, `"main"` 을 그대로 준다. 원하는 곳에 놓는다. 켜진 배치가 여럿이면 `order` 가 가장 큰 것을 쓴다. 사용자는 「기본 배치로 바꾸기」로 오간다. `main` 을 놓지 않으면 대시보드와 설정이 배치 위에 열린다.
+
+### 기능 주고받기
+
+`provide("weather", "1.2.0", 값)` 으로 무엇이든 내준다. `use("weather", "1.1")` 은 앞자리 수가 같고 그보다 낮은 판이 아니면 그 값을, 아니면 `null` 을 준다. `onService` 는 생기면 그 값으로, 사라지면 `null` 로 함수를 부른다. `app.js` 와 데몬 코드의 기능은 서로 따로다.
+
+### 안전 모드
+
+「보기」 메뉴의 「플러그인과 테마 모두 끄기」(`Cmd+Shift+Option+P`, Windows 와 Linux 는 `Ctrl+Shift+Alt+P`)는 플러그인의 화면 코드와 테마 없이 창을 다시 연다. 다시 고르면 켜진다. 데몬 코드는 계속 돌지만 그동안 데몬의 `intercept` 와 `setMenuBar` 로 넣은 메뉴는 쉰다. 켜지다 멈춘 뒤에는 Handler 가 안전 모드를 권하고, `--safe-mode` 로 켤 수도 있다.
+
+## 테마
+
+테마는 플러그인 폴더 맨 위나 `~/.config/handler/themes/<이름>/` 에 둔 `theme.toml` 이다. 플러그인에 든 테마의 ID 는 플러그인 ID 다. 고르는 곳은 설정의 「테마」나 `config.toml` 이다.
+
+```toml
+[theme]
+use = ["example.paper", "my-colors"]
+night = ["example.deep-sea"]
+night_from = "19:00"
+night_until = "07:00"
+```
+
+뒤에 적은 테마가 앞의 것 위에 겹친다. 플러그인이 `[config.theme]` 에 같은 `use` 를 적으면 켜자마자 보인다. 사용자가 고른 테마가 있으면 그것이 이긴다. 폴더의 파일을 저장하면 창이 바로 바뀐다.
+
+| 절 | 값 |
+|---|---|
+| 맨 위 | `name`, `version`, `description`, `base`(`"dark"` 나 `"light"`), `extends`(바탕으로 쓸 테마의 ID), `pixelated`, `css`(CSS 파일) |
+| `[colors]` | `background` `pane` `panel` `control` `sidebar` `text` `text_soft` `text_faint` `line` `line_soft` `accent` `on_accent` `selection` `hover` `row` `row_selected` `red` `orange` `yellow` `green` `teal` `blue` `purple` `warning` `on_strong` `found` `found_now` `on_found` `knob` `mode_resize` `heading`. 없는 것은 `text`, `background`, `accent` 에서 만든다 |
+| `[fonts]` | `text`, `mono`, `heading`, `size`(1 이 보통), `files = [{ family, file, weight, style }]` |
+| `[shape]` | `round`(0 이면 각지고 1 이 보통), `space`, `height`, `line`(px), `shadow`, `flat` |
+| `[terminal]` | `background`, `text`, `cursor`, `selection`, `colors`(16개), `font`, `size`, `line_height` |
+| `[syntax]` | `text` `keyword` `title` `value` `string` `builtin` `comment` `tag` `section` `bullet` `added` `added_back` `removed` `removed_back` |
+| `[backgrounds]` | `window` `sidebar` `tabs` `chat` `dashboard` `settings` `search` `side` `start`. 파일 이름, `{ image, color, size, repeat, position, opacity, move, tile, seconds, steps }`, 또는 뒤쪽부터 적은 그 목록 |
+| `[parts.<이름>]` | 아래에 있다 |
+| `[icons]`, `[status]` | 파일 이름이나 `{ image, frames, seconds, size, tint }`. `status` 의 이름은 `working` `done` `waiting` `limit` `idle` `unknown` |
+| `[cursors]` | `default` `pointer` `text` `grab` `grabbing` `zoom-in` `zoom-out` `col-resize` `row-resize`. 하나마다 `{ image, x, y }` |
+| `[sounds]` | `send`, `done`, `request`, `volume` |
+| `[scrollbar]` | `width` `thumb` `thumb_hover` `track` `round` `thumb_image` `track_image` `slice` |
+| `[title_bar]` | `height` 와, Windows 와 Linux 의 창 단추 색 `symbols` |
+| `[motion]` | `speed`(0 이면 움직이지 않는다), `appear`(`none` `fade` `pop` `slide`), `press`, `spin_steps` |
+| `[stage]` | `height` `ground`(인물이 바닥에서 몇 px 위에 서는지) `image` `tile` `color` `walk_seconds`, 그리고 `working` `done` `waiting` `limit` `idle` 을 담은 `[stage.actors]` |
+| `[texts.<언어>]` | Handler 의 글. 키는 `packages/shared/src/locales` 에 있다 |
+| `[tokens]` | `packages/app/src/renderer/tokens.css` 의 모든 값. `hd-space-8 = "10px"` 처럼 `--` 를 빼고 쓴다 |
+
+`parts` 의 이름: `sidebar` `menu_item` `menu_search` `team` `tabs` `tab` `pane` `pane_title` `button` `button_main` `button_danger` `icon_button` `input` `switch` `badge` `key` `bubble_me` `bubble_ai` `tool` `code` `composer` `send` `chat_header` `todo` `notice` `card` `row` `menu` `dialog` `approval` `search` `toast` `bar` `bar_fill` `table` `page` `settings` `settings_menu` `settings_item` `footer` `waiting` `switch_knob` `chat_note` `time` `inline_code` `terminal`.
+
+`page` 는 대시보드, `settings_menu` 와 `settings_item` 은 설정 왼쪽의 메뉴와 그 단추다. `settings_item` 에 적지 않은 것은 `menu_item` 을 따른다. `footer` 는 화면 맨 아래의 줄, `waiting` 은 대시보드에서 답을 기다리는 줄, `chat_note` 는 대화 사이의 날짜와 알림, `time` 은 보낸 시각이다. `terminal` 에는 테두리와 여백만 된다.
+
+이름마다 쓰는 값: `image`, `hover`, `on`(아홉 조각 그림), `slice`, `width`, `outset`, `repeat`, `fill`, `hover_fill`, `on_fill`, `text`, `text_soft`, `on_text`, `line`, `border`, `round`, `shadow`, `padding`, `margin`, `height`, `font`, `size`, `weight`. 숫자만 쓰면 px 이다. `image` 와 함께 적은 `fill` 은 칠하지 않고 그 그림의 색으로 보아, 위에 놓인 글이 읽히게 맞춘다.
+
+없는 이름은 건너뛰고 몇 번째 줄인지 설정의 「테마」에 보인다. 문법이 틀리면 마지막으로 읽힌 모양을 그대로 둔다. `icons` 의 이름은 [픽셀 퀘스트의 `theme.toml`](../examples/plugins/pixel-quest/theme.toml) 에 모두 있다.
+
+승인 창, 계획, 폴더를 믿을지 묻는 창의 글은 바꿀 수 없다. 「허용」과 「거절」은 늘 단색 바탕에 대비 4.5 이상으로 나오고, 거기에 보이는 명령, 계획, 고친 내용의 색도 모자라면 Handler 가 고친다. 테마와 플러그인의 CSS 는 이 창들에 닿지 않는다. `approval` 과 `code` 에서는 색과 `image`, `slice`, `width`, `repeat` 만, 테마의 나머지에서는 색, 글자 크기, 모서리만 따른다. 글꼴 파일은 어떤 글자든 다른 글자로 그릴 수 있어서, 이 창의 글자는 늘 시스템 글꼴로 나온다.
+
+역슬래시가 있거나, 괄호나 따옴표가 닫히지 않았거나, `round = "red"` 처럼 그 이름에 맞지 않는 값은 건너뛰고 설정의 「테마」에 보인다.
+
 ## 메서드
 
 `api.call("greet", { hour: 9 })` 를 부르면 데몬이 `command` 를 띄운다. 작업 폴더는 플러그인 폴더다.
@@ -641,6 +779,12 @@ export function activate(api) {
 | `request(메서드, 값)` | 다른 데몬 메서드를 부른다. 창이 아닌 곳에서 부른 것으로 친다 |
 | `tables(이름)`, `onPluginsChanged(함수)` | 켜져 있는 다른 플러그인의 정보 파일에서 그 이름의 표를 읽고, 플러그인이 바뀔 때를 듣는다 |
 | `teamSettings(워크스페이스 ID)`, `registerTeamSetting(key, 읽는 함수)` | 워크스페이스 설정을 읽고 항목을 더한다. 읽는 함수가 `undefined` 를 주면 항목을 지운다 |
+| `storage` | 껐다 켜도 남는 JSON 값: `get(key)`, `set(key, value)`, `delete(key)`, `keys()` |
+| `schedule(이름, when, run)` | `{ every: <밀리초> }`(1000 이상)마다, 또는 날마다 `{ at: "09:30" }` 에 돌린다 |
+| `intercept(메서드, 함수, { order })` | 어디서 온 요청이든 데몬 메서드 앞에서 끼어든다. 함수는 `({ method, params, clientId }, next)` 를 받는다. `plugin.`, `client.`, `server.` 로 시작하는 이름과 승인에 답하는 것은 안 된다 |
+| `registerAgent({ id, name, command, args, login, install })` | Agent Client Protocol 로 말하는 에이전트를 더한다. `./` 로 시작하는 `command` 와 인자는 플러그인 폴더에서 찾는다 |
+| `registerPaneKind(화면 이름, { opened(pane) })` | 그 화면의 칸이 열릴 때마다 부른다. 돌려준 함수는 칸이 닫힐 때 부른다 |
+| `provide`, `use`, `onService` | 플러그인의 데몬 코드끼리 [기능 주고받기](#기능-주고받기) |
 | `registerTabRoles(함수)` | 탭의 역할을 정한다. 함수는 `{ workspaceId, label }` 을 받고 `{ rank, name }` 이나 `null` 을 준다. `rank` 는 `"lead"` 나 `"member"` 다. 정하는 기준이 바뀌면 풀고 다시 등록한다 |
 | `registerTalkPatterns(patterns)` | 다른 세션이 보낸 말과 기다리는 명령을 알아보는 정규식. 아래 「대화를 읽는 법」에 있다 |
 | `registerUsageSource({ read })` | Claude 세션이 알려 주지 않는 사용량 자료를 준다. `read(refresh)` 는 `{ api, api_age_seconds, latest, profiles }` 를 돌려준다. 형식은 `plugin-daemon.ts` 의 `UsageReport` 다. 세션이 알려 준 값과 비교해 나중 것을 보인다 |
@@ -693,7 +837,7 @@ export function activate(api) {
 
 플러그인 폴더의 `locales/<언어>.json` 에 글을 둔다. 폴더가 없으면 번역 없이 돈다. 지금 언어의 글이 없으면 `en.json` 의 글이 나온다.
 
-본체의 글을 바꾸려면 플러그인 폴더에 `app-locales/<언어>.json` 을 두고 `packages/shared/src/locales` 의 키로 적는다. 플러그인이 켜져 있는 동안 쓰이고, 바뀌면 열린 창을 다시 그린다.
+본체의 글을 바꾸려면 플러그인 폴더에 `app-locales/<언어>.json` 을 두고 `packages/shared/src/locales` 의 키로 적는다. 승인 창의 글은 바꿀 수 없다. 플러그인이 켜져 있는 동안 쓰이고, 바뀌면 열린 창을 다시 그린다.
 
 ```json
 {
@@ -734,7 +878,7 @@ export function activate(api) {
 - **`app.js`** 는 데몬의 모든 메서드를 부를 수 있다. 터미널에 글을 넣고 대화를 읽는 것도 된다.
 - Handler 는 플러그인의 요청을 따로 막거나 묻지 않는다. 설치하기 전에 `handler plugin install` 이 보여 주는 명령과 저장소의 코드를 읽는다.
 - `app.js` 에서 바깥 주소로 직접 요청할 수는 없다. 창의 보안 정책이 막는다. 네트워크가 필요하면 메서드를 만든다.
-- 앱은 플러그인 폴더에서 `.js` `.mjs` `.css` `.json` 과 이미지·글꼴 파일만 읽어 준다. 숨김 파일과 폴더 밖으로 나가는 링크는 주지 않는다.
+- 앱은 플러그인 폴더의 파일이면 종류를 가리지 않고 창에 내준다. 숨김 파일과 폴더 밖으로 나가는 링크는 주지 않는다.
 - 다른 컴퓨터의 Handler 에 연결한 창에서는 `app.js` 를 부르지 않는다.
 
 ## herdr 플러그인

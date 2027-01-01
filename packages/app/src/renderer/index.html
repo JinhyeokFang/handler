@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' handler-plugin:; style-src 'self' 'unsafe-inline' handler-plugin:; img-src 'self' data: file: blob: handler-plugin:; font-src 'self' data: handler-plugin:; media-src 'self' file:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' handler-plugin:; worker-src 'self' blob: handler-plugin:; connect-src 'self' data: blob: handler-plugin:; style-src 'self' 'unsafe-inline' handler-plugin:; img-src 'self' data: file: blob: handler-plugin:; font-src 'self' data: handler-plugin:; media-src 'self' file: data: blob: handler-plugin:" />
     <title>Handler</title>
     <link rel="stylesheet" href="renderer.css" />
   </head>

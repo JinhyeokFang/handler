@@ -3,7 +3,7 @@ import type { TeamSettings } from "./team.js";
 import type { AgentUiAsk, AgentUiBackground, AgentUiEnd, AgentUiHelper, AgentUiLimit, AgentUiStuck } from "./agent-pane.js";
 
 export const PROTOCOL_VERSION = 22;
-export const HANDLER_VERSION = "0.1.0";
+export const HANDLER_VERSION = "0.2.0";
 export const HERDR_VERSION = "0.9.5";
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";

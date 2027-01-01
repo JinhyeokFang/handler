@@ -12,12 +12,15 @@ interface Shown {
   view: PluginScreenView | null;
 }
 
+const DASHBOARD = "dashboard";
+
 const shown = new Map<string, Shown>();
 const saved = new Map<string, unknown>();
 const lastInGroup = new Map<string, string>();
 let area: HTMLElement;
 let wanted: { key: string; params: unknown } | null = null;
 let params: unknown = null;
+let dashboardKey: (key: string, event: KeyboardEvent) => boolean = () => false;
 
 export function iconMarkup(name: string | undefined): string {
   if (name?.startsWith("<svg")) return name;
@@ -68,6 +71,7 @@ function add(key: string, screen: PluginScreen, pluginId: string): void {
     capture: (event) => view().capture?.(event) === true,
     key: (event) => {
       if (view().handleKey?.(event) === true) return true;
+      if (groupOfScreen(key) === DASHBOARD && !(event.target as HTMLElement).closest("select") && dashboardKey(key, event)) return true;
       if (event.key !== "Escape") return false;
       closeScreen();
       return true;
@@ -123,18 +127,38 @@ export function togglePluginScreen(key: string): void {
   const screen = pluginScreens().find((entry) => entry.key === key);
   if (!screen) return;
   const group = groupOfScreen(key);
-  if (store.screen && groupOfScreen(store.screen.slice("plugin:".length)) === group && (key === group || store.screen === screenNameOf(key))) dismissScreen();
+  if (groupNow() === group && (key === group || store.screen === screenNameOf(key))) dismissScreen();
   else {
     const last = lastInGroup.get(group);
     openPluginScreen(key === group && last && shown.has(last) ? last : key);
   }
 }
 
+export function openLastOfDashboard(): void {
+  const last = lastInGroup.get(DASHBOARD);
+  if (last && shown.has(last)) openPluginScreen(last);
+  else openScreen(DASHBOARD);
+}
+
+export function onDashboardKey(run: typeof dashboardKey): void {
+  dashboardKey = run;
+}
+
+export function dashboardOpened(): void {
+  lastInGroup.delete(DASHBOARD);
+}
+
 export function groupOfScreen(key: string): string {
-  const entry = pluginScreens().find((known) => known.key === key);
+  const screens = pluginScreens();
+  const entry = screens.find((known) => known.key === key);
   const group = entry?.screen.group;
-  if (!group) return key;
-  return group.includes("/") ? group : `${entry.pluginId}/${group}`;
+  if (!group || group === DASHBOARD) return group || key;
+  const first = group.includes("/") ? group : `${entry.pluginId}/${group}`;
+  return screens.find((known) => known.key === first)?.screen.group === DASHBOARD ? DASHBOARD : first;
+}
+
+export function groupNow(): string | null {
+  return store.screen?.startsWith("plugin:") ? groupOfScreen(store.screen.slice("plugin:".length)) : store.screen;
 }
 
 export function pluginScreenStates(): Record<string, unknown> {

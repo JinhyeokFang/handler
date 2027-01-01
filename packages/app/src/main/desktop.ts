@@ -8,6 +8,7 @@ import { os } from "@handler/shared";
 export const APP_ID = "local.handler.app";
 const TOAST_ID = "{8D6E9D90-EF0E-43BD-A0AC-32ACC4BBD863}";
 const TITLE_BAR_PX = 34;
+const TITLE_SYMBOLS = "#d8d3ca";
 const BADGE_PX = 16;
 const BADGE_BGRA = [0x5c, 0x6a, 0xff, 0xff];
 
@@ -26,6 +27,7 @@ interface Desktop {
   tray(assets: string): Tray;
   labelTray(tray: Tray, title: string): void;
   sound(path: string, window: BrowserWindow | undefined): void;
+  titleSymbols(window: BrowserWindow | null, color: string): void;
   noticeGroup(group: string): { groupId?: string };
   clearNotice(group: string): void;
   readLocked(told: (locked: boolean) => void): void;
@@ -55,6 +57,7 @@ const macos: Desktop = {
     child.on("error", () => {});
     child.unref();
   },
+  titleSymbols: () => undefined,
   noticeGroup: (group) => ({ groupId: group }),
   clearNotice: (group) => Notification.removeGroup(group),
   readLocked: (told) => void execFile("/usr/sbin/ioreg", ["-n", "Root", "-d1", "-a"], { timeout: 5_000 }, (_err, stdout) => told(/<key>CGSSessionScreenIsLocked<\/key>\s*<true\/>/.test(stdout ?? ""))),
@@ -74,11 +77,12 @@ const macos: Desktop = {
 const elsewhere: Omit<Desktop, "start" | "badge" | "microphone" | "openMicrophoneSettings"> = {
   menuInWindow: true,
   staysWithoutWindows: false,
-  frame: { titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: "#d8d3ca", height: TITLE_BAR_PX }, backgroundColor: "#141312" },
+  frame: { titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: TITLE_SYMBOLS, height: TITLE_BAR_PX }, backgroundColor: "#141312" },
   background: () => undefined,
   tray: (assets) => new Tray(nativeImage.createFromPath(join(assets, "icon.png")).resize({ width: 32, height: 32, quality: "best" })),
   labelTray: () => undefined,
   sound: (path, window) => window?.webContents.send("handler:sound-play", pathToFileURL(path).href),
+  titleSymbols: (window, color) => window?.setTitleBarOverlay({ color: "#00000000", symbolColor: color || TITLE_SYMBOLS, height: TITLE_BAR_PX }),
   noticeGroup: () => ({}),
   clearNotice: () => undefined,
   readLocked: (told) => told(false),

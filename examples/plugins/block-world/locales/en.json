@@ -1,0 +1,9 @@
+{
+  "title": "Block world",
+  "start": "Click to look around",
+  "keys": "WASD walk · Space jump · Mouse or arrows look · Left button or F break · Right button or G place · 1–6 pick a block",
+  "type": "E: type in this terminal",
+  "typing": "Typing in the terminal · Esc: back to the world",
+  "no_terminal": "No terminal is open. Press E to open one.",
+  "no_webgl": "This computer can't draw 3D here."
+}

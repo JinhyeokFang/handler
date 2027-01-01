@@ -26,6 +26,7 @@ import { openFile } from "../../side/side.js";
 import { isModifierOnly, typedKey } from "../../keys.js";
 import { pickSessionFolder } from "../../folders.js";
 import { openLink } from "../../link-click.js";
+import { innerTarget, sealed } from "../../approval-box.js";
 import { shortenHome } from "../../home.js";
 import { store } from "../../store.js";
 import { isFar, pathOf } from "../../far-panes.js";
@@ -75,8 +76,11 @@ import { editorModeOf, forgetClaudeSettings } from "./claude-settings.js";
 import { MODE_CYCLE, otherAgent, StatusArea } from "./status.js";
 import { agentDisplayName } from "@handler/shared/agent-names";
 import { stillTyping } from "@handler/shared/talk/typing";
-import { Transcript } from "./transcript.js";
-import { el, restoreFolds, TranscriptView, type ScrollAnchor } from "./view.js";
+import { Transcript, type Item } from "./transcript.js";
+import { el, restoreFolds, toolText, TranscriptView, type ScrollAnchor } from "./view.js";
+import { intercepted, intercepting, onInterceptsChanged } from "../../intercepts.js";
+import { focusPart, livePart, onPartsChanged, partReplaced, steadyPart } from "../../parts.js";
+import { onThemeFonts, playThemeSound } from "../../themes/index.js";
 
 const QUICK_PAINT_MS = 8;
 const LONGEST_REST_MS = 150;
@@ -175,6 +179,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   let asked = new Set<string>();
   const pictures = new Pictures();
   const imageCache = new Map<string, Promise<string>>();
+  let accent: string | null = null;
   const loadOnce = (key: string, params: Record<string, unknown>): Promise<string> => {
     let promise = imageCache.get(key);
     if (!promise) {
@@ -205,8 +210,18 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       showError(error);
     });
   };
+  const showText = (text: string) => String(intercepted("message.show", { paneId, text }, (value) => value.text) ?? text);
+  const dressMessage = (item: Item, node: HTMLElement) =>
+    livePart("chat.message", `${paneId} ${item.id}`, node, () => ({
+      paneId,
+      id: item.id,
+      kind: item.kind,
+      text: item.kind === "tool" ? toolText(item, cwdNow()) : item.kind === "incoming" ? item.body : "text" in item ? item.text : "",
+      tool: item.kind === "tool" ? item.name : null,
+      streaming: "streaming" in item && item.streaming === true,
+    }));
   const links = new FileLinks(bridge, cwdNow, () => view.element.querySelectorAll<HTMLElement>(".ag-md"));
-  const view: TranscriptView = new TranscriptView(transcript, () => ({ cwd: cwdNow(), links, expanded, focus: focusMode, working: busy(), loadImage, loadPicture, shellRuns, asking: (toolUseId) => asked.has(toolUseId), limit: state?.limit ?? null, resumeLimit, afterStop, edits: !other(), forks: !other() }));
+  const view: TranscriptView = new TranscriptView(transcript, dressMessage, () => ({ cwd: cwdNow(), links, show: intercepting("message.show") ? showText : undefined, expanded, focus: focusMode, working: busy(), loadImage, loadPicture, shellRuns, asking: (toolUseId) => asked.has(toolUseId), limit: state?.limit ?? null, resumeLimit, afterStop, edits: !other(), forks: !other() }));
   const copyText = (text: string) => {
     bridge.writeClipboard(text);
     showToast(tr("chat.copied"));
@@ -399,6 +414,32 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   view.onNearTop = () => void readUp();
   const sent = createSentBar(view, () => composer.focus(), { above: () => earlier.above, more: () => earlier.more, page: () => earlier.page(), all: () => readRest() });
   const find = createFind(view, element, () => composer.focus(), () => (earlier.more ? readRest() : null));
+  const showParts = () => {
+    if (disposed) return;
+    const now = state?.status ?? null;
+    steadyPart("chat.header", paneId, status.footer, () => ({ paneId, status: now }));
+    steadyPart("chat.activity", paneId, status.activity, () => ({ paneId, status: now }));
+    steadyPart("chat.approval", paneId, dialogArea, () => ({ paneId, title: requests[0]?.title ?? requests[0]?.tool_name ?? null }));
+    steadyPart("chat.input", paneId, composer.element, () => ({
+      paneId,
+      busy: busy(),
+      locked: !!(trust ?? requestDialog),
+      text: composer.value,
+      send: (text) => send(text, []),
+      write: (text) => composer.setText(text),
+      stop: () => interrupt(),
+    }));
+  };
+  composer.focusInstead = () => focusPart("chat.input", paneId);
+  const offParts = onPartsChanged((name) => {
+    if (name === "chat.message") view.redress();
+    else if (name.startsWith("chat.")) showParts();
+  });
+  const offShown = onInterceptsChanged((point) => {
+    if (point !== "message.show") return;
+    for (const item of transcript.items) if (item.kind === "text") transcript.refresh(item);
+    schedule();
+  });
   element.append(status.footer, sent.element, view.element, status.activity, todos.element, dialogArea, composer.queue, composer.element, toast, toBottom, lightbox.element);
   composer.acceptDrops(element);
   view.onRender = () => {
@@ -577,6 +618,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       });
   }
 
+  const stopFonts = onThemeFonts(() => status.refit());
+
   function showRemote(): void {
     if (!state) return;
     remoteOverlay = remoteDialog(state.remote, {
@@ -672,6 +715,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       sdkCommands = transcript.commandsChanged as SlashCommandInfo[];
       transcript.commandsChanged = null;
     }
+    showParts();
     paintCost = performance.now() - started;
   }
 
@@ -725,13 +769,16 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     syncAsked();
     const activeRequest = requests[0] ?? null;
     if (requestDialog && requestDialog.id !== activeRequest?.id) requestDialog = null;
-    if (!requestDialog && activeRequest) requestDialog = { id: activeRequest.id, dialog: requestDialogFor(activeRequest) };
+    if (!requestDialog && activeRequest) requestDialog = { id: activeRequest.id, dialog: sealed(requestDialogFor(activeRequest), accent) };
     if (state?.trust_required && !trust) {
-      trust = trustDialog(state.cwd, (accept) => {
-        trust = null;
-        syncDialogs();
-        void call(AGENT_UI_METHODS.trust, { accept }).catch(showError);
-      });
+      trust = sealed(
+        trustDialog(state.cwd, (accept) => {
+          trust = null;
+          syncDialogs();
+          void call(AGENT_UI_METHODS.trust, { accept }).catch(showError);
+        }),
+        accent,
+      );
     } else if (!state?.trust_required) {
       trust = null;
     }
@@ -739,6 +786,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     const hadFocus = element.contains(document.activeElement);
     const shown = dialogArea.firstElementChild;
     composer.setLocked(!!(trust ?? requestDialog));
+    showParts();
     if (shown === (active?.element ?? null)) return;
     dialogArea.replaceChildren();
     if (active) {
@@ -1336,8 +1384,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
         showToast(focusMode ? tr("chat.brief_view_is_on") : tr("chat.brief_view_is_off"));
         return true;
       case "color":
-        if (!args || args === "default") element.style.removeProperty("--ag-accent");
-        else element.style.setProperty("--ag-accent", args);
+        accent = !args || args === "default" ? null : args;
+        element.style.setProperty("--ag-accent", accent);
         return true;
       default:
         return manager.run(name, args);
@@ -1347,6 +1395,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   function send(text: string, images: AgentUiImage[], priority?: "now" | "force"): void {
     if (!images.length && text.trim().startsWith("/") && runGuiCommand(text)) return;
     view.scrollToEnd();
+    if (store.config.ui.sound.enabled) playThemeSound("send");
     if (priority === "force" && busy() && !text.startsWith("!")) {
       void stopAndSend(text, images, true);
       return;
@@ -1355,7 +1404,10 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   }
 
   function deliver(text: string, images: AgentUiImage[], typed: boolean, now: boolean): Promise<void> {
-    return call(AGENT_UI_METHODS.send, { text, images, typed, ...(now ? { priority: "now" } : {}) }).then(
+    const sending = intercepted("message.send", { paneId, text, images, priority: now ? "now" : null }, async (value) => {
+      await call(AGENT_UI_METHODS.send, { text: value.text, images: value.images, typed, ...(value.priority ? { priority: value.priority } : {}) });
+    });
+    return Promise.resolve(sending).then(
       () => undefined,
       (error: Error) => {
         if (!composer.takeBack(text)) composer.keepUnsent(text, images, error.message);
@@ -1542,7 +1594,9 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       closeViewer();
       return true;
     }
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || (event.target instanceof HTMLTextAreaElement && event.target === composer.textarea)) return false;
+    if ((event.target as HTMLElement).closest?.("[data-part-view]")) return false;
+    const typing = innerTarget(event.target);
+    if (typing instanceof HTMLInputElement || typing instanceof HTMLSelectElement || (typing instanceof HTMLTextAreaElement && typing === composer.textarea)) return false;
     const dialog = trust ?? requestDialog?.dialog ?? overlay;
     if (dialog && dialog !== overlay && stillTyping(typedAt)) {
       typedAt = Date.now();
@@ -1550,6 +1604,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     }
     if (dialog) return dialog.handleKey(event);
     if (handleSharedKey(event)) return true;
+    if (partReplaced("chat.input", paneId)) return false;
     if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1) {
       const typed = typedKey(event);
       if (composer.typeJamo(typed)) {
@@ -1700,6 +1755,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     },
     dispose() {
       disposed = true;
+      stopFonts();
       cancelAnimationFrame(frame);
       window.clearTimeout(resting);
       window.clearTimeout(toastTimer);
@@ -1711,6 +1767,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       links.dispose();
       unsubscribe();
       offKinds();
+      offParts();
+      offShown();
       offProfiles();
       offTalk();
       status.dispose();

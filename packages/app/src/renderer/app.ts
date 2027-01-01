@@ -4,13 +4,14 @@ import { tr } from "@handler/shared/i18n";
 import "./language.js";
 import { setEnv } from "@handler/shared/env";
 import type { AgentStatus, EventEnvelope, NotificationEvent, PaneInfo, PopupInfo, SessionSnapshot, TabLayoutEvent } from "@handler/shared";
+import "./tokens.css";
 import "./style.css";
 import "./title-bar.css";
 import { bridge, onRequest, type ConfigPayload } from "./bridge.js";
 import { focusedBrowser, initBrowserView } from "./browser-view.js";
 import { focusPane, runAction, runIndexed, setActionHooks, newTab } from "./actions.js";
 import { copyModeActive, copyModeFinding, copyModeKey, enterCopyMode, exitCopyMode } from "./copymode.js";
-import { comboToBytes, eventCombos, hostKeys, isModifierOnly, matches, matchesCombo, parseCombo, readAsLatin, type Binding, type Combo } from "./keys.js";
+import { comboToBytes, eventCombos, formatCombo, hostKeys, isModifierOnly, matches, matchesCombo, parseCombo, readAsLatin, type Binding, type Combo } from "./keys.js";
 import { closeAllLayers, contextMenu, focusLeft, h, hasModal, initLayers, initToasts, showToast, topLayer } from "./layers.js";
 import { closePopupLayer, openGlobalMenu, openGoto, openHelp, openWorktree, popupPaneId, showPopup } from "./overlays.js";
 import { replyTarget, replyWith } from "./terminal-reply.js";
@@ -20,7 +21,7 @@ import { on, patch } from "./patch.js";
 import { commandOutput, createTerminalRenderer, jumpToCommand, measureCell, openTerminalFind, selectAllTerminal, setTerminalFont, setTerminalRedraws, setTerminalScrollback, setTerminalHooks, suppressTerminalInput, terminals } from "./panes/terminal.js";
 import { createPluginPaneRenderer } from "./panes/plugin.js";
 import "./panes/agent/index.js";
-import { hasAppAction, host, isScreenAction, onPluginScreensChanged, onStatusesChanged, onTabBarItemsChanged, pluginScreens, resolveActionId, runAppAction, setHostApi, type InvocationContext, onPluginWorkChanged, pluginWaitings } from "./plugin-host.js";
+import { hasAppAction, host, isScreenAction, menuItems, onPluginScreensChanged, onStatusesChanged, onTabBarItemsChanged, pluginScreens, resolveActionId, runAppAction, setHostApi, type InvocationContext, onPluginWorkChanged, pluginWaitings } from "./plugin-host.js";
 import { openUsage } from "./usage-details.js";
 import { offerHerdrImport } from "./herdr-import.js";
 import { openOnboarding } from "./onboarding.js";
@@ -51,10 +52,23 @@ import { osName } from "@handler/shared/os-name";
 import { readAsCommand, type KeyPlace } from "./command-keys.js";
 import { focusedEditor } from "./side/editor.js";
 import { drawTitleBar } from "./title-bar.js";
+import { initThemes, playThemeSound, teamThemeChanged, themeConfigChanged } from "./themes/index.js";
 import { isHeld, isSkipped, unblocked } from "./holds.js";
 import { initSearch, isSearchCommand, openConversation, openSearch, rememberPlace } from "./search.js";
 import { openSchedules, schedulesChanged } from "./schedules-view.js";
 import { createHandover } from "./handover.js";
+import { innerTarget } from "./approval-box.js";
+import { guardApprovals } from "./approval-guard.js";
+import { intercepted, intercepting } from "./intercepts.js";
+import { initLayouts, renderLayout } from "./layouts.js";
+import { initPaneMounts, mountedPaneIds, mountPane, settlePaneMounts } from "./pane-mounts.js";
+import { initPartInspector, stopInspector, toggleInspector } from "./part-inspector.js";
+import { livePart, onPartsChanged, steadyPart } from "./parts.js";
+import { initSafeMode, toldAlive } from "./safe-mode.js";
+import { mirrorTerminal } from "./terminal-mirror.js";
+import { dressLayers } from "./layers.js";
+import { showDashboardPart } from "./dashboard.js";
+import { showSettingsPart } from "./settings/index.js";
 import { kindOf, onWorkspaceKindsChanged, renderKindBar } from "./workspace-kinds.js";
 import { appFocused, leads, seatKey, setWindows, shownElsewhere, type WindowPlace } from "./windows.js";
 
@@ -74,6 +88,7 @@ const kindBarEl = document.getElementById("kind-bar")!;
 const dashViewEl = document.getElementById("dash-view")!;
 const settingsViewEl = document.getElementById("set-view")!;
 const paneArea = document.getElementById("panes")!;
+const mainEl = document.getElementById("main")!;
 const holder = document.getElementById("holder")!;
 const modeBarEl = document.getElementById("modebar")!;
 const layersEl = document.getElementById("layers")!;
@@ -118,13 +133,20 @@ function setMode(mode: Mode): void {
 }
 
 function typingPaneId(): string | null {
-  return document.activeElement?.closest<HTMLElement>(".side-console")?.dataset.paneId ?? store.focusedPaneId();
+  return document.activeElement?.closest<HTMLElement>(".side-console, .pane-mount")?.dataset.paneId ?? store.focusedPaneId();
 }
 
 function applyCellMetrics(): void {
   const cell = measureCell();
   document.documentElement.style.setProperty("--cell-w", `${cell.width}px`);
   document.documentElement.style.setProperty("--cell-h", `${cell.height}px`);
+}
+
+function themeFontChanged(): void {
+  applyCellMetrics();
+  requestAnimationFrame(() => {
+    for (const renderer of renderers.values()) renderer.layout();
+  });
 }
 
 function saveUi(): void {
@@ -222,6 +244,7 @@ function render(): void {
   for (const stage of document.querySelectorAll<HTMLElement>(".side-console[data-pane-id]")) keep.add(stage.dataset.paneId!);
   disposeStaleRenderers(keep);
   for (const pane of store.snapshot.panes) renderers.get(pane.pane_id)?.update?.(pane);
+  teamThemeChanged();
   renderMobile();
   const collapsed = store.ui.sidebar_collapsed ?? false;
   document.body.classList.toggle("sidebar-narrow", collapsed || document.body.classList.contains("mobile"));
@@ -231,13 +254,29 @@ function render(): void {
   updateDockBadge();
   renderKindBar(kindBarEl);
   renderPanes();
+  settlePaneMounts();
   renderScreens();
+  showDashboardPart();
+  showSettingsPart();
+  steadyPart("main", "", mainEl, () => ({}));
+  renderLayout();
   updateWindowTitle();
   renderDiagnostics();
   rememberPlace(store.snapshot);
   keepPlace();
   tellShownPanes();
   for (const listener of snapshotListeners) listener(store.snapshot);
+}
+
+let toasts = 0;
+let renderDue = false;
+function renderSoon(): void {
+  if (renderDue) return;
+  renderDue = true;
+  queueMicrotask(() => {
+    renderDue = false;
+    render();
+  });
 }
 
 let refreshing = false;
@@ -261,8 +300,8 @@ function scheduleRefresh(): void {
 }
 
 function visiblePaneIds(): Set<string> {
-  if (store.screen) return new Set();
-  return new Set(shownTabs().flatMap((tabId) => store.panesInLayout(store.layout(tabId)?.root)));
+  if (store.screen) return new Set(mountedPaneIds());
+  return new Set([...mountedPaneIds(), ...shownTabs().flatMap((tabId) => store.panesInLayout(store.layout(tabId)?.root))]);
 }
 
 let toldShown: string | null = null;
@@ -328,6 +367,10 @@ function nextWaiting(): void {
 }
 
 function deliver(title: string, body: string | null, paneId: string | null, kind: "finished" | "request" | "info", position?: string | null): void {
+  intercepted("notification", { title, body, paneId, kind }, (value) => tell(value.title, value.body, value.paneId, value.kind as typeof kind, position));
+}
+
+function tell(title: string, body: string | null, paneId: string | null, kind: "finished" | "request" | "info", position?: string | null): void {
   const delivery = store.config.ui.toast.delivery;
   notificationTarget = paneId ?? notificationTarget;
   if (delivery === "off") return bridge.recordNotification(title, body, "skipped", "disabled");
@@ -350,7 +393,7 @@ const announce: typeof deliver = (...args) => {
 };
 
 const chime: typeof bridge.playSound = (kind, custom) => {
-  if (leads()) bridge.playSound(kind, custom);
+  if (leads() && (custom || !playThemeSound(kind))) bridge.playSound(kind, custom);
 };
 
 const noteSkipped = (title: string, body: string | null, reason: string) => {
@@ -628,7 +671,10 @@ function tellActionFailed(actionId: string, error: unknown): void {
 
 async function runPluginAction(actionId: string, context: InvocationContext): Promise<void> {
   try {
-    if (!(await runAppAction(actionId, context))) await bridge.request("plugin.action.invoke", { action_id: actionId, context });
+    await intercepted("action", { id: actionId, context }, async (value) => {
+      const given = value.context ?? context;
+      if (!(await runAppAction(value.id, given))) await bridge.request("plugin.action.invoke", { action_id: value.id, context: given });
+    });
   } catch (error) {
     tellActionFailed(actionId, error);
   }
@@ -640,7 +686,7 @@ async function runAskedAction(logId: string, actionId: string, context: Partial<
   report("running");
   if (!isSearchCommand(actionId) && !isScreenAction(actionId)) closeScreen();
   try {
-    await runAppAction(actionId, { ...invocationContext("api"), ...context });
+    await intercepted("action", { id: actionId, context: { ...invocationContext("api"), ...context } }, async (value) => void (await runAppAction(value.id, value.context ?? { ...invocationContext("api"), ...context })));
     report("succeeded");
   } catch (error) {
     report("failed", errorText(error));
@@ -735,7 +781,7 @@ function sendToFocused(data: string): void {
 }
 
 function inTextInput(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
+  const el = innerTarget(target) as HTMLElement | null;
   if (!el) return false;
   if (el.closest(".xterm")) return false;
   return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.classList.contains("hx-editor-area");
@@ -905,7 +951,8 @@ function keyPlace(target: HTMLElement): KeyPlace {
   const typing = inTextInput(target);
   const pane = popupPaneId() ?? typingPaneId();
   const chat = !terminal && (target.closest(".ag-composer") !== null || (!typing && !store.screen && !topLayer() && pane !== null && !terminals.has(pane)));
-  const field = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement ? target : null;
+  const own = innerTarget(target);
+  const field = own instanceof HTMLTextAreaElement || own instanceof HTMLInputElement ? own : null;
   const selected = terminal ? pane !== null && (terminals.get(pane)?.hasSelection() ?? false) : field ? field.selectionStart !== field.selectionEnd : window.getSelection()?.toString() !== "";
   return { terminal, typing, chat, selected };
 }
@@ -962,6 +1009,11 @@ function onKeyDown(event: KeyboardEvent): void {
     }
   }
   const combos = eventCombos(event);
+  if (intercepting("key") && !event.isComposing && !(event.target as HTMLElement).closest?.(".ag-dialog-area") && intercepted("key", { event, keys: combos.map(formatCombo) }, () => false) === true) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   const km = store.keymap;
   const isPrefix = km.prefixes.some((p) => matchesCombo(p, combos));
   const consume = () => {
@@ -969,7 +1021,7 @@ function onKeyDown(event: KeyboardEvent): void {
     event.stopPropagation();
   };
 
-  if (event.key === "Escape" && cancelPaneDrag()) return consume();
+  if (event.key === "Escape" && (stopInspector() || cancelPaneDrag())) return consume();
 
   const layer = topLayer();
   if (layer) {
@@ -1068,6 +1120,7 @@ function onKeyDown(event: KeyboardEvent): void {
 function setConfig(payload: ConfigPayload): void {
   const themeChanged = !store.configPayload;
   store.setConfig(payload);
+  themeConfigChanged();
   pluginConfigChanged();
   configureTabBarStatus();
   setTerminalScrollback(payload.config.advanced.scrollback_limit_bytes);
@@ -1116,8 +1169,9 @@ function onCommand(command: string): void {
   if (command === "search") return openSearch();
   if (command === "conversation-search") return openSearch("chat");
   if (command === "schedules") return openSchedules();
+  if (command === "inspect-parts") return toggleInspector();
   if (command === "copy") {
-    const active = document.activeElement as HTMLElement | null;
+    const active = innerTarget(document.activeElement) as HTMLElement | null;
     if (active && inTextInput(active)) {
       const input = active as HTMLInputElement;
       const text = input.value?.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0) || window.getSelection()?.toString();
@@ -1258,6 +1312,19 @@ setHostApi({
     return id ? (renderers.get(id)?.copySelection?.() ?? null) : null;
   },
   cellSize: () => measureCell(),
+  mountPane,
+  mirrorTerminal,
+});
+
+initPaneMounts({
+  place: (paneId) => (store.pane(paneId) ? rendererFor(paneId) : null),
+  park: (element) => holder.append(element),
+  changed: () => booted && renderSoon(),
+  focusPane: (paneId) => void focusPane(paneId),
+});
+dressLayers({
+  toast: (toast, props) => livePart("toast", String((toasts += 1)), toast, () => props),
+  menu: (items) => menuItems(intercepted("menu", { items }, (value) => value.items) ?? items),
 });
 
 initLayers(layersEl, () => {
@@ -1283,6 +1350,11 @@ initSearch({
 initSidebar(sidebarEl, { openGlobalMenu, openWorktree, toggleSidebar, saveUi });
 initTabBar(tabBarEl);
 initTabPairs(render);
+initLayouts(render);
+initPartInspector();
+initSafeMode();
+guardApprovals();
+onPartsChanged((name) => booted && !name.startsWith("chat.") && name !== "toast" && renderSoon());
 initNewVersion();
 initBrowserView(document.getElementById("browser")!, {
   announce: (title, body) => (windowFocused || store.config.ui.toast.delivery === "off" ? deliver(title, body, null, "request") : bridge.systemNotification(title, body, null)),
@@ -1439,7 +1511,7 @@ async function boot(): Promise<void> {
   applyCellMetrics();
   configureTabBarStatus();
   const state = (await bridge.attach()) as unknown as ClientState;
-  await syncPlugins();
+  await Promise.all([syncPlugins(), initThemes({ fontChanged: themeFontChanged, render })]);
   registerCommands();
   if (store.config.ui.sidebar_start_collapsed) state.ui_state = { ...state.ui_state, sidebar_collapsed: true };
   for (const pane of state.snapshot.panes) lastStatus.set(pane.pane_id, pane.agent_status);
@@ -1458,6 +1530,7 @@ async function boot(): Promise<void> {
   else if (place?.screen?.startsWith("plugin:")) openPluginScreen(place.screen.slice("plugin:".length));
   else if (place?.screen) openScreen(place.screen as ScreenName);
   booted = true;
+  toldAlive();
   takeLead();
   keepPlace();
   if (new URLSearchParams(location.search).get("new") === "1") newTab();
@@ -1489,6 +1562,8 @@ Object.assign(window, {
     commandIds: () => commandIds(),
     configRemote: () => store.configPayload?.remote ?? null,
     fontSize: (paneId: string) => terminals.get(paneId)?.options.fontSize ?? null,
+    textColor: (paneId: string) => terminals.get(paneId)?.options.theme?.foreground ?? null,
+    terminalColors: (paneId: string) => terminals.get(paneId)?.options.theme ?? null,
     bufferInfo: (paneId: string) => {
       const term = terminals.get(paneId);
       if (!term) return null;

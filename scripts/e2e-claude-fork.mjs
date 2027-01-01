@@ -56,7 +56,7 @@ await sleep(3000);
 const items = (paneId) => page.$eval(`.pane-agent[data-pane-id="${paneId}"] .ag-transcript`, (t) => t.children.length).catch(() => -1);
 const hist = await requestOnce("agent.ui.history", { pane_id: id });
 console.log("daemon history", hist.messages.length, hist.state.status, hist.state.session_id, hist.state.trust_required);
-if (process.env.STATEPROBE) console.log("ui", JSON.stringify(await page.evaluate((s) => { const p = document.querySelector(s); return { trust: !!p.querySelector(".ag-trust"), items: p.querySelector(".ag-transcript").children.length, text: p.querySelector(".ag-transcript").textContent.slice(0, 120), status: p.querySelector(".ag-activity")?.textContent?.slice(0, 80) }; }, `.pane-agent[data-pane-id="${id}"]`)));
+if (process.env.STATEPROBE) console.log("ui", JSON.stringify(await page.evaluate((s) => { const p = document.querySelector(s); return { trust: !!p.querySelector(".ag-sealed-trust"), items: p.querySelector(".ag-transcript").children.length, text: p.querySelector(".ag-transcript").textContent.slice(0, 120), status: p.querySelector(".ag-activity")?.textContent?.slice(0, 80) }; }, `.pane-agent[data-pane-id="${id}"]`)));
 const original = await items(id);
 check("resumed pane shows history", original >= 80, { original });
 const before = new Set((await requestOnce("pane.list", {})).panes.map((p) => p.pane_id));

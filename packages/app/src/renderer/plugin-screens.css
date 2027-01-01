@@ -8,11 +8,11 @@
 .plugin-page-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--hd-space-12);
   flex: none;
   height: var(--titlebar-h);
-  padding: 0 12px 0 28px;
-  border-bottom: 0.5px solid var(--hd-separator);
+  padding: 0 var(--hd-space-12) 0 var(--hd-space-28);
+  border-bottom: var(--hd-line-hair) solid var(--hd-separator);
   -webkit-app-region: drag;
 }
 
@@ -27,25 +27,25 @@ body.sidebar-narrow .plugin-page-head {
 .plugin-page-head h1 {
   flex: 1;
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--hd-text-16);
+  font-weight: var(--hd-weight-semibold);
 }
 
 .plugin-page-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px 28px;
+  padding: var(--hd-space-20) var(--hd-space-28);
 }
 
 .plugin-button {
-  height: 28px;
-  padding: 0 12px;
+  height: var(--hd-height-28);
+  padding: 0 var(--hd-space-12);
   border: 0;
   border-radius: var(--hd-radius);
   background: var(--hd-bg-control);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--hd-text-13);
+  font-weight: var(--hd-weight-medium);
   white-space: nowrap;
 }
 
@@ -54,5 +54,5 @@ body.sidebar-narrow .plugin-page-head {
 }
 
 .plugin-button:focus-visible {
-  outline: 2px solid var(--hd-accent);
+  outline: var(--hd-line-thick) solid var(--hd-accent);
 }

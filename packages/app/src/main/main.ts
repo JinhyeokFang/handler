@@ -48,7 +48,9 @@ import { inputSourceHelper, setAsciiInputSource } from "./input-source.js";
 import { acceptBrowsers, browserInUse, hostBrowserIn, stopBrowsers } from "./browser.js";
 import { dropPictures, keepPicture, readPicture, sweepPictures } from "./draft-pictures.js";
 import { acceptUpdates, bundleBuild, finish, giveOver, handoffToken, stopAccepting, takeOver, updating, type AppShape, type HandoffSource } from "./handoff.js";
+import { followThemes, listThemes, saveTheme, type ThemeDraft } from "./themes.js";
 import { allowPluginScheme, servePluginFiles } from "./plugin-files.js";
+import { initSafeMode, safeMode, safeQuery, setSafeMode, watchWindow } from "./safe-mode.js";
 import { guardMicrophone, serveMicrophone } from "./microphone.js";
 import { currentOf } from "./place.js";
 import { dropPrefs, readPrefs, writePref } from "./prefs.js";
@@ -132,6 +134,7 @@ async function holdWindow(): Promise<void> {
 }
 
 const clients = new Map<number, WindowClient>();
+let themeFolders: ReturnType<typeof followThemes> | null = null;
 let current: { config: HandlerConfig; diagnostics: string[]; path: string } = loadConfig(null);
 let spoken = useLanguage(current.config.ui.language);
 const ONBOARDING_PREF = "handler.onboarding";
@@ -382,6 +385,22 @@ ipcMain.on("handler:menu-screens", (_event, screens: { key: string; title: strin
 });
 
 const separator: MenuItemConstructorOptions = { type: "separator" };
+let menuBarItems: { id: string; label: string; key: string | null }[] = [];
+
+ipcMain.on("handler:menu-bar-items", (_event, items: typeof menuBarItems) => {
+  if (JSON.stringify(items) === JSON.stringify(menuBarItems)) return;
+  menuBarItems = items;
+  buildMenu();
+});
+
+function pluginMenu(): MenuItemConstructorOptions[] {
+  if (menuBarItems.length === 0) return [];
+  const send = (id: string) => () => {
+    const client = focusedClient();
+    if (client && !client.window.isDestroyed()) client.window.webContents.send("handler:menu-bar-item", id);
+  };
+  return [{ label: tr("menu.plugins"), submenu: menuBarItems.map(({ id, label, key }) => ({ label, ...(key ? { accelerator: key } : {}), click: send(id) })) }];
+}
 
 function buildMenu(): void {
   const checkForUpdates = { label: tr("menu.check_for_updates"), click: () => void updateFromMenu() };
@@ -423,6 +442,8 @@ function buildMenu(): void {
       separator,
       { role: "togglefullscreen", ...(desktop.menuInWindow ? { label: tr("menu.full_screen") } : {}) },
       { label: tr("menu.developer_tools"), click: () => focusedClient()?.window.webContents.toggleDevTools() },
+      { label: tr("menu.inspect_parts"), click: command("inspect-parts") },
+      { label: tr("menu.without_plugins"), type: "checkbox", checked: safeMode(), accelerator: "CmdOrCtrl+Shift+Alt+P", registerAccelerator: false, click: () => setSafeMode(!safeMode()) },
     ],
   };
   const nextWindow = { label: tr("menu.next_window"), accelerator: "CmdOrCtrl+`", click: focusNextWindow };
@@ -431,6 +452,7 @@ function buildMenu(): void {
         { label: tr("menu.file"), submenu: [...files, separator, settings, reloadSettings, separator, closeWindow, { label: tr("menu.exit"), click: () => app.quit() }] },
         edit,
         view,
+        ...pluginMenu(),
         { label: tr("menu.window"), submenu: [nextWindow] },
         { label: tr("menu.help"), submenu: [shortcuts, checkForUpdates, separator, { role: "about", label: tr("menu.about") }] },
       ]
@@ -442,6 +464,7 @@ function buildMenu(): void {
         { label: tr("menu.file"), submenu: files },
         edit,
         view,
+        ...pluginMenu(),
         { label: tr("menu.window"), role: "window", submenu: [{ role: "minimize", accelerator: "" }, { role: "zoom" }, separator, nextWindow, { role: "front" }] },
         { role: "help", submenu: [shortcuts] },
       ];
@@ -662,7 +685,12 @@ ipcMain.on("handler:window-open", (event, place: WindowPlace, point: { x: number
   onto.window.webContents.send("handler:tab-show", place.tabId);
 });
 
-const windowQuery = (seat: string) => ({ window: seat, lead, open: openSeats().join(","), language: spoken.language, locale: spoken.locale });
+const windowQuery = (seat: string) => ({ window: seat, lead, open: openSeats().join(","), language: spoken.language, locale: spoken.locale, ...(process.env.HANDLER_OPEN_APPROVALS ? { "open-approvals": "1" } : {}), ...safeQuery() });
+
+function loadWindow(window: BrowserWindow): void {
+  const seat = clientOf(window.webContents)?.seat;
+  if (seat) void window.loadFile(join(here, "index.html"), { query: windowQuery(seat) });
+}
 
 function createWindow(options: WindowOptions = {}): BrowserWindow {
   const previous = options.arriving || options.saved ? undefined : focusedClient()?.window;
@@ -713,6 +741,7 @@ function createWindow(options: WindowOptions = {}): BrowserWindow {
     tellWindows();
   });
   hostBrowserIn(window);
+  watchWindow(window, process.platform === "darwin");
   window.webContents.on("did-attach-webview", (_event, guest) => {
     guest.on("before-input-event", (event, input) => {
       if (input.type !== "keyDown" || window.isDestroyed()) return;
@@ -868,6 +897,17 @@ ipcMain.handle("handler:config-apply", (_event, changes: ConfigChange[], expecte
   reloadConfig(true);
   return { path: configPath() };
 });
+
+ipcMain.handle("handler:themes", () => listThemes());
+
+ipcMain.handle("handler:theme-save", (_event, draft: ThemeDraft) => saveTheme(draft));
+
+ipcMain.on("handler:redraw", (event) => {
+  const client = clientOf(event.sender);
+  if (client) void redrawWindow(client).catch((err: Error) => console.error(`Handler: window theme: ${err.message}`));
+});
+
+ipcMain.on("handler:title-symbols", (event, color: string) => desktop.titleSymbols(BrowserWindow.fromWebContents(event.sender), color));
 
 ipcMain.handle("handler:machines", () => machineStates());
 
@@ -1355,6 +1395,7 @@ function arrive(token: string): void {
 }
 
 app.on("will-quit", () => {
+  themeFolders?.stop();
   stopMachines();
   stopAccepting();
   stopBrowsers();
@@ -1364,6 +1405,11 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = "dark";
   dropOwnTheme(process.env);
   servePluginFiles();
+  initSafeMode({ windows: () => liveClients().map(({ window }) => window), load: loadWindow, menuChanged: () => {
+    if (safeMode()) menuBarItems = [];
+    buildMenu();
+  } }, arrivalToken !== null);
+  themeFolders = followThemes(() => broadcast("handler:themes-changed"));
   guardMicrophone(session.defaultSession, join(here, "index.html"));
   serveMicrophone();
   watchScreen();

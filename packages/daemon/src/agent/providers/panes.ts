@@ -127,7 +127,8 @@ export class ProviderPanes {
     const chat = pane.agentChat;
     const launch: ChatLaunch = prepared?.launch ?? { agent: chat!.agent, resume: chat!.session, model: chat!.model, effort: chat!.effort, mode: chat!.mode, prompt: null, promptTyped: false };
     const env = this.hooks.environment(pane, prepared?.env ?? this.daemon.paneEnv.get(pane.id) ?? {});
-    const provider = providerOf(launch.agent)!;
+    const provider = providerOf(launch.agent);
+    if (!provider) throw new ApiFailure("unsupported_agent_kind", tr("agent.its_plugin_is_off", { agent: launch.agent }));
     const run = prepared ? null : pane.agentRun;
     const session = new ProviderSession(pane.id, { provider, program: () => findProgram(provider.command, env), cwd: pane.cwd, env, launch, interrupted: run, workspaceId: () => pane.workspaceId });
     this.sessions.set(pane.id, session);

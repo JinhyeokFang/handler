@@ -1,5 +1,6 @@
 import { _electron as electron } from "playwright";
 import { build } from "esbuild";
+import { approvalCss } from "../packages/app/approval-css-plugin.mjs";
 import { locales, localesDir } from "../packages/app/locales-plugin.mjs";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -41,7 +42,7 @@ const src = join(root, "packages", "app", "src");
 await Promise.all([
   build({ entryPoints: [join(src, "main/main.ts")], outfile: join(dist, "main.js"), bundle: true, platform: "node", format: "esm", target: "node22", external: ["electron", "@handler/daemon"] }),
   build({ entryPoints: [join(src, "preload/window.ts")], outfile: join(dist, "window.cjs"), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"] }),
-  build({ entryPoints: [join(src, "renderer/app.ts")], outfile: join(dist, "renderer.js"), plugins: [locales], bundle: true, platform: "browser", format: "iife", external: ["font-finder", "util"], target: "chrome130", loader: { ".css": "css" } }),
+  build({ entryPoints: [join(src, "renderer/app.ts")], outfile: join(dist, "renderer.js"), plugins: [locales, approvalCss], bundle: true, platform: "browser", format: "iife", external: ["font-finder", "util"], target: "chrome130", loader: { ".css": "css" } }),
 ]);
 cpSync(join(src, "renderer/index.html"), join(dist, "index.html"));
 cpSync(localesDir, join(dist, "locales"), { recursive: true });

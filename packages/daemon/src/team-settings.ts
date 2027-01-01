@@ -8,6 +8,7 @@ import { ApiFailure } from "./state.js";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const PERMISSION_MODES = ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"];
 const MAX_ICON = 8;
+const MAX_THEME_ID = 200;
 const MAX_INSTRUCTIONS = 20_000;
 
 function invalid(message: string): never {
@@ -47,6 +48,10 @@ const READERS: { [K in keyof TeamSettings]-?: (value: unknown) => TeamSettings[K
   effort: (value) => oneOf("effort", value, EFFORTS) as TeamSettings["effort"],
   permission_mode: (value) => oneOf("permission_mode", value, PERMISSION_MODES) as TeamSettings["permission_mode"],
   instructions: (value) => text("instructions", value, MAX_INSTRUCTIONS) || undefined,
+  theme: (value) => {
+    if (!Array.isArray(value)) invalid(tr("settings.must_be_a_list", { key: "theme" }));
+    return value.map((id) => text("theme", id, MAX_THEME_ID)).filter(Boolean);
+  },
   muted: (value) => (typeof value === "boolean" ? value || undefined : invalid(tr("settings.muted_must_be_boolean"))),
 };
 

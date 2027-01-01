@@ -3,7 +3,11 @@ import { STATUS_LABEL, type ShownStatus } from "./dashboard-model.js";
 const svg = (body: string, size = 16, viewBox = "0 0 16 16") =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-export const ICONS = {
+function named(name: string, picture: string): string {
+  return picture.replace("<svg ", `<svg data-icon="${name}" `);
+}
+
+const PICTURES = {
   dashboard: svg('<rect x="2" y="2" width="5" height="6.5" rx="1.25"/><rect x="9" y="2" width="5" height="3.5" rx="1.25"/><rect x="2" y="10.5" width="5" height="3.5" rx="1.25"/><rect x="9" y="7.5" width="5" height="6.5" rx="1.25"/>'),
   settings: svg('<circle cx="8" cy="8" r="4.35"/><circle cx="8" cy="8" r="1.6"/><path d="M8 1.6v2.05M8 12.35v2.05M1.6 8h2.05M12.35 8h2.05M3.47 3.47l1.45 1.45M11.08 11.08l1.45 1.45M12.53 3.47l-1.45 1.45M4.92 11.08l-1.45 1.45"/>'),
   close: svg('<path d="m4 4 8 8M12 4l-8 8"/>', 14),
@@ -33,7 +37,15 @@ export const ICONS = {
   folder: svg('<path d="M1.75 4.25a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5h5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5Z"/>', 14),
 };
 
+export const ICONS = Object.fromEntries(Object.entries(PICTURES).map(([name, picture]) => [name, named(name, picture)])) as typeof PICTURES;
+
+export const ICON_NAMES = Object.keys(PICTURES);
+
 export function statusIconSvg(status: ShownStatus, style: "dots" | "symbols"): string {
+  return named(`status-${status}`, statusPicture(status, style));
+}
+
+function statusPicture(status: ShownStatus, style: "dots" | "symbols"): string {
   if (style === "dots") {
     if (status === "idle") return svg('<circle cx="8" cy="8" r="3.5"/>', 12);
     if (status === "limit") return svg('<path d="M5.5 4v8M10.5 4v8" stroke-width="2.5"/>', 12);

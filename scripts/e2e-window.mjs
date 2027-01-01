@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { guardedShared, shotRoot } from "./test-env.mjs";
+import { approvalCss } from "../packages/app/approval-css-plugin.mjs";
 import { locales, localesDir } from "../packages/app/locales-plugin.mjs";
 import { ownHome } from "./own-home.mjs";
 
@@ -45,7 +46,7 @@ async function bundle() {
   await Promise.all([
     build({ entryPoints: [join(appDir, "src/main/main.ts")], outfile: join(outDir, "main.js"), bundle: true, platform: "node", format: "esm", target: "node22", external: ["electron", "@handler/daemon"], logLevel: "error" }),
     build({ entryPoints: [join(appDir, "src/preload/window.ts")], outfile: join(outDir, "window.cjs"), bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], logLevel: "error" }),
-    build({ entryPoints: [join(appDir, "src/renderer/app.ts")], outfile: join(outDir, "renderer.js"), bundle: true, platform: "browser", format: "iife", external: ["font-finder", "util"], target: "chrome130", loader: { ".css": "css" }, logLevel: "error", plugins: [...plugins, locales] }),
+    build({ entryPoints: [join(appDir, "src/renderer/app.ts")], outfile: join(outDir, "renderer.js"), bundle: true, platform: "browser", format: "iife", external: ["font-finder", "util"], target: "chrome130", loader: { ".css": "css" }, logLevel: "error", plugins: [...plugins, locales, approvalCss] }),
   ]);
   copyFileSync(join(appDir, "src/renderer/index.html"), join(outDir, "index.html"));
   cpSync(localesDir, join(outDir, "locales"), { recursive: true });
@@ -107,7 +108,7 @@ try {
   await sleep(1500);
   await shot(page, "1-start");
   check("sidebar teams heading", (await page.textContent(".sidebar-spaces .sidebar-heading"))?.includes("워크스페이스") ?? false);
-  check("sidebar agents heading", (await page.textContent(".sidebar-agents .sidebar-heading"))?.toLowerCase().includes("agents") ?? false);
+  check("sidebar agents heading", (await page.textContent(".sidebar-agents .sidebar-heading"))?.includes("에이전트") ?? false);
 
   let s = await snap();
   const startPanes = s.panes.length;
@@ -149,7 +150,7 @@ try {
   const tabsBefore = (await snap()).tabs.length;
   await press(page, "Meta+t");
   const kinds = await page.locator(".launcher-label").allTextContents();
-  check("cmd+t asks what to open", kinds.join() === "터미널,Claude,Claude에게 작업 맡기기…,다른 에이전트…", kinds.join());
+  check("cmd+t asks what to open", kinds.join() === "터미널,Claude,Claude에게 작업 맡기기…,다른 에이전트…,파일,폴더,변경,콘솔,작업", kinds.join());
   await press(page, "t");
   check("cmd+t opens new tab prompt", (await page.textContent(".prompt-dialog .dialog-title"))?.includes("새 탭") ?? false);
   await page.keyboard.press("Control+u");

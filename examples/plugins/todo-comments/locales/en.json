@@ -1,0 +1,8 @@
+{
+  "title": "TODO",
+  "all": "All",
+  "refresh": "Look again",
+  "none": "No comments with these words.",
+  "more": "The first {shown} of {total} are listed here. Search finds the rest.",
+  "no_repository": "This folder isn’t in a git repository."
+}
