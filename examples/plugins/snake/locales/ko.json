@@ -1,0 +1,13 @@
+{
+  "manifest.name": "스네이크",
+  "manifest.description": "팝업 터미널에서 하는 고전 게임. ssh 로 들어와도 됩니다",
+  "manifest.actions.play.title": "스네이크 하기",
+  "manifest.panes.game.title": "스네이크",
+  "manifest.settings.speed.title": "빠르기",
+  "manifest.settings.speed.options.slow": "느리게",
+  "manifest.settings.speed.options.normal": "보통",
+  "manifest.settings.speed.options.fast": "빠르게",
+  "score": "점수",
+  "best": "최고",
+  "over": "끝났습니다. 스페이스: 다시, Q: 닫기"
+}

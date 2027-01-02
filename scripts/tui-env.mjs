@@ -9,9 +9,10 @@ export async function tuiEnv(name, more = {}) {
   env.seedAccount();
   writeFileSync(join(env.home, ".zshrc"), "PS1='$ '\n");
   writeFileSync(join(env.home, ".bashrc"), "PS1='$ '\n");
+  const { GraphicsReader } = await import("@handler/shared/kitty");
   const { startMockAnthropic } = await import("./mock-anthropic.mjs");
   const mock = await startMockAnthropic();
-  Object.assign(process.env, { ANTHROPIC_BASE_URL: mock.url, ANTHROPIC_API_KEY: "sk-mock", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...more });
+  Object.assign(process.env, { ANTHROPIC_BASE_URL: mock.url, ANTHROPIC_API_KEY: "sk-mock", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(typeof more === "function" ? more(env) : more) });
   await env.shared.ensureDaemon();
   const opened = [];
   const shots = process.env.TUI_SHOTS ?? join(env.root, ".tmp", "dev-tui", "shots");
@@ -25,8 +26,8 @@ export async function tuiEnv(name, more = {}) {
     mock,
     startDaemon: () => env.shared.ensureDaemon(),
     call: (method, params = {}) => env.requestOnce(method, params),
-    open(cols, rows, extra = {}, delay = 0, args = []) {
-      const terminal = new FakeTerminal(env.bin, args, { cols, rows, cwd: env.home, env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", SSH_CONNECTION: "1", ...extra }, delay });
+    open(cols, rows, extra = {}, delay = 0, args = [], { command = env.bin, pictures = false } = {}) {
+      const terminal = new FakeTerminal(command, args, { pictures: pictures ? new GraphicsReader() : null, cols, rows, cwd: env.home, env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", SSH_CONNECTION: "1", ...extra }, delay });
       opened.push(terminal);
       return terminal;
     },

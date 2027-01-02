@@ -1,6 +1,7 @@
 import { tr } from "@handler/shared/i18n";
 import { on } from "../patch.js";
 
+const STATUS_ICONS = new Set(["blocked", "working", "done", "limit", "idle", "unknown"]);
 const SVG = "http://www.w3.org/2000/svg";
 
 const PATHS: Record<string, string> = {
@@ -46,6 +47,7 @@ export function icon(name: string, className = ""): SVGSVGElement {
   const node = document.createElementNS(SVG, "svg");
   node.setAttribute("viewBox", "0 0 16 16");
   node.setAttribute("aria-hidden", "true");
+  node.setAttribute("data-icon", STATUS_ICONS.has(name) ? `status-${name}` : name);
   node.setAttribute("class", `hx-icon ${className}`.trim());
   node.innerHTML = PATHS[name] ?? PATHS.unknown!;
   return node;

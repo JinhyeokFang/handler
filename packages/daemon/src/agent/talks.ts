@@ -1,4 +1,4 @@
-import type { Talk, TalkOpener, TalkOpening, TalkRules, TalkRulesMaker, TalkGuest, TalkNote, TalkNoteMaker, TalkPrompt, Talks, TalkTool, TalkVisit } from "@handler/shared";
+import type { Talk, TalkAsk, TalkOpener, TalkOpening, TalkRules, TalkRulesMaker, TalkGuest, TalkNote, TalkNoteMaker, TalkPrompt, Talks, TalkTool, TalkVisit } from "@handler/shared";
 
 const TOOL_NOTE_MS = 1_000;
 
@@ -163,6 +163,11 @@ export class TalkPort {
 
   promptNote(prompt: TalkPrompt): string | null {
     return this.joined.flatMap(({ owner, visit }) => safely(owner.name, () => visit.promptNote?.(prompt), null) ?? []).join("\n\n") || null;
+  }
+
+  async refuseTool(tool: TalkAsk): Promise<string | null> {
+    const reasons = await Promise.all(this.joined.map(({ owner, visit }) => (visit.refuseTool ? inTime(owner.name, (async () => visit.refuseTool!(tool))()) : null)));
+    return reasons.filter(Boolean).join("\n\n") || null;
   }
 
   async toolNote(tool: TalkTool): Promise<string | null> {

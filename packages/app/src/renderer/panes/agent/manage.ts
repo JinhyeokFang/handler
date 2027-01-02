@@ -1,4 +1,5 @@
 import { folderOf } from "@handler/shared/talk/home";
+import { passMessage } from "../../message-send.js";
 import { tr } from "@handler/shared/i18n";
 import { prefs } from "../../prefs.js";
 import { shortenHome } from "../../home.js";
@@ -6,6 +7,8 @@ import { moveSession } from "../../folders.js";
 import type { AgentUiMemoryFile, AgentUiSettingsFile, AgentUiSettingsResult, AgentUiSettingsScope, AgentUiState } from "@handler/shared";
 import type { HandlerBridge } from "../../bridge.js";
 import { openSettingsPage } from "../../settings/index.js";
+import { agentCan } from "@handler/shared/agent-features";
+import { agentDisplayName } from "@handler/shared/agent-names";
 import { McpPanel } from "../../settings/mcp-panel.js";
 import { button } from "../../settings/ui.js";
 import type { SlashCommandInfo } from "./composer.js";
@@ -640,15 +643,17 @@ export function createManager(ctx: ManageContext): { run(name: string, args: str
     ctx.open(dialog);
   }
 
+  const remembers = (): boolean => agentCan(ctx.state(), "settings");
+
   function addDirectory(initial: string, back: () => void, after: () => Promise<void> | void = () => {}): void {
     const ask = (path: string) =>
       ctx.open(
         choiceDialog(
           tr("chat.add_a_working_folder"),
-          tr("chat.claude_code_will_be_able_to", { path }),
+          remembers() ? tr("chat.claude_code_will_be_able_to", { path }) : tr("chat.agent_will_be_able_to_read", { agent: agentDisplayName(ctx.state()?.agent), path }),
           [
             { label: tr("chat.add_for_this_session_only"), run: () => run(path, false) },
-            { label: tr("chat.add_and_use_in_future_sessions"), hint: tr("chat.this_folder_only_me"), run: () => run(path, true) },
+            ...(remembers() ? [{ label: tr("chat.add_and_use_in_future_sessions"), hint: tr("chat.this_folder_only_me"), run: () => run(path, true) }] : []),
             { label: tr("chat.cancel"), hint: "(Esc)", run: back },
           ],
           back,
@@ -895,7 +900,7 @@ export function createManager(ctx: ManageContext): { run(name: string, args: str
     if (args && !["delete", "clear", "remove"].includes(args)) {
       const settingsFile = fileOf(data, "user").path;
       const dir = folderOf(settingsFile);
-      void ctx.call(AGENT_UI_METHODS.send, { text: `Configure my Claude Code status line: ${args}\nWrite the script in ${dir}/ and set statusLine in ${settingsFile}.`, images: [] }).catch(ctx.error);
+      void passMessage({ paneId: ctx.paneId, text: `Configure my Claude Code status line: ${args}\nWrite the script in ${dir}/ and set statusLine in ${settingsFile}.` }, (message) => ctx.call(AGENT_UI_METHODS.send, { text: message.text, images: message.images })).catch(ctx.error);
       return;
     }
     const current = (fileOf(data, "user").settings.statusLine as Json | undefined) ?? {};
@@ -1090,10 +1095,34 @@ export function createManager(ctx: ManageContext): { run(name: string, args: str
     void panel.desk.load();
   }
 
+  const FILE_KINDS: Record<string, string> = { settings: tr("chat.file_settings"), mcp: "MCP", hooks: tr("chat.file_hooks"), permissions: tr("chat.file_permissions") };
+
+  async function openFiles(only: string | null): Promise<void> {
+    const { memory, configs = [] } = await loadSettings();
+    const agent = agentDisplayName(ctx.state()?.agent);
+    const place = (exists: boolean, path: string) => `${shortenHome(path)}${exists ? "" : ` · ${tr("chat.not_made_yet")}`}`;
+    const wanted = configs.filter(({ kind }) => only === null || kind === only);
+    const shownConfigs = wanted.length > 0 ? wanted : only === "memory" ? [] : configs;
+    const rows: Row[] = [
+      ...(only === null || only === "memory" ? memory.map((file) => ({ label: MEMORY_LABEL[file.scope], value: file.path, meta: place(file.exists, file.path) })) : []),
+      ...shownConfigs.map((file) => ({ label: `${FILE_KINDS[file.kind]} · ${MEMORY_LABEL[file.scope]}`, value: file.path, meta: place(file.exists, file.path) })),
+    ];
+    const title = tr("chat.agents_files", { agent });
+    const dialog = panelDialog(title, [{ name: title, hint: tr("chat.enter_to_open_esc_to_close"), rows: () => rows, choose: (row) => guard(editFile(row.label, row.value, true, "", () => ctx.open(dialog))) }], { description: () => tr("chat.agents_files_detail", { agent }), onClose: close });
+    ctx.open(dialog);
+  }
+
+  const FILES_FOR: Record<string, string | null> = { config: null, settings: null, permissions: "permissions", "allowed-tools": "permissions", memory: "memory", hooks: "hooks", mcp: "mcp" };
+
   const guard = (promise: Promise<void> | void) => void Promise.resolve(promise).catch(ctx.error);
 
   return {
     run(name, args) {
+      const byFile = name === "mcp" ? !agentCan(ctx.state(), "mcp") : !agentCan(ctx.state(), "settings");
+      if (byFile && name in FILES_FOR) {
+        guard(openFiles(FILES_FOR[name]!));
+        return true;
+      }
       switch (name) {
         case "config":
         case "settings":

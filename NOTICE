@@ -22,6 +22,14 @@ have been changed since. These files were taken from herdr:
                                         shell completions, API schema and
                                         agent skill, modified for Handler
 
+The phone connection (packages/tui/src/phone) was written from the public API
+description of herdr-core (https://github.com/herdrdev/herdr-core, version
+0.1.23), which is licensed under the Apache License, Version 2.0. This file
+was taken from it, unmodified:
+
+  packages/tui/src/phone/hc.openrpc.json
+                                        the API’s methods and types
+
 The comments that the review screen sends to an agent
 (packages/app/src/renderer/side/review.ts) use the text format of
 herdr-annotate (https://github.com/plannotator/herdr-annotate), which is

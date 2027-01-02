@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { HANDLER_VERSION, machineCatalogPath, readMachineCatalog, REMOTE_PATH, sshArgs, type MachineCatalog, type SavedMachine } from "@handler/shared";
+import { farQuoted as shellQuote, HANDLER_VERSION, machineCatalogPath, readMachineCatalog, REMOTE_PATH, sharesSshConnection, sshArgs, sshProblem, sshProgram, type MachineCatalog, type SavedMachine } from "@handler/shared";
+import { tr } from "@handler/shared/i18n";
 import { CliIoError, err, expandEqualsArgs, out } from "./common.js";
 import { validateSessionName } from "./session.js";
 
@@ -79,18 +80,14 @@ export function resolveMachine(machines: SavedMachine[], selector: string): Save
 
 function ssh(target: string, remote: string[], interactive = false): { status: number; stdout: string; stderr: string } {
   const args = [...sshArgs(target, { interactive }), target, "--", ...remote];
-  const result = spawnSync("ssh", args, { encoding: "utf8", stdio: interactive ? "inherit" : ["ignore", "pipe", "pipe"] });
-  if (result.error) throw new CliIoError(result.error.message);
+  const result = spawnSync(sshProgram(), args, { encoding: "utf8", stdio: interactive ? "inherit" : ["ignore", "pipe", "pipe"] });
+  if (result.error) throw new CliIoError(sharesSshConnection() ? result.error.message : sshProblem(result.error.message));
   return { status: result.status ?? 255, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
-}
-
-function shellQuote(value: string): string {
-  return /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 export function remoteHandlerReady(target: string, { herdr = true } = {}): string | null {
   const probe = ssh(target, ["sh", "-lc", shellQuote(`${REMOTE_COMMAND} --version`)]);
-  if (probe.status === 255) return probe.stderr.trim() || `ssh to ${target} failed`;
+  if (probe.status === 255) return (sharesSshConnection() ? probe.stderr.trim() : sshProblem(probe.stderr)) || `ssh to ${target} failed`;
   if (probe.status !== 0 || (probe.stdout.trim() !== `handler ${HANDLER_VERSION}` && !(herdr && probe.stdout.startsWith("herdr ")))) return "matching Handler is not ready; install or update";
   return null;
 }
@@ -99,7 +96,7 @@ export function runOnMachine(machine: SavedMachine, args: string[]): number {
   const ready = remoteHandlerReady(machine.target);
   if (ready !== null) throw new CliIoError(`machine '${machine.label}': ${ready}`);
   const command = [REMOTE_COMMAND, ...["--session", machine.session, ...args].map(shellQuote)].join(" ");
-  const result = spawnSync("ssh", [...sshArgs(machine.target), machine.target, "--", "sh", "-lc", shellQuote(command)], { stdio: "inherit" });
+  const result = spawnSync(sshProgram(), [...sshArgs(machine.target), machine.target, "--", "sh", "-lc", shellQuote(command)], { stdio: "inherit" });
   if (result.error) throw new CliIoError(`machine '${machine.label}': ${result.error.message}`);
   return result.status ?? 1;
 }
@@ -249,6 +246,7 @@ export function runMachineCommand(args: string[]): number {
         err("reconnect requires an interactive terminal; use handler machine status for noninteractive checks");
         return 2;
       }
+      if (!sharesSshConnection()) err(tr("app.ssh_keys_only"));
       if (ssh(found.target, ["true"], true).status !== 0) {
         err("SSH authentication failed; the saved machine was not changed.");
         return 1;

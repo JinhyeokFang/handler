@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   background: var(--hd-bg);
-  border-left: 0.5px solid var(--hd-separator);
+  border-left: var(--hd-line-hair) solid var(--hd-separator);
 }
 
 #browser:empty {
@@ -15,9 +15,9 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--hd-space-8);
   height: var(--titlebar-h);
-  padding: 0 10px 0 16px;
+  padding: 0 var(--hd-space-10) 0 var(--hd-space-16);
   -webkit-app-region: drag;
 }
 
@@ -26,31 +26,31 @@
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--hd-space-8);
   overflow: hidden;
   white-space: nowrap;
 }
 
 .browser-title strong {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--hd-text-15);
+  font-weight: var(--hd-weight-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .browser-title span {
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   color: var(--hd-text-secondary);
 }
 
 .browser-chrome {
   flex: none;
-  height: 28px;
-  padding: 0 12px;
+  height: var(--hd-height-28);
+  padding: 0 var(--hd-space-12);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--hd-round-6);
   background: var(--hd-bg-control);
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   -webkit-app-region: no-drag;
 }
 
@@ -63,9 +63,9 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 10px 8px;
-  border-bottom: 0.5px solid var(--hd-separator);
+  gap: var(--hd-space-4);
+  padding: 0 var(--hd-space-10) var(--hd-space-8);
+  border-bottom: var(--hd-line-hair) solid var(--hd-separator);
 }
 
 .browser-bar .icon-button:disabled {
@@ -92,12 +92,12 @@
 .browser-address {
   flex: 1 1 auto;
   min-width: 0;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
+  height: var(--hd-height-28);
+  padding: 0 var(--hd-space-10);
+  border-radius: var(--hd-round-6);
   background: var(--hd-bg-control);
   color: var(--hd-text-secondary);
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   line-height: 28px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -109,7 +109,7 @@
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  background: #ffffff;
+  background: var(--hd-page);
 }
 
 .browser-page webview {
@@ -123,7 +123,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--hd-space-24);
   background: var(--hd-bg);
   color: var(--hd-text-secondary);
   text-align: center;

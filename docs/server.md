@@ -18,7 +18,7 @@ For a macOS server, or to use your own build, make the bundle on a computer that
 
 ```sh
 npm run package:server -- --target linux-x64
-scp dist-server/handler-server-0.1.0-linux-x64.tar.gz server:handler-server.tar.gz
+scp dist-server/handler-server-0.2.0-linux-x64.tar.gz server:handler-server.tar.gz
 ```
 
 The build prints the name of the file it made. `--target` takes `linux-x64`, `linux-arm64`, `darwin-x64`, or `darwin-arm64`. On the server, install it with the same line.
@@ -42,9 +42,11 @@ Install [Claude Code](https://code.claude.com/docs) on the server and set up an 
 
 Connect with an ssh app and type `handler`. A full-screen view opens inside the terminal, showing one pane at a time on a narrow screen. Work on the server continues when you close the app or lose the connection.
 
+Handler can also answer herdr’s phone app. Run `handler phone on` on the computer, then add that computer in the app. This hasn’t been tried with the real app yet. The steps are in [phone.md](phone.md).
+
 ## Connecting from a window on another computer
 
-On your Mac, `handler machine add <ssh address>` adds the server, and its workspaces appear in your window. To open only the server, use `handler --remote <ssh address>`. Neither has been tried over a real ssh connection since the way they connect was last changed.
+`handler machine add <ssh address>` adds the server, and its workspaces appear in your window. To open only the server, use `handler --remote <ssh address>`. Neither has been tried over a real ssh connection since the way they connect was last changed. From Windows, the other computer must be a Mac or run Linux, and needs `perl`. A computer added with `handler machine add` needs an ssh key. Windows can’t reuse a password sign-in. The first time, sign in once with `ssh <ssh address>` in a terminal to check its key. This hasn’t been tried on Windows yet.
 
 The server refuses plugin features that only accept calls from a window (`windowOnly`), because it can’t tell whether a person is looking at the window that sent the call.
 

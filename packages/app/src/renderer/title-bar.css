@@ -16,21 +16,21 @@ body.menu-in-window #app {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--hd-space-2);
   height: var(--title-bar-h);
-  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 140px)) - env(titlebar-area-x, 0px)) 0 8px;
+  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 140px)) - env(titlebar-area-x, 0px)) 0 var(--hd-space-8);
   background: var(--hd-sidebar-tint);
   -webkit-app-region: drag;
 }
 
 .title-menu {
-  height: 24px;
-  padding: 0 9px;
+  height: var(--hd-height-24);
+  padding: 0 var(--hd-space-9);
   border: none;
-  border-radius: 5px;
+  border-radius: var(--hd-round-5);
   background: transparent;
   color: var(--hd-text-secondary);
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   -webkit-app-region: no-drag;
 }
 
@@ -46,7 +46,7 @@ body.menu-in-window .titlebar-spacer {
 
 body.menu-in-window.sidebar-narrow #tabs,
 body.menu-in-window.mobile #mobile {
-  padding-left: 14px;
+  padding-left: var(--hd-space-14);
 }
 
 body.menu-in-window .toast-column.top-left,
@@ -57,7 +57,7 @@ body.menu-in-window .toast-column.top-right {
 
 body.menu-in-window.sidebar-narrow .plugin-page-head,
 body.menu-in-window.sidebar-narrow .dash-header {
-  padding-left: 28px;
+  padding-left: var(--hd-space-28);
 }
 
 body.menu-in-window.tabs-bottom #main::before,
@@ -76,8 +76,8 @@ body.menu-in-window.tabs-hidden #main::before {
 }
 
 :where(body.menu-in-window) ::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 5px;
+  border: var(--hd-line-thick) solid transparent;
+  border-radius: var(--hd-round-5);
   background: color-mix(in srgb, var(--hd-text) 22%, transparent) padding-box;
 }
 

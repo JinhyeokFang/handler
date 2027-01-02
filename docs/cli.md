@@ -4,7 +4,7 @@
 
 Every command of `handler`, with the text that `--help` prints. Commands that list or create things print one line of JSON, so you can pass the output to a program such as `jq`. `handler api schema` describes the socket API behind them.
 
-[completion](#completion) · [update](#update) · [status](#status) · [config](#config) · [channel](#channel) · [machine](#machine) · [server](#server) · [api](#api) · [workspace](#workspace) · [worktree](#worktree) · [tab](#tab) · [notification](#notification) · [agent](#agent) · [pane](#pane) · [terminal](#terminal) · [session](#session) · [integration](#integration) · [plugin](#plugin) · [app](#app) · [browser](#browser) · [import](#import)
+[completion](#completion) · [update](#update) · [status](#status) · [config](#config) · [channel](#channel) · [machine](#machine) · [server](#server) · [api](#api) · [workspace](#workspace) · [worktree](#worktree) · [tab](#tab) · [notification](#notification) · [agent](#agent) · [pane](#pane) · [terminal](#terminal) · [session](#session) · [integration](#integration) · [plugin](#plugin) · [app](#app) · [browser](#browser) · [import](#import) · [phone](#phone)
 
 ## completion
 
@@ -1832,11 +1832,14 @@ Options:
 ```text
 Create a plugin folder with a working example
 
-Usage: handler plugin new <PLUGIN_ID> [FOLDER]
+Usage: handler plugin new [OPTIONS] <PLUGIN_ID> [FOLDER]
 
 Arguments:
   <PLUGIN_ID>
   [FOLDER]     Defaults to a folder named after the plugin id
+
+Options:
+      --kind <KIND>  [default: screen] [possible values: screen, theme, game, command, wrap]
 ```
 
 ### `handler plugin check`
@@ -2162,4 +2165,20 @@ Options:
       --dry-run         Print the list and import nothing
 
 herdr's files and running sessions are only read.
+```
+
+## phone
+
+### `handler phone`
+
+```text
+Let the herdr phone app use Handler over ssh
+
+Usage: handler phone <COMMAND>
+
+Commands:
+  on       Add the command herdr-core, which the app runs on this computer
+  off      Remove it
+  status   Show whether it is on
+  connect  Answer the app on standard input and output
 ```

@@ -11,16 +11,16 @@ const read = (text: string, defaults: Record<string, unknown> = {}): { config: H
 test("values that differ per person start empty", () => {
   const { config } = read("");
   assert.deepEqual(config.links, { ticket_pattern: "", ticket_url: "", pull_url: "" });
-  assert.deepEqual(config.folders, { screenshots: "" });
+  assert.deepEqual(config.folders, { screenshots: "", rules: [] });
 });
 
 test("user settings go over the values a plugin sets", () => {
-  const under = { links: { ticket_url: "https://a/{id}", pull_url: "https://b" }, folders: { screenshots: "~/shots" } };
+  const under = { links: { ticket_url: "https://a/{id}", pull_url: "https://b" }, folders: { screenshots: "~/shots", rules: ["~/rules"] } };
   const { config, diagnostics } = read('[links]\nticket_url = "https://c/{id}"\n', under);
   assert.deepEqual(diagnostics, []);
   assert.equal(config.links.ticket_url, "https://c/{id}");
   assert.equal(config.links.pull_url, "https://b");
-  assert.equal(config.folders.screenshots, "~/shots");
+  assert.deepEqual(config.folders, { screenshots: "~/shots", rules: ["~/rules"] });
 });
 
 test("a value that can't be used is reported and the default is used", () => {

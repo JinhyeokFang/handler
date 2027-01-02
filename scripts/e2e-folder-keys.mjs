@@ -143,12 +143,12 @@ await attempt("P-048·P-050·P-053~P-055 search window keys", async () => {
   check("P-053 ctrl+u clears the search", (await query.inputValue()) === "");
   await page.keyboard.type("serv");
   await sleep(300);
+  await page.waitForSelector(".search-preview .search-screen");
+  const previewed = await page.locator(".search-preview-head").textContent();
   await page.keyboard.press("Control+o");
-  await page.waitForSelector(".peek-frame .xterm-screen");
-  const peeked = await page.locator(".peek-title").textContent();
-  await page.keyboard.press("Escape");
-  await sleep(200);
-  check("P-048 ctrl+o previews the chosen pane and Esc returns to the search", peeked.includes("server logs") && (await page.locator(".peek-frame").count()) === 0 && (await page.locator(".search-panel").count()) === 1, peeked);
+  const hidden = await page.locator(".search-preview").isHidden();
+  await page.keyboard.press("Control+o");
+  check("P-048 the chosen pane is previewed and ctrl+o hides and shows it", previewed.includes("server logs") && hidden && (await page.locator(".search-preview").isVisible()), previewed);
   await page.keyboard.press("Control+r");
   await page.waitForSelector(".prompt-dialog");
   await page.keyboard.type(" 2");

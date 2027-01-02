@@ -1,0 +1,30 @@
+id = "example.test-on-save"
+name = "Test on save"
+version = "1.0.0"
+description = "Runs your tests whenever a file in the folder changes"
+platforms = ["macos", "linux"]
+min_handler_version = "0.1.0"
+
+[app]
+script = "app.js"
+style = "style.css"
+
+[daemon]
+script = "daemon.js"
+events = ["testonsave.changed"]
+
+[[actions]]
+id = "watch"
+title = "Test on save: watch this folder"
+
+[[settings]]
+key = "command"
+title = "Command to suggest"
+type = "string"
+default = "npm test"
+
+[[settings]]
+key = "notify"
+title = "Notify when tests start to fail or pass again"
+type = "boolean"
+default = true

@@ -1,0 +1,10 @@
+{
+  "focus": "Focus",
+  "break": "Break",
+  "start": "Click to start",
+  "pause": "Click to pause",
+  "focus.over": "Focus time is over",
+  "focus.next": "Stand up and take a break.",
+  "break.over": "Break is over",
+  "break.next": "Ready for the next round?"
+}

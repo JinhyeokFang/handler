@@ -138,7 +138,7 @@ test("only the skipped approval window goes away, and the ones behind and after 
 
 test("only skip records of questions that are gone are removed, and unread ones stay", () => {
   const value = lead({ agent_status: "blocked", agent_requests: [request("r1")], agent_asks: [asked("가", "2026-12-26T01:00:00.000Z")] });
-  const kept = (target: SessionSnapshot, more: PluginWaitings) => ["ask:p1:가", "ask:p1:지난 것", "ask:p9:가", "request:p1:r1", "request:p1:r0", "decision:j:d1", "decision:j:d0"].filter((key) => skipRemains(key, target, more));
-  assert.deepEqual(kept(value, deciding), ["ask:p1:가", "request:p1:r1", "decision:j:d1"]);
-  assert.deepEqual(kept(lead({}), none), ["ask:p1:가", "ask:p1:지난 것", "request:p1:r1", "request:p1:r0", "decision:j:d1", "decision:j:d0"]);
+  const kept = (target: SessionSnapshot, more: PluginWaitings) => ["ask:p1:가", "ask:p1:지난 것", "ask:p1:가 배포할까요?", "ask:p1:지난 것 배포할까요?", "ask:p9:가", "request:p1:r1", "request:p1:r0", "decision:j:d1", "decision:j:d0"].filter((key) => skipRemains(key, target, more));
+  assert.deepEqual(kept(value, deciding), ["ask:p1:가", "ask:p1:가 배포할까요?", "request:p1:r1", "decision:j:d1"]);
+  assert.deepEqual(kept(lead({}), none), ["ask:p1:가", "ask:p1:지난 것", "ask:p1:가 배포할까요?", "ask:p1:지난 것 배포할까요?", "request:p1:r1", "request:p1:r0", "decision:j:d1", "decision:j:d0"]);
 });

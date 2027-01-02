@@ -16,6 +16,7 @@ const GROUPS: { id: ClaudeDocGroup; title: string; help: string }[] = [
   { id: "parent", title: tr("settings.instructions_from_a_parent_folder"), help: tr("settings.theyre_in_a_parent_folder_so") },
   { id: "import", title: tr("settings.imported_files"), help: tr("settings.imported_by_an_instructions_file_with") },
   { id: "rules", title: tr("settings.rules"), help: tr("settings.instructions_split_by_topic_sessions_in") },
+  { id: "folders", title: tr("settings.files_in_rule_folders"), help: tr("settings.files_in_rule_folders_help") },
   { id: "auto", title: tr("settings.auto_memory"), help: tr("settings.notes_claude_wrote_while_working_in") },
   { id: "agents", title: tr("settings.subagents"), help: tr("settings.definitions_of_agents_that_claude_hands") },
   { id: "styles", title: tr("settings.output_styles"), help: tr("settings.text_that_sets_how_claude_answers") },

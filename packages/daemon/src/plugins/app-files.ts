@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, statSync, watch, type FSWatcher } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import type { PluginAppEntry } from "@handler/shared/plugin-api";
+import { PLUGIN_FILE_TYPES } from "@handler/shared/plugin-files";
 import { options } from "../options.js";
 import { aliasTable } from "./aliases.js";
 import { fileInside } from "./extension.js";
@@ -12,14 +13,26 @@ import { missingTools } from "./tools.js";
 import { eventKind, type InstalledPluginInfo } from "./types.js";
 
 const SETTLE_MS = 400;
-const WATCHED = /\.(js|mjs|css|json|toml|svg)$/;
+const MOST_DEEP = 5;
+const MOST_FILES = 2_000;
 
-function folderStamp(folder: string): string {
+export function watchedFiles(folder: string, below = "", depth = 0): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(folder, below), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const path = below ? join(below, entry.name) : entry.name;
+    if (entry.isDirectory()) {
+      if (depth < MOST_DEEP && !entry.name.startsWith(".") && entry.name !== "node_modules") found.push(...watchedFiles(folder, path, depth + 1));
+    } else if (extname(entry.name).toLowerCase() in PLUGIN_FILE_TYPES || (depth === 0 && entry.name.endsWith(".toml"))) found.push(path);
+    if (found.length >= MOST_FILES) break;
+  }
+  return found;
+}
+
+export function folderStamp(folder: string): string {
   const hash = createHash("sha256");
-  for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.isDirectory() || !WATCHED.test(entry.name)) continue;
-    const stat = statSync(join(folder, entry.name), { throwIfNoEntry: false });
-    if (stat) hash.update(`${entry.name}\0${stat.size}\0${stat.mtimeMs}\0`);
+  for (const path of watchedFiles(folder)) {
+    const stat = statSync(join(folder, path), { throwIfNoEntry: false });
+    if (stat) hash.update(`${path}\0${stat.size}\0${stat.mtimeMs}\0`);
   }
   return hash.digest("hex").slice(0, 16);
 }
@@ -85,7 +98,7 @@ export class PluginFolders {
       try {
         this.stamps.set(folder, folderStamp(folder));
         if (this.watchers.has(folder)) continue;
-        const watcher = watch(folder, { persistent: false }, () => this.settle());
+        const watcher = watch(folder, { persistent: false, recursive: true }, () => this.settle());
         watcher.on("error", () => {
           watcher.close();
           this.watchers.delete(folder);

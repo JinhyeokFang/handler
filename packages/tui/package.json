@@ -1,16 +1,17 @@
 {
   "name": "@handler/tui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "exports": {
     ".": "./dist/index.js",
+    "./phone": "./dist/phone/index.js",
     "./place": "./dist/place.js"
   },
   "dependencies": {
-    "@handler/shared": "0.1.0",
+    "@handler/shared": "0.2.0",
     "@xterm/addon-unicode11": "0.9.0",
     "@xterm/headless": "6.0.0",
     "marked": "18.4.1"

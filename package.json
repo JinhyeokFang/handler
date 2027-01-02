@@ -1,6 +1,6 @@
 {
   "name": "handler",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Run many terminals and Claude Code sessions in one window",
   "keywords": ["terminal", "terminal-multiplexer", "claude-code", "ai-agents", "electron", "herdr"],
@@ -36,7 +36,7 @@
     "smoke": "node scripts/smoke-app.mjs",
     "install:app": "bash scripts/install-app.sh",
     "audit:css": "npm run build -w @handler/app && python3 -I scripts/audit-css.py",
-    "check:rules": "python3 -I scripts/check-rules.py && node scripts/check-i18n.mjs && node scripts/check-machines.mjs && node scripts/licenses.mjs && node scripts/docs-reference.mjs --check",
+    "check:rules": "python3 -I scripts/check-rules.py && node scripts/check-i18n.mjs && node scripts/check-machines.mjs && node scripts/licenses.mjs && node scripts/docs-reference.mjs --check && node scripts/agent-table.mjs --check",
     "test:all": "node scripts/run-all.mjs"
   },
   "devDependencies": {

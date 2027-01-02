@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { root, shotRoot, testEnv } from "./test-env.mjs";
 
+process.env.HANDLER_OPEN_APPROVALS = "1";
 const env = await testEnv("e2e-agent-kinds");
 const cwd = realpathSync(env.work("work"));
 const bin = env.work("agents");
@@ -95,8 +96,8 @@ try {
   check("Codex answers in the conversation view", /Turn 1: slow hello codex/.test(await text()), await text());
   await shot("codex-answer");
   const footer = await pane.locator(".ag-footer-row").innerText();
-  check("buttons only Claude has are missing", !/원격|계정/.test(footer) && /매번 묻기/.test(footer), footer);
-  check("edit and resend and duplicate from here are missing", (await pane.locator(".ag-edit-open").count()) === 0 && (await pane.locator(".ag-fork-point").count()) === 0 && (await pane.locator(".ag-copy-text").count()) > 0);
+  check("the buttons for what Codex can do are there, and the account button isn't", /원격/.test(footer) && !/계정/.test(footer) && /매번 묻기/.test(footer), footer);
+  check("edit and resend, duplicate from here, and copy are there", (await pane.locator(".ag-edit-open").count()) > 0 && (await pane.locator(".ag-fork-point").count()) > 0 && (await pane.locator(".ag-copy-text").count()) > 0);
 
   writeFileSync(note, "first\nsecond\n");
   await send("edit it");

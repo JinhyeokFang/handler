@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { conversationText, hitSnippet, matchPattern } from "../search/conversation-text.js";
-import { conversationSearch, searchableWord } from "./conversations.js";
+import { conversationText, hitSnippet, matchPattern, searchableWord } from "../search/conversation-text.js";
+import { conversationSearch } from "./conversations.js";
 import type { ExtHost } from "./host.js";
 
 const line = (type: string, content: unknown, at: string) => JSON.stringify({ type, timestamp: at, cwd: "/work/repo", ...(typeof content === "string" && type === "user" ? { origin: { kind: "human" } } : {}), message: { content } });

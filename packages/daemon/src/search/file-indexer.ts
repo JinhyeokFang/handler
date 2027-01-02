@@ -48,13 +48,20 @@ export function indexable(text: string): string {
   return text.replaceAll("\0", " ") + PADDING;
 }
 
+function firstMissing(path: string): string {
+  let next = path;
+  while (!existsSync(dirname(next))) next = dirname(next);
+  return next;
+}
+
 export abstract class FileIndexer {
   private db: DatabaseSync;
   private inode: number | null;
   private readonly statements = new Map<string, StatementSync>();
   private readonly dirty = new Set<string>();
   private readonly watched = new Map<string, FSWatcher>();
-  private readonly awaited = new Map<string, FSWatcher>();
+  private readonly awaited = new Map<string, string>();
+  private readonly parents = new Map<string, { ino: number; watcher: FSWatcher }>();
   private open = false;
   private openedAt = 0;
   protected letters = 0;
@@ -176,11 +183,7 @@ export abstract class FileIndexer {
       watcher.close();
       this.watched.delete(root);
     }
-    for (const [root, watcher] of [...this.awaited]) {
-      if (roots.includes(root)) continue;
-      watcher.close();
-      this.awaited.delete(root);
-    }
+    for (const root of [...this.awaited.keys()]) if (!roots.includes(root)) this.awaited.delete(root);
     const found = new Map<string, Found>();
     const walk = async (dir: string): Promise<void> => {
       for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -197,6 +200,7 @@ export abstract class FileIndexer {
       this.watch(root);
       await walk(root);
     }
+    this.dropParents();
     return [...found.values()];
   }
 
@@ -223,22 +227,39 @@ export abstract class FileIndexer {
   }
 
   private waitFor(root: string): void {
-    this.awaited.get(root)?.close();
     this.awaited.delete(root);
     if (this.stopped) return;
     if (existsSync(root)) return this.scanSoon();
-    let next = root;
-    while (!existsSync(dirname(next))) next = dirname(next);
-    const watcher = watch(dirname(next), () => {
-      if (this.awaited.get(root) === watcher && existsSync(next)) this.waitFor(root);
+    const next = firstMissing(root);
+    const parent = dirname(next);
+    this.awaited.set(root, parent);
+    this.watchParent(parent);
+    if (existsSync(next)) this.waitFor(root);
+  }
+
+  private watchParent(parent: string): void {
+    const ino = inodeOf(parent);
+    const known = this.parents.get(parent);
+    if (ino === null || known?.ino === ino) return;
+    known?.watcher.close();
+    const watcher = watch(parent, () => {
+      for (const [root, waited] of [...this.awaited]) if (waited === parent && (existsSync(root) || dirname(firstMissing(root)) !== parent)) this.waitFor(root);
     });
     watcher.on("error", (error) => {
       console.error(`search index: ${error.message}`);
       watcher.close();
-      if (this.awaited.get(root) === watcher) this.awaited.delete(root);
+      if (this.parents.get(parent)?.watcher === watcher) this.parents.delete(parent);
     });
-    this.awaited.set(root, watcher);
-    if (existsSync(next)) this.waitFor(root);
+    this.parents.set(parent, { ino, watcher });
+  }
+
+  private dropParents(): void {
+    const used = new Set(this.awaited.values());
+    for (const [parent, { watcher }] of [...this.parents]) {
+      if (used.has(parent)) continue;
+      watcher.close();
+      this.parents.delete(parent);
+    }
   }
 
   private schedule(delay: number, rest = false): void {
@@ -365,7 +386,7 @@ export abstract class FileIndexer {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     if (this.rescan) clearInterval(this.rescan);
-    for (const watcher of [...this.watched.values(), ...this.awaited.values()]) watcher.close();
+    for (const watcher of [...this.watched.values(), ...[...this.parents.values()].map((each) => each.watcher)]) watcher.close();
     this.rollback();
     this.db.close();
   }

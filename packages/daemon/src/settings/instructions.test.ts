@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { isEditable, listDocs, listNestedDocs, memoryFiles } from "./files.js";
 import { importsIn } from "./instructions.js";
+import { options, setOptions } from "../options.js";
 
 const HOME = process.platform === "win32" ? "USERPROFILE" : "HOME";
 
@@ -95,4 +96,21 @@ test("AGENTS.md is listed only when no CLAUDE.md applies", async () => {
   assert.equal((await memoryFiles(alone)).find((file) => file.path === join(alone, "AGENTS.md"))?.scope, "project");
   put(join(alone, "CLAUDE.md"));
   assert.equal((await memoryFiles(alone)).some((file) => file.path.endsWith("AGENTS.md")), false);
+});
+
+test("files in the rule folders of the settings are listed and can be edited", async () => {
+  const before = options();
+  const mine = put(join(home, "notes", "deep", "when-testing.md"), "---\ndescription: 시험할 때\n---\n");
+  put(join(home, "notes", "table.json"), "{}");
+  const beside = put(join(home, "notes-old", "a.md"));
+  assert.equal(await isEditable(mine, cwd), false);
+  setOptions({ ...before, folders: { ...before.folders, rules: ["~/notes", "~/missing"] } });
+  try {
+    assert.deepEqual((await listDocs(cwd)).filter(({ group }) => group === "folders"), [{ group: "folders", path: mine, exists: true, writable: true, description: null, imported_by: null, excluded: false }]);
+    assert.equal((await memoryFiles(cwd)).some(({ path }) => path === mine), false);
+    assert.equal(await isEditable(mine, cwd), true);
+    for (const path of [beside, join(home, "notes", "table.json"), join(home, "notes", "..", "notes-old", "a.md")]) assert.equal(await isEditable(path, cwd), false, path);
+  } finally {
+    setOptions(before);
+  }
 });

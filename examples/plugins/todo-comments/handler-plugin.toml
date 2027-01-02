@@ -1,0 +1,28 @@
+id = "example.todo-comments"
+name = "TODO comments"
+version = "1.0.0"
+description = "Lists TODO and FIXME comments of the repository next to your terminal"
+platforms = ["macos", "linux"]
+min_handler_version = "0.1.0"
+requires = ["python3", "git"]
+
+[app]
+script = "app.js"
+style = "style.css"
+
+[[methods]]
+id = "find"
+command = ["python3", "-I", "find.py"]
+timeout_ms = 20000
+
+[[actions]]
+id = "open"
+title = "Show TODO comments"
+key = "prefix+m"
+
+[[settings]]
+key = "words"
+title = "Words to look for"
+description = "Separate them with commas"
+type = "string"
+default = "TODO, FIXME, HACK"

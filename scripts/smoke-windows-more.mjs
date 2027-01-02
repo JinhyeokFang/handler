@@ -4,12 +4,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { root } from "./test-env.mjs";
+import { oneSshSteps } from "./one-ssh.mjs";
 import { powershell, windowsRun } from "./windows-env.mjs";
 import { buildLauncher, placeLauncher } from "./windows-launcher.mjs";
 
 const { out, home, config, env, handler, answer, read, until, step, finish } = windowsRun("more");
 process.env.HANDLER_CONFIG_DIR = config;
-const { requestOnce } = await import("@handler/shared");
+process.env.HANDLER_UI_LANGUAGE = "ko";
+const shared = await import("@handler/shared");
+const { requestOnce } = shared;
 const settings = (text) => {
   writeFileSync(join(config, "config.toml"), text);
   handler("server", "reload-config");
@@ -175,6 +178,9 @@ await step("a scheduled command keeps its exit code and output, and stopping end
   await requestOnce("schedule.stop", { schedule_id: long });
   await until("ping ended", () => count() === "0");
 });
+const farDir = join(home, "far");
+mkdirSync(farDir, { recursive: true });
+for (const [title, run] of oneSshSteps({ dir: farDir, sh: shared.os.claudeCommand("").file, version: shared.HANDLER_VERSION })) await step(title, () => run(shared));
 await step("new panes work after the holder dies", async () => {
   process.kill(Number(readFileSync(join(config, "holder.pid"), "utf8")));
   const made = await until("new pane", () => {

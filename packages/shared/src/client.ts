@@ -1,4 +1,5 @@
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
+import type { Duplex } from "node:stream";
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
@@ -36,7 +37,11 @@ export class LineReader {
   }
 }
 
-export function readLines(socket: Socket, source: string, onLine: (line: string) => void): void {
+export type Dial = (path: string) => Duplex;
+
+const dialHere: Dial = (path) => connect(socketToReach(path));
+
+export function readLines(socket: Duplex, source: string, onLine: (line: string) => void): void {
   const reader = new LineReader(onLine);
   socket.on("data", (chunk) => {
     try {
@@ -53,9 +58,10 @@ export function requestResponse(
   params: Record<string, unknown> = {},
   id: string = randomUUID(),
   socketPath = apiSocketPath(),
+  dial = dialHere,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
-    const socket = connect(socketToReach(socketPath));
+    const socket = dial(socketPath);
     let settled = false;
     socket.on("connect", () => {
       const request: Request = { id, method, params };
@@ -87,8 +93,9 @@ export async function requestOnce(
   method: string,
   params: Record<string, unknown> = {},
   socketPath = apiSocketPath(),
+  dial = dialHere,
 ): Promise<ResponseResult> {
-  const response = await requestResponse(method, params, randomUUID(), socketPath);
+  const response = await requestResponse(method, params, randomUUID(), socketPath, dial);
   if (isErrorResponse(response)) throw new ApiError(response.error.code, response.error.message);
   return response.result;
 }
@@ -102,7 +109,7 @@ export class ClientConnection extends EventEmitter<ClientConnectionEvents> {
   private readonly pending = new Map<string, { resolve: (r: ResponseResult) => void; reject: (e: Error) => void }>();
   private counter = 0;
 
-  private constructor(private readonly socket: Socket) {
+  private constructor(private readonly socket: Duplex) {
     super();
     readLines(socket, "daemon connection", (line) => this.handleLine(line));
     socket.on("close", () => {
@@ -113,9 +120,9 @@ export class ClientConnection extends EventEmitter<ClientConnectionEvents> {
     socket.on("error", () => undefined);
   }
 
-  static open(socketPath = clientSocketPath()): Promise<ClientConnection> {
+  static open(socketPath = clientSocketPath(), dial = dialHere): Promise<ClientConnection> {
     return new Promise((resolve, reject) => {
-      const socket = connect(socketToReach(socketPath));
+      const socket = dial(socketPath);
       socket.once("connect", () => {
         socket.off("error", reject);
         resolve(new ClientConnection(socket));

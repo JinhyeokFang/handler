@@ -1,0 +1,93 @@
+base = "light"
+
+[colors]
+background = "#f7f3e9"
+pane = "#fbf9f2"
+panel = "#fdfbf5"
+sidebar = "#efe9da"
+control = "#ebe4d3"
+selection = "#e3dac4"
+hover = "#eee8d8"
+text = "#2a2723"
+text_soft = "#5f584d"
+text_faint = "#7d7466"
+line = "#d8cfbb"
+line_soft = "#e4dccb"
+accent = "#1f4e8c"
+on_accent = "#ffffff"
+row = "#e0d8c4"
+row_selected = "#1f4e8c"
+red = "#a5281f"
+orange = "#96480c"
+yellow = "#7d5c00"
+green = "#2c6a38"
+teal = "#17636e"
+blue = "#1f4e8c"
+purple = "#6a3f95"
+
+[fonts]
+heading = '"Iowan Old Style", "Palatino Linotype", AppleMyungjo, "Nanum Myeongjo", "Noto Serif KR", Georgia, serif'
+
+[shape]
+round = 0.4
+shadow = "0 1px 2px rgba(70, 55, 25, 0.12), 0 10px 28px rgba(70, 55, 25, 0.14)"
+
+[terminal]
+background = "#fbf9f2"
+text = "#2a2723"
+cursor = "#1f4e8c"
+selection = "#c9d8ec"
+
+[backgrounds]
+window = { image = "images/paper.png", size = 192 }
+sidebar = { image = "images/paper.png", size = 192 }
+
+[parts.sidebar]
+line = "#d8cfbb"
+
+[parts.tab]
+on_fill = "#e0d8c4"
+
+[parts.bubble_me]
+fill = "#e3eaf3"
+text = "#1b2f4a"
+round = "2 2 2 2"
+
+[parts.code]
+fill = "#f2ecdd"
+text = "#2a2723"
+
+[parts.row]
+on_fill = "#e3dac4"
+on_text = "#2a2723"
+
+[parts.card]
+fill = "#fdfbf5"
+
+[parts.composer]
+fill = "#fdfbf5"
+line = "#bfb39a"
+shadow = "0 1px 0 #d8cfbb"
+
+[parts.todo]
+fill = "#fbf3cf"
+text = "#3a3312"
+
+[parts.approval]
+fill = "#fdfbf5"
+text = "#2a2723"
+on_fill = "#1f4e8c"
+on_text = "#ffffff"
+
+[scrollbar]
+width = 10
+thumb = "#cfc4ab"
+thumb_hover = "#b3a688"
+track = "transparent"
+round = 5
+
+[title_bar]
+symbols = "#5f584d"
+
+[motion]
+appear = "fade"

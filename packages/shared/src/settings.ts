@@ -20,7 +20,7 @@ export interface ClaudeSettingsFile {
   error: string | null;
 }
 
-export type ClaudeDocGroup = "managed" | "user" | "project" | "local" | "rules" | "parent" | "import" | "nested" | "auto" | "agents" | "styles" | "keybindings";
+export type ClaudeDocGroup = "managed" | "user" | "project" | "local" | "rules" | "parent" | "import" | "nested" | "folders" | "auto" | "agents" | "styles" | "keybindings";
 
 export interface ClaudeDoc {
   group: ClaudeDocGroup;

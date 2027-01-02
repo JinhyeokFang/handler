@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { PermissionMode, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudeSession } from "@handler/shared/plugin-daemon";
 import { claudeSdkStatus, forkSession, installClaudeSdk } from "../claude-sdk.js";
-import { AGENT_SOURCE, AGENT_UI_CONTROL_OPS, AGENT_UI_EVENTS, AGENT_UI_METHODS, holdKeyOf, readEnv, type AgentUiAsk, type AgentUiForkInfo, type AgentUiForkPlacement, type AgentUiBackground, type AgentUiEnd, type AgentUiHelper, type AgentUiImage, type AgentUiLimit, type AgentUiStuck, type NewAgentPermissionMode, type PaneRequest, type SplitDirection, type TeamSettings } from "@handler/shared";
+import { AGENT_SOURCE, CLAUDE_EFFORTS, claudeModes, AGENT_UI_CONTROL_OPS, AGENT_UI_EVENTS, AGENT_UI_METHODS, HANDLER_VERSION, holdKeyOf, readEnv, type AgentUiAsk, type AgentUiForkInfo, type AgentUiForkPlacement, type AgentUiBackground, type AgentUiEnd, type AgentUiHelper, type AgentUiImage, type AgentUiLimit, type AgentUiStuck, type NewAgentPermissionMode, type PaneRequest, type SplitDirection, type TeamSettings } from "@handler/shared";
 import { stripTitle, type Daemon, type MethodContext, type MethodHandler, type OpenPaneRequest, type Params } from "../../daemon.js";
 import { optBool, optNum, optStr, reqStr, requirePane, requireWorkspace, strArray } from "../../methods/params.js";
 import { ApiFailure, isSidePane, leafPaneIds, sideConsoleKey, type PaneState, type WorkspaceState } from "../../state.js";
@@ -16,9 +16,10 @@ import { openerNames, openWith, rulesFor } from "../talks.js";
 import type { AgentPaneRuntime, AgentRuntimeProvider, AgentRuntimeSink, AgentStartOptions, RuntimeStatus } from "../runtime-port.js";
 import type { LiveSession } from "../../settings/live.js";
 import { withPaneAdditions } from "../../plugins/pane-additions.js";
-import { claudeProfiles, DEFAULT_PROFILE, profileNamed } from "./profiles.js";
+import { claudeProfiles, DEFAULT_PROFILE, profileNamed, profileUsable } from "./profiles.js";
 import { acceptFolderTrust, folderTrusted } from "./trust.js";
 import { ClaudeArgsError, emptyLaunch, isClaudeSubcommand, parseClaudeArgs, parseClaudeCommandLine, type ClaudeLaunch } from "./claude-args.js";
+import { deskMethods, type AgentDesk } from "../desk.js";
 import { ProviderPanes, chatName } from "../providers/panes.js";
 import type { ProviderSession } from "../providers/session.js";
 import { copyExtras, saveForkMark } from "./attachments.js";
@@ -34,12 +35,12 @@ import { AgentPaneSession, holdsConversation, transcriptPath, type SendPriority 
 import { writeReport } from "./report.js";
 import { TranscriptMemory } from "./transcript-memory.js";
 import { DEFAULT_TITLE } from "./title.js";
-import { options } from "../../options.js";
+import { options, options as currentOptions } from "../../options.js";
 import { patchTeamSettings } from "../../team-settings.js";
 import { describeRequest } from "../../ext/activity.js";
 import { usageReadings } from "../../usage-readings.js";
 import { parseTodoOp } from "./todos.js";
-import { WorkLines } from "./work-line.js";
+import { askClaudeLine, WorkLines } from "./work-line.js";
 import { setLeadFinder } from "../talks.js";
 
 const SESSION_SOURCE = `${AGENT_SOURCE}claude`;
@@ -109,7 +110,7 @@ function runtimeStatus(session: AgentPaneSession): RuntimeStatus {
 }
 
 function terminalTitle(session: AgentPaneSession): string | null {
-  if (["1", "true", "yes", "on"].includes((session.env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE ?? "").toLowerCase())) return null;
+  if (["1", "true", "yes", "on"].includes((session.paneEnv.CLAUDE_CODE_DISABLE_TERMINAL_TITLE ?? "").toLowerCase())) return null;
   return `${session.status === "working" || session.worksBehind ? "◐" : "✳"} ${session.title}`;
 }
 
@@ -144,7 +145,8 @@ function transcriptExists(sessionId: string, cwds: string[], found: (path: strin
 }
 
 export function newPaneMode(team: TeamSettings, configured: NewAgentPermissionMode): PermissionMode | null {
-  return team.permission_mode ?? (configured === "inherit" ? null : configured);
+  const own = PERMISSION_MODES.find((mode) => mode === team.permission_mode);
+  return own ?? (configured === "inherit" ? null : configured);
 }
 
 export function withNewPaneDefaults(launch: ClaudeLaunch, team: TeamSettings, configured: NewAgentPermissionMode): ClaudeLaunch {
@@ -173,11 +175,13 @@ function claudeError(err: unknown): never {
   throw err;
 }
 
+type AnySession = AgentPaneSession | ProviderSession;
+
 export class AgentPaneHost implements AgentRuntimeProvider {
   private readonly sessions = new Map<string, AgentPaneSession>();
   private readonly reported = new Map<string, Reported>();
   private readonly activities = new Map<string, PaneActivity>();
-  private readonly workLines = new WorkLines((session) => this.publishWorkLine(session));
+  private readonly workLines = new WorkLines<AnySession>((session) => this.publishWorkLine(session), (session, prompt) => (session instanceof AgentPaneSession ? askClaudeLine(session, prompt) : session.features.aside ? session.askAside(prompt, false) : Promise.resolve(session.title)));
   private readonly reports = new Set<string>();
   private readonly transcripts = new TranscriptMemory();
   private readonly launches = new Map<string, { launch: ClaudeLaunch; env: Record<string, string> }>();
@@ -208,11 +212,30 @@ export class AgentPaneHost implements AgentRuntimeProvider {
       name: (pane, session) => pane.label ?? daemon.state.tab(pane.tabId).customName ?? chatName(session),
       cloneName: (name) => cloneName(name, this.takenNames()),
       resumeOnRestore: options.resumeOnRestore,
+      rules: (pane) => {
+        const { instructions } = daemon.state.workspace(pane.workspaceId).settings;
+        const { prompt, rules } = rulesFor(pane.id, pane.workspaceId);
+        return [instructions, prompt, rules].filter(Boolean).join("\n\n") || null;
+      },
+      inTeam: (pane) => currentOptions().session.continue_team_after_limit && this.inTeam(pane),
+      defaults: (pane, agent) => {
+        const team = this.ownDefaults(daemon.state.workspace(pane.workspaceId).settings, agent);
+        return { model: team.model ?? null, effort: team.effort ?? null, mode: team.permission_mode ?? null };
+      },
     });
     setLeadFinder((workspaceId) => {
       const workspace = daemon.state.workspaces.find(({ id }) => id === workspaceId);
       return (workspace && this.leadPane(workspace, (pane) => this.chat(pane.id) !== null)?.id) ?? null;
     });
+  }
+
+  agentFor(workspaceId: string | null): string {
+    const workspace = this.daemon.state.workspaces.find(({ id }) => id === workspaceId);
+    return workspace?.settings.agent ?? options().agents.default;
+  }
+
+  private ownDefaults(team: TeamSettings, agent: string): TeamSettings {
+    return (team.agent ?? "claude") === agent ? team : {};
   }
 
   attachSink(sink: AgentRuntimeSink | null): void {
@@ -233,7 +256,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
 
   liveSessions(): LiveSession[] {
     return [...this.sessions.values()]
-      .filter((session) => session.status !== "starting" && session.status !== "exited" && !session.stopped)
+      .filter((session) => session.status !== "starting" && session.status !== "exited" && !session.stopped && profileUsable(session.launch.profile))
       .map((session) => ({ paneId: session.paneId, cwd: session.cwd, profile: session.launch.profile, env: session.env, skills: session.skills, control: (op, args) => session.control(op, args) }));
   }
 
@@ -343,7 +366,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     if (shellBin && env.PATH) env.PATH = env.PATH.split(delimiter).filter((p) => p !== shellBin).join(delimiter);
     env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = "1";
     env.CLAUDE_CODE_ENABLE_TODO_TOOLS ??= this.todoTools();
-    env.CLAUDE_AGENT_SDK_CLIENT_APP = "handler/0.1.0";
+    env.CLAUDE_AGENT_SDK_CLIENT_APP = `handler/${HANDLER_VERSION}`;
     return withPaneAdditions(env);
   }
 
@@ -400,15 +423,19 @@ export class AgentPaneHost implements AgentRuntimeProvider {
       this.daemon.scheduleSave();
       return;
     }
-    const team = this.daemon.state.workspace(pane.workspaceId).settings;
+    const team = this.ownDefaults(this.daemon.state.workspace(pane.workspaceId).settings, "claude");
     if (prepared) launch = { ...withNewPaneDefaults(launch, team, this.daemon.newAgentPermissionMode), remote: launch.remote || this.remoteByDefault(pane.cwd) };
-    const chosen = prepared ? (claudeProfiles()?.forNewPane?.({ workspaceId: pane.workspaceId, env: prepared.env, fresh: !launch.resume && !launch.continueLast, profile: launch.profile, fixed: launch.profileFixed }) ?? null) : null;
+    const asked = launch;
+    const choose = prepared ? () => claudeProfiles()?.forNewPane?.({ workspaceId: pane.workspaceId, env: prepared.env, fresh: !asked.resume && !asked.continueLast, profile: asked.profile, fixed: asked.profileFixed }) ?? null : null;
+    const later = choose !== null && this.daemon.pluginCode?.settling === true;
+    const chosen = later ? null : (choose?.() ?? null);
     if (chosen) launch = { ...launch, profile: chosen.profile, profileFixed: chosen.fixed };
     const env = this.environment(pane, prepared?.env ?? this.daemon.paneEnv.get(pane.id) ?? {});
     const session: AgentPaneSession = new AgentPaneSession(pane.id, {
       cwd: pane.cwd,
       env,
       launch,
+      chooseProfile: later ? choose : null,
       teamRules: () => {
         const { instructions } = this.daemon.state.workspace(pane.workspaceId).settings;
         const added = rulesFor(pane.id, pane.workspaceId);
@@ -535,7 +562,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
         this.daemon.publish("pane_updated", { pane: this.daemon.paneInfo(pane) });
         this.daemon.scheduleSave();
       }
-      this.syncActivity(pane, session);
+      this.daemon.contain(`agent ${pane.id}`, () => this.syncActivity(pane, session));
       this.report(session);
       this.remember(pane, session);
     });
@@ -725,10 +752,10 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     return launch;
   }
 
-  private leadOf(workspace: WorkspaceState): AgentPaneSession | null {
+  private leadOf(workspace: WorkspaceState): AnySession | null {
     if (workspace.kind !== "team") return null;
-    const lead = this.leadPane(workspace, (pane) => this.sessions.has(pane.id));
-    return lead ? this.sessions.get(lead.id)! : null;
+    const lead = this.leadPane(workspace, (pane) => this.chat(pane.id) !== null);
+    return lead ? this.chat(lead.id) : null;
   }
 
   private leadPane(workspace: WorkspaceState, talks: (pane: PaneState) => boolean): PaneState | null {
@@ -737,13 +764,13 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     return panes.find((pane) => this.daemon.tabRole(this.daemon.state.tab(pane.tabId))?.rank === "lead") ?? panes[0] ?? null;
   }
 
-  private isLead(session: AgentPaneSession): boolean {
+  private isLead(session: AnySession): boolean {
     const pane = this.daemon.state.panes.get(session.paneId);
     return pane !== undefined && this.leadOf(this.daemon.state.workspace(pane.workspaceId)) === session;
   }
 
   private inTeam(pane: PaneState): boolean {
-    const session = this.sessions.get(pane.id);
+    const session = this.chat(pane.id);
     if (!session || this.daemon.state.workspace(pane.workspaceId).kind !== "team") return false;
     return this.isLead(session) || this.daemon.tabRole(this.daemon.state.tab(pane.tabId))?.rank === "member";
   }
@@ -783,7 +810,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     const now = Date.now();
     if (now - this.continuedAt < options().session.limit_continue_gap_seconds * 1000) return;
     const held = this.daemon.state.sidebar.collapsedSpaceKeys;
-    const waiting = [...this.sessions.values()].filter((session) => session.limitDue(now) && holdKeyOf(held, session.paneId) === null);
+    const waiting = [...this.sessions.values(), ...this.providers.all()].filter((session) => session.limitDue(now) && holdKeyOf(held, session.paneId) === null);
     const [next] = waiting.sort((a, b) => Number(this.isLead(b)) - Number(this.isLead(a)) || a.savedLimit!.resets_at! - b.savedLimit!.resets_at!);
     if (!next) return;
     this.continuing = true;
@@ -800,7 +827,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
     }
   }
 
-  private publishWorkLine(session: AgentPaneSession): void {
+  private publishWorkLine(session: AnySession): void {
     const workspace = this.daemon.state.workspaces.find((item) => this.leadOf(item) === session);
     if (workspace) this.daemon.publish("workspace_updated", { workspace: this.daemon.workspaceInfo(workspace) });
   }
@@ -818,6 +845,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
       const other = session ? null : this.providers.title(pane.id);
       if (!session && !other) return;
       const title = session ? terminalTitle(session) : other;
+      if (!session) info.agent_features = this.providers.features(pane.id);
       info.terminal_title = title;
       info.terminal_title_stripped = title === null ? null : stripTitle(title);
       const activity = this.activities.get(pane.id);
@@ -842,24 +870,32 @@ export class AgentPaneHost implements AgentRuntimeProvider {
       ticked = Date.now();
       for (const session of this.sessions.values()) {
         session.refreshTitle().catch((err: Error) => console.error(`agent ${session.paneId}: title: ${err.message}`));
-        if (slept) session.touch();
-        const pane = this.daemon.state.panes.get(session.paneId);
-        if (pane) this.syncActivity(pane, session);
+        this.daemon.contain(`agent ${session.paneId}`, () => {
+          if (session.profileArrived) this.begin(session);
+        });
       }
-      for (const session of this.providers.all()) {
-        if (slept) session.touch();
-        const pane = this.daemon.state.panes.get(session.paneId);
-        if (pane) this.syncActivity(pane, session);
+      for (const session of [...this.sessions.values(), ...this.providers.all()]) {
+        this.daemon.contain(`agent ${session.paneId}`, () => {
+          if (slept) session.touch();
+          const pane = this.daemon.state.panes.get(session.paneId);
+          if (pane) this.syncActivity(pane, session);
+        });
       }
       for (const workspace of options().session.summarize_workspaces ? this.daemon.state.workspaces : []) {
-        const lead = this.leadOf(workspace);
-        if (lead) this.workLines.check(lead);
+        this.daemon.contain(`work line ${workspace.id}`, () => {
+          const lead = this.leadOf(workspace);
+          if (lead) this.workLines.check(lead);
+        });
       }
     }, TITLE_REFRESH_MS);
     this.titleTimer.unref();
     this.limitTimer = setInterval(() => void this.continueLimited(), LIMIT_CHECK_MS);
     this.limitTimer.unref();
-    this.registerFor({
+    this.registerFor(this.methods());
+  }
+
+  private methods(): Record<string, MethodHandler> {
+    return {
       ...agentConfigMethods((params) => this.requireSession(params)),
       [AGENT_UI_METHODS.report]: async (params) => {
         const session = this.requireSession(params);
@@ -886,7 +922,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
         }
       },
       [AGENT_UI_METHODS.work]: () => ({ type: "agent_work", panes: [...this.sessions.values(), ...this.providers.all()].map((session) => ({ pane_id: session.paneId, work: session.work() })) }),
-      [AGENT_UI_METHODS.providers]: () => ({ type: "agent_providers", providers: this.providers.list() }),
+      [AGENT_UI_METHODS.providers]: () => ({ type: "agent_providers", providers: this.providers.list().map((provider) => (provider.agent === "claude" && this.options.claudeExecutable() ? { ...provider, view: "chat" as const } : provider)), default: options().agents.default }),
       [AGENT_UI_METHODS.taskOutput]: async (params) => {
         const session = this.requireSession(params);
         try {
@@ -896,8 +932,10 @@ export class AgentPaneHost implements AgentRuntimeProvider {
         }
       },
       [AGENT_UI_METHODS.open]: (params, context) => {
-        if ((optStr(params, "agent") ?? "claude") !== "claude") {
-          const opened = openWith(params, { prompt: optStr(params, "prompt"), clientId: context.clientId, agent: optStr(params, "agent")! }, () => this.providers.open(this.openParams(params), this.providers.launchFrom(params, typedByUser(params, context))));
+        const agent = optStr(params, "agent") ?? (this.namesClaude(params) ? "claude" : this.agentFor(this.workspaceOf(params)));
+        if (agent !== "claude") {
+          const given = { ...params, agent };
+          const opened = openWith(params, { prompt: optStr(params, "prompt"), clientId: context.clientId, agent }, () => this.providers.open(this.openParams(params), this.providers.launchFrom(given, typedByUser(params, context))));
           return { type: "agent_ui_opened", pane: this.daemon.paneInfo(opened) };
         }
         const launch = this.launchFromParams(params, context);
@@ -918,7 +956,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
         const pane = requirePane(this.daemon, requested);
         const agent = optStr(params, "agent");
         if (agent && agent !== "claude") {
-          this.providers.convert(pane, agent, strArray(params, "argv")[0] ?? null, typedByUser(params, context));
+          this.providers.convert(pane, agent, { prompt: strArray(params, "argv")[0] ?? null }, typedByUser(params, context));
           return { type: "pane_info", pane: this.daemon.paneInfo(pane) };
         }
         let launch: ClaudeLaunch;
@@ -1032,7 +1070,7 @@ export class AgentPaneHost implements AgentRuntimeProvider {
       [AGENT_UI_METHODS.remoteAll]: async (params) => ({ type: "agent_remote_all", ...(await this.setRemoteAll(optBool(params, "enabled"))) }),
       [AGENT_UI_METHODS.commands]: async (params) => {
         const { commands, models } = await this.requireSession(params).commands();
-        return { type: "agent_commands", commands, models };
+        return { type: "agent_commands", commands, models, modes: claudeModes(), efforts: CLAUDE_EFFORTS };
       },
       [AGENT_UI_METHODS.control]: async (params) => {
         const op = reqStr(params, "op");
@@ -1129,18 +1167,21 @@ export class AgentPaneHost implements AgentRuntimeProvider {
         const files = await this.requireSession(params).files(optStr(params, "query") ?? "", optNum(params, "limit") ?? 50);
         return { type: "agent_files", files };
       },
-    });
+    };
+  }
+
+  private workspaceOf(params: Params): string | null {
+    const target = optStr(params, "target_pane_id");
+    return optStr(params, "workspace_id") ?? (target ? (this.daemon.state.panes.get(target)?.workspaceId ?? null) : (this.daemon.state.focusedWorkspace()?.id ?? null));
+  }
+
+  private namesClaude(params: Params): boolean {
+    return ["resume", "session_id", "fork_session"].some((name) => params[name] !== undefined && params[name] !== null && params[name] !== false);
   }
 
   private registerFor(methods: Record<string, MethodHandler>): void {
-    const shared = Object.entries(methods).map(([name, handler]): [string, MethodHandler] => [
-      name,
-      (params, context) => {
-        const other = this.providers.handles(params);
-        return other ? this.providers.call(name, other, params, context) : handler(params, context);
-      },
-    ]);
-    this.daemon.registerMethods(Object.fromEntries(shared));
+    const claude: AgentDesk = { owns: (paneId) => this.sessions.has(paneId), nameOf: () => "Claude", handlers: methods };
+    this.daemon.registerMethods(deskMethods([this.providers, claude], claude));
     const sdkStatus = () => ({ type: "claude_sdk", ...claudeSdkStatus() });
     this.daemon.registerMethods({
       "claude_sdk.status": sdkStatus,

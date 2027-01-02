@@ -6,7 +6,7 @@ import { answers, BOX, calls, made, snapshotOf, textOf } from "../test-window.js
 
 const { bridge } = await import("./bridge.js");
 const { store } = await import("./store.js");
-const { activateLink } = await import("./link-click.js");
+const { activateLink, openLink, setLinkActions } = await import("./link-click.js");
 const { loadAgents } = await import("./agents.js");
 const { createPluginView, registerPluginView, setHostApi } = await import("./plugin-host.js");
 const { configureTabBarStatus } = await import("./tabbar.js");
@@ -15,8 +15,8 @@ const { chatRow } = await import("./search.js");
 const { placeFor } = await import("./chat-place.js");
 const { bridgeOf } = await import("./far-panes.js");
 const { findItems, placeItems } = await import("./search-items.js");
-const { joinStates, namedState } = await import("../main/joined/state.js");
-const { shapeState } = await import("../main/joined/shape.js");
+const { joinStates, namedState } = await import("@handler/shared/joined/state");
+const { shapeState } = await import("@handler/shared/joined/shape");
 
 const FAR = `${BOX}~w1:p1`;
 const layout = (mark = "") => ({ workspace_id: `${mark}w1`, tab_id: `${mark}w1:t1`, root: { type: "pane" as const, pane_id: `${mark}w1:p1` }, focused_pane_id: `${mark}w1:p1`, zoomed: false });
@@ -56,6 +56,16 @@ test("a link in another computer's pane runs no action of this Mac", async () =>
   assert.equal(ran.length, 0);
   await activateLink("w1:p1", "https://a.b", actions, () => ran.push("open"));
   assert.deepEqual(ran, ["side.open"]);
+});
+
+test("a link no plugin takes opens in the browser, one a plugin takes doesn't", async () => {
+  const ran: string[] = [];
+  setLinkActions({ has: () => true, run: async (id: string) => void ran.push(id) });
+  answers.request = async (_method: string, { url }: { url?: string }) => (url === "https://taken.example" ? { handled: false, action_id: "ticket.show" } : { handled: false });
+  for (const url of ["https://taken.example", "https://plain.example"]) openLink("w1:p1", url);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(ran, ["ticket.show"]);
+  assert.deepEqual(made("openExternal"), [["https://plain.example"]]);
 });
 
 for (const [name, first] of [["another computer", `${BOX}~`], ["this Mac", ""]] as const) {

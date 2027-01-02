@@ -151,6 +151,7 @@ export async function testEnv(name, options = {}) {
   }
   if (problems.length > 0) fail(`points outside ${tmpRoot}: ${problems.join("; ")}`);
 
+  process.env.HANDLER_OPEN_APPROVALS = "1";
   const launched = [];
   const env = {
     root,
@@ -247,8 +248,9 @@ export async function testEnv(name, options = {}) {
 }
 
 export async function guardedShared() {
-  const keepKeys = new Set(["HANDLER_CONFIG_DIR", "HANDLER_BIN_PATH", "HANDLER_STATE_DIR", "HANDLER_SESSION", "HANDLER_UI_LANGUAGE"]);
+  const keepKeys = new Set(["HANDLER_CONFIG_DIR", "HANDLER_BIN_PATH", "HANDLER_STATE_DIR", "HANDLER_SESSION", "HANDLER_UI_LANGUAGE", "HANDLER_OPEN_APPROVALS"]);
   process.env.HANDLER_UI_LANGUAGE ??= "ko";
+  process.env.HANDLER_OPEN_APPROVALS = "1";
   for (const key of Object.keys(process.env)) if (key.startsWith("HERDR_") || (/^HANDLER?_/.test(key) && !keepKeys.has(key))) delete process.env[key];
   const shared = await import("@handler/shared");
   const problems = [];

@@ -113,16 +113,16 @@
   "packages/daemon/dist/search/search-index.test.js": {
     "the index is kept over a restart and two writers do not add a line twice": "checks file permission numbers; Windows has none and files take the permissions of the user folder"
   },
-  "packages/app/dist/test/main/joined/herdr.test.js": {
+  "packages/shared/dist/joined/herdr.test.js": {
     "a hidden pane opens no screen, and a broken line closes only that screen": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows",
     "when a pane gets another size, its screen is drawn anew with what came before, and nothing is lost meanwhile": "opens Unix socket files directly; smoke-windows.mjs covers pipes on Windows"
   },
-  "packages/app/dist/test/main/joined/link.test.js": {
-    "commands run on another computer without lending it this Mac's keys or screen, and large files say so": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
-    "only Handler's own sockets are forwarded, over a connection of its own": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
-    "only Handler's own sockets are forwarded, over a connection already open, when its own is refused": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
-    "a connection whose sockets cannot be forwarded says why": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet",
-    "a refused login says so when there is no other connection to share": "starts a fake ssh made from a shell script; sharing one ssh connection to another computer doesn't work on Windows yet"
+  "packages/shared/dist/joined/link.test.js": {
+    "commands run on another computer without lending it this Mac's keys or screen, and large files say so": "starts a fake ssh made from a shell script; ssh on Windows cannot share one connection, and one-ssh.mjs checks the way used there",
+    "only Handler's own sockets are forwarded, over a connection of its own": "starts a fake ssh made from a shell script; ssh on Windows cannot share one connection, and one-ssh.mjs checks the way used there",
+    "only Handler's own sockets are forwarded, over a connection already open, when its own is refused": "starts a fake ssh made from a shell script; ssh on Windows cannot share one connection, and one-ssh.mjs checks the way used there",
+    "a connection whose sockets cannot be forwarded says why": "starts a fake ssh made from a shell script; ssh on Windows cannot share one connection, and one-ssh.mjs checks the way used there",
+    "a refused login says so when there is no other connection to share": "starts a fake ssh made from a shell script; ssh on Windows cannot share one connection, and one-ssh.mjs checks the way used there"
   },
   "packages/app/dist/test/renderer/far-bridge.test.js": {
     "a temporary file is made in a new folder only its owner can open, and goes away with it": "starts /bin/sh and checks file permission numbers"

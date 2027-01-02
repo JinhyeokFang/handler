@@ -32,14 +32,16 @@ test("a late guest joins open conversations, and isn't called after it leaves", 
 
 test("one guest's error or late answer doesn't hold up the conversation or other guests", async () => {
   const bad = talksFor("bad");
-  bad.attach({ join: () => ({ promptNote: () => { throw new Error("망가짐"); }, toolNote: () => new Promise(() => undefined), beforePrompt: () => { throw new Error("망가짐"); } }) });
+  bad.attach({ join: () => ({ promptNote: () => { throw new Error("망가짐"); }, toolNote: () => new Promise(() => undefined), refuseTool: () => { throw new Error("망가짐"); }, beforePrompt: () => { throw new Error("망가짐"); } }) });
   const broken = talksFor("broken");
   broken.attach({ join: () => { throw new Error("망가짐"); } });
   const good = talksFor("good");
-  good.attach({ join: () => ({ promptNote: ({ typed }) => (typed ? "안내" : null), toolNote: ({ name }) => `${name} 다음`, beforePrompt: () => [() => ({ text: "글" })] }) });
+  good.attach({ join: () => ({ promptNote: ({ typed }) => (typed ? "안내" : null), toolNote: ({ name }) => `${name} 다음`, refuseTool: ({ name }) => (name === "Write" ? "Write 는 안 됨" : null), beforePrompt: () => [() => ({ text: "글" })] }) });
   const one = port("p1");
   assert.equal(one.promptNote({ text: "a", typed: true }), "안내");
   assert.equal(one.promptNote({ text: "a", typed: false }), null);
+  assert.equal(await one.refuseTool({ name: "Read", input: {}, cwd: "/", helper: null }), null);
+  assert.equal(await one.refuseTool({ name: "Write", input: {}, cwd: "/", helper: null }), "Write 는 안 됨");
   assert.equal(await one.toolNote({ name: "Read", input: {}, response: {}, cwd: "/", helper: null, topic: () => "" }), "Read 다음");
   assert.deepEqual(one.beforePrompt().map((make) => make()?.text), ["글"]);
   for (const talks of [bad, broken, good]) talks.end();

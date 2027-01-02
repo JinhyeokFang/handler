@@ -1,0 +1,84 @@
+.theme-scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--hd-bg);
+  pointer-events: none;
+}
+
+.theme-scene > div {
+  will-change: transform;
+}
+
+body.has-theme-stage {
+  display: flex;
+  flex-direction: column;
+}
+
+body.has-theme-stage #app {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+.theme-stage {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background-repeat: repeat-x;
+  background-position: 0 100%;
+}
+
+.theme-actor {
+  position: absolute;
+  bottom: var(--theme-ground);
+  width: 30%;
+  height: 100%;
+  pointer-events: none;
+  animation: theme-walk 16s linear infinite;
+  animation-play-state: paused;
+}
+
+.theme-actor[data-state="working"] {
+  animation-play-state: running;
+}
+
+.theme-actor-button {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  pointer-events: auto;
+  transform-origin: 50% 50%;
+  animation: theme-turn 16s step-end infinite;
+  animation-play-state: paused;
+}
+
+.theme-actor[data-state="working"] .theme-actor-button {
+  animation-play-state: running;
+}
+
+.theme-actor-picture {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+@keyframes theme-walk {
+  50% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes theme-turn {
+  0% {
+    transform: scaleX(1);
+  }
+
+  50% {
+    transform: scaleX(-1);
+  }
+}

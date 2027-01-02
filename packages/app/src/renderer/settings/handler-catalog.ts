@@ -1,3 +1,4 @@
+import { agentChoices } from "@handler/shared/agent-names";
 import { osName, type OsName } from "@handler/shared/os-name";
 import { tr } from "@handler/shared/i18n";
 import type { PluginConfigKey } from "@handler/shared";
@@ -68,7 +69,8 @@ export const HANDLER_GROUPS: HandlerGroup[] = [
   {
     title: tr("settings.tabs_and_panes"),
     items: [
-      { section: "ui", key: "new_pane_kind", label: tr("settings.when_opening_something_new"), help: tr("settings.applies_to_new_tabs_split_panes"), kind: "enum", values: [["ask", tr("settings.ask_every_time")], ["terminal", tr("settings.always_a_terminal")], ["claude", tr("settings.always_claude")]] },
+      { section: "ui", key: "new_pane_kind", label: tr("settings.when_opening_something_new"), help: tr("settings.applies_to_new_tabs_split_panes"), kind: "enum", values: [["ask", tr("settings.ask_every_time")], ["terminal", tr("settings.always_a_terminal")], ["agent", tr("settings.always_default_agent")], ["claude", tr("settings.always_claude")]] },
+      { section: "agents", key: "default", label: tr("settings.default_agent"), help: tr("settings.default_agent_help"), kind: "enum", values: [] },
       { section: "session", key: "new_agent_permission_mode", label: tr("settings.permission_mode_for_new_claude_panes"), help: tr("settings.duplicated_sessions_and_conversations_you_contin"), kind: "enum", values: [...PERMISSION_MODES, ["inherit", tr("settings.same_as_claude_code_settings")]] },
       { section: "session", key: "todo_tools", label: tr("settings.claude_to_do_tools"), help: tr("settings.lets_claude_keep_a_to_do"), kind: "bool" },
       { section: "session", key: "remote_control", label: tr("settings.turn_on_remote_control_for_new"), help: tr("settings.opens_panes_ready_to_continue_from"), kind: "bool" },
@@ -123,6 +125,7 @@ export const HANDLER_GROUPS: HandlerGroup[] = [
     title: tr("settings.folders"),
     items: [
       { section: "folders", key: "screenshots", label: tr("settings.screenshots_folder"), help: tr("settings.shown_in_the_dashboards_library_you"), kind: "folder" },
+      { section: "folders", key: "rules", label: tr("settings.rule_folders"), help: tr("settings.rule_folders_help"), kind: "folders" },
     ],
   },
   {
@@ -237,7 +240,7 @@ function pluginItem(row: PluginConfigKey): HandlerItem | null {
 }
 
 export function handlerGroups(): HandlerGroup[] {
-  const groups = HANDLER_GROUPS.map((group) => ({ ...group, items: group.items.filter(({ only }) => !only || only.includes(osName)) }));
+  const groups = HANDLER_GROUPS.map((group) => ({ ...group, items: group.items.filter(({ only }) => !only || only.includes(osName)).map((item) => (item.section === "agents" && item.key === "default" ? { ...item, values: agentChoices() } : item)) }));
   const added = new Map<string, HandlerItem[]>();
   const after = new Map<string, HandlerItem[]>();
   const renamed = new Map<string, string>();

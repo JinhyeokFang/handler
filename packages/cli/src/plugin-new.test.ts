@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { PLUGIN_KINDS } from "./plugin-kinds.js";
 import { checkPlugin, createPlugin, type CheckedPlugin } from "./plugin-new.js";
 
 async function load(folder: string): Promise<CheckedPlugin> {
@@ -15,6 +16,13 @@ test("a newly made plugin passes its check", async () => {
   assert.deepEqual(checkPlugin(await load(folder)).problems, []);
   assert.throws(() => createPlugin("sample.hello", folder), /already exists/);
   assert.throws(() => createPlugin("bad/id", `${folder}-2`), /invalid plugin id/);
+});
+
+test("every kind makes a plugin without problems", async () => {
+  for (const kind of PLUGIN_KINDS) {
+    const folder = createPlugin(`sample.${kind}`, join(mkdtempSync(join(tmpdir(), "plugin-kind-")), kind), kind);
+    assert.deepEqual(checkPlugin(await load(folder)).problems, [], kind);
+  }
 });
 
 test("unknown keys, missing commands, and a script without activate are reported", async () => {

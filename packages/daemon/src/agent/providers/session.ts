@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { HUMAN_ORIGIN, recordError, type AgentUiBackground, type AgentUiEnd, type AgentUiFile, type AgentUiImage, type AgentUiInputHistoryEntry, type AgentUiMessage, type AgentUiQueued, type AgentUiRequest, type AgentUiState, type AgentUiStatus, type AgentUiStuck, type AgentUiTodoList, type AgentUiTodoOp, type AgentUiWork, type ReadFormat, type ReadSource, type Talk } from "@handler/shared";
+import { HUMAN_ORIGIN, NO_FEATURES, recordError, type AgentUiBackground, type AgentUiEnd, type AgentUiFeatures, type AgentUiFile, type AgentUiHelper, type AgentUiImage, type AgentUiInputHistoryEntry, type AgentUiLimit, type AgentUiMessage, type AgentUiQueued, type AgentUiRemote, type AgentUiRequest, type AgentUiState, type AgentUiStatus, type AgentUiStuck, type AgentUiTask, type AgentUiTodoList, type AgentUiTodoOp, type AgentUiWork, type ReadFormat, type ReadSource, type Talk } from "@handler/shared";
 import type { AgentRunState } from "../../state.js";
 import type { Agent } from "../agents.js";
 import { answerText, gist, questionOf, StuckTracker } from "../runtime/activity.js";
@@ -20,9 +20,12 @@ import { applyTodo, deliveryText, emptyTodos, finishSent, loadTodos, markSent, m
 import { AcpLink } from "./acp-link.js";
 import type { Provider } from "./catalog.js";
 import { CodexLink } from "./codex-link.js";
-import { emptyInfo, type AgentLink, type AskAnswer, type LinkAsk, type LinkConfig, type LinkFeatures, type LinkHost, type LinkInfo, type LinkUsage, type TurnEnd } from "./link.js";
+import { emptyInfo, type AgentLink, type AskAnswer, type LinkAsk, type LinkConfig, type LinkHelper, type LinkHost, type LinkInfo, type LinkTask, type LinkUsage, type McpSeat, type PromptSpot, type RewindWhat, type SavedTalk, type TurnEnd } from "./link.js";
+import { keepPictures, keptPictures } from "./kept-pictures.js";
 import { PiLink } from "./pi-link.js";
 import { TalkPort } from "../talks.js";
+import { continuesItself, limitContinueText, limitDue } from "../runtime/limit.js";
+import { handover, loadRules, noRules, ruleMark, saveRules, summarized, type HandedRules } from "../runtime/team-rules.js";
 import { recentTalk } from "../runtime/work-line.js";
 import { noteBlock, TalkWriter } from "./talk-writer.js";
 
@@ -33,6 +36,10 @@ export interface ProviderLaunch {
   resume: string | null;
   prompt: string | null;
   promptTyped: boolean;
+  folders?: string[];
+  profile?: string | null;
+  limit?: AgentUiLimit | null;
+  openingDraft?: string | null;
 }
 
 export interface ProviderSessionConfig {
@@ -44,10 +51,15 @@ export interface ProviderSessionConfig {
   workspaceId: () => string;
   interrupted: AgentRunState | null;
   link?: (config: LinkConfig, host: LinkHost) => AgentLink;
+  rules?: () => string | null;
+  profileEnv?: (env: Record<string, string>, profile: string | null) => Record<string, string>;
+  hasProfiles?: () => boolean;
+  pastTalks?: () => Promise<SavedTalk[]>;
+  continuesAfterLimit?: () => boolean;
 }
 
 export type ProviderRequest = AgentUiRequest & Required<Pick<AgentUiRequest, "choices">>;
-export type ProviderState = AgentUiState & Required<Pick<AgentUiState, "agent" | "modes" | "efforts" | "features">>;
+export type ProviderState = AgentUiState & Required<Pick<AgentUiState, "agent" | "modes" | "efforts" | "features" | "plan_mode">>;
 
 interface Pending {
   request: ProviderRequest;
@@ -73,6 +85,8 @@ interface Shell {
   stop: () => void;
 }
 
+type LimitWindows = Record<string, { utilization: number; resetsAt: number | null }>;
+
 const FILES_REUSE_MS = 5_000;
 const WORK_NOTICE_MS = 100;
 const VISIBLE_LINES = 50;
@@ -80,12 +94,17 @@ const RECENT_LINES = 80;
 const MAX_READ_LINES = 1000;
 const TITLE_MAX = 60;
 const START_OVER = /^\/(?:clear|new|reset)$/;
+const COMPACTS = /^\/(?:compact|compress)\s*$/;
 const NOT_PROMPT = /^(?:$|<bash-|\[Request interrupted)/;
 const NO_ANSWER: AskAnswer = { choice: null, result: {} };
+const SETTLE_MS = 5_000;
+const RISKY_MODE = /yolo|bypass|full|danger|unrestricted|dont_?ask|allow-?all/i;
+const REMOTE_OFF: AgentUiRemote = { status: "off", url: null, name: null, reason: null };
 
 const LINKS = { codex: CodexLink, pi: PiLink, acp: AcpLink };
 
 function linkFor(provider: Provider, config: LinkConfig, host: LinkHost): AgentLink {
+  if (provider.connect) return provider.connect(config, host);
   if (provider.link === "claude") throw new Error("claude has its own session");
   return new LINKS[provider.link](config, host);
 }
@@ -93,6 +112,11 @@ function linkFor(provider: Provider, config: LinkConfig, host: LinkHost): AgentL
 function wordsOf(message: unknown): string {
   const content = (message as { message?: { content?: string | { text?: string }[] } }).message?.content ?? "";
   return typeof content === "string" ? content : content.flatMap((block) => block.text ?? []).join("\n");
+}
+
+function pictured(message: unknown): boolean {
+  const { type, message: said } = message as { type?: string; message?: { content?: unknown } };
+  return type === "user" && Array.isArray(said?.content) && said.content.some((block: { type?: string }) => block.type === "image");
 }
 
 function prompted(message: unknown): boolean {
@@ -143,6 +167,18 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   private readonly lifetime = new AbortController();
   private readonly writer = new TalkWriter((message) => this.record(message));
   private readonly visits: TalkPort;
+  private cwdNow: string;
+  private folders: string[];
+  private profile: string | null;
+  private limit: AgentUiLimit | null;
+  private remoteNow: AgentUiRemote = REMOTE_OFF;
+  private helpersNow: LinkHelper[] = [];
+  private tasksNow: (LinkTask & { startedAt: string })[] = [];
+  private compacting = false;
+  private handed: HandedRules = noRules();
+  private readonly prompts = new Set<string>();
+  private readonly joined = new Map<string, string>();
+  private windows: LimitWindows = {};
 
   constructor(
     readonly paneId: string,
@@ -152,6 +188,11 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     const { model, effort, mode, resume } = config.launch;
     this.info = { ...this.info, sessionId: resume, model, effort, mode };
     this.used = resume !== null;
+    this.cwdNow = config.cwd;
+    this.folders = config.launch.folders ?? [];
+    this.profile = config.launch.profile ?? null;
+    this.limit = config.launch.limit ?? null;
+    this.openingDraft = config.launch.openingDraft ?? null;
     this.visits = new TalkPort(this.asTalk());
   }
 
@@ -170,11 +211,15 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
       can: (skill) => skill === "prompt_note",
       recent: () => recentTalk(this.messages)?.lines ?? [],
       give: async () => "unsupported",
-      facts: () => ({ cwd: this.cwd, status: this.status, limit: null, used: { five_hour: 0, weekly: 0 }, asks: 0, background: [], tokens: 0, replaying: false }),
+      facts: () => ({ cwd: this.cwd, status: this.status, limit: this.limit === null ? null : limitDue(this.limit, Date.now()) ? "over" : "on", used: { five_hour: 0, weekly: 0 }, asks: 0, background: [], tokens: 0, replaying: false }),
       messages: () => this.messages,
       saidByUser: (message) => userTurn(message),
       say: (text, typed) => this.send(text, [], null, null, typed),
     };
+  }
+
+  get provider(): Provider {
+    return this.config.provider;
   }
 
   get agent(): Agent {
@@ -186,11 +231,23 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   }
 
   get cwd(): string {
-    return this.config.cwd;
+    return this.cwdNow;
+  }
+
+  get addedFolders(): string[] {
+    return this.folders;
+  }
+
+  get profileName(): string | null {
+    return this.profile;
+  }
+
+  get savedLimit(): AgentUiLimit | null {
+    return this.limit;
   }
 
   get env(): Record<string, string> {
-    return this.config.env;
+    return this.config.profileEnv?.(this.config.env, this.profile) ?? this.config.env;
   }
 
   get sessionId(): string | null {
@@ -198,7 +255,7 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   }
 
   get resumable(): string | null {
-    return this.used && (!this.ready || this.info.features.resume) ? this.info.sessionId : null;
+    return this.used && (!this.ready || this.info.resumes) ? this.info.sessionId : null;
   }
 
   get model(): string | null {
@@ -213,8 +270,42 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     return this.info.mode;
   }
 
-  get features(): LinkFeatures {
-    return this.info.features;
+  get features(): AgentUiFeatures {
+    const { link, info } = this;
+    const has = (seat: unknown): boolean => seat !== undefined && seat !== false && seat !== null;
+    return {
+      ...NO_FEATURES,
+      images: info.images,
+      resume: info.resumes,
+      sessions: info.resumes && (has(link?.sessions) || has(this.config.pastTalks)),
+      fork: has(link?.fork),
+      forkAt: has(link?.forkAt),
+      compact: has(link?.compact),
+      steer: has(link?.steer),
+      plan: info.planMode !== null,
+      rewind: has(link?.rewind) || has(link?.forkAt),
+      rewindFiles: link?.rewind?.files === true,
+      aside: has(link?.aside),
+      mcp: has(link?.mcp),
+      mcpSignIn: has(link?.mcp?.signIn),
+      tasks: has(link?.stopTask),
+      addFolder: has(link?.addFolder),
+      move: has(link?.move),
+      remote: has(link?.remote),
+      limits: link?.reportsLimits === true,
+      limit: link?.reportsLimits === true,
+      profiles: this.config.hasProfiles?.() === true,
+      files: this.config.provider.files !== undefined,
+      blankStart: true,
+    };
+  }
+
+  get limitWindows(): Record<string, { used_percentage: number; resets_at: number }> {
+    return Object.fromEntries(Object.entries(this.windows).map(([key, { utilization, resetsAt }]) => [key, { used_percentage: utilization * 100, resets_at: resetsAt ?? 0 }]));
+  }
+
+  get mcp(): McpSeat | null {
+    return this.link?.mcp ?? null;
   }
 
   get title(): string {
@@ -259,7 +350,9 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   }
 
   private async open(resume: string | null): Promise<void> {
-    const { provider, cwd, env } = this.config;
+    const { provider } = this.config;
+    const { cwd } = this;
+    const env = { ...provider.env, ...this.env };
     this.error = null;
     this.stopped = false;
     this.toldMisheard = false;
@@ -273,18 +366,31 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
       ask: (request, signal) => this.ask(request, signal),
       update: (patch) => this.update(patch),
       usage: (usage) => Object.assign(this.context, usage),
-      replaying: () => this.wipe(),
+      replaying: (sessionId) => {
+        this.wipe();
+        this.writer.keptPictures = sessionId ? keptPictures(provider.agent, sessionId) : null;
+      },
+      helpers: (helpers) => {
+        this.helpersNow = helpers;
+        this.publishState();
+      },
+      tasks: (tasks) => this.takeTasks(tasks),
+      compacting: (on) => this.showCompacting(on),
+      remote: (remote) => {
+        this.remoteNow = remote;
+        this.publishState();
+      },
       broken: (error) => this.misheard(error),
       exited: (reason) => {
         if (this.link === link) this.gone(reason);
       },
     };
-    const config: LinkConfig = { name: provider.name, command, args: provider.args, login: provider.login, cwd, env };
+    const config: LinkConfig = { agent: provider.agent, name: provider.name, command, args: provider.args, login: provider.login, cwd, env };
     link = this.config.link ? this.config.link(config, host) : linkFor(provider, config, host);
     this.link = link;
     this.refresh();
     try {
-      await link.start({ resume, model, effort, mode });
+      await link.start({ resume, model, effort, mode, rules: this.config.rules?.() ?? null, folders: this.folders });
     } catch (err) {
       if (this.link !== link) return;
       this.link = null;
@@ -293,6 +399,8 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     }
     if (this.link !== link) return;
     this.ready = true;
+    const rules = this.config.rules?.() ?? null;
+    this.handed = link.takesRules ? { ...noRules(), system: ruleMark(rules) } : (loadRules(resume) ?? noRules());
     this.release();
     this.refresh();
     this.visits.opened(new Set(this.messages.map(({ message }) => (message as { uuid?: string }).uuid ?? "")));
@@ -310,12 +418,33 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     this.ready = false;
     this.running = false;
     this.error = reason;
+    this.forgetLive();
     link?.close();
     this.writer.close();
     this.dropAsks();
     this.returnQueue();
     this.release();
     this.refresh();
+  }
+
+  private forgetLive(): void {
+    this.remoteNow = REMOTE_OFF;
+    this.helpersNow = [];
+    this.tasksNow = [];
+    this.compacting = false;
+  }
+
+  private takeTasks(tasks: LinkTask[]): void {
+    const now = new Date().toISOString();
+    const before = new Map(this.tasksNow.map((task) => [task.id, task]));
+    this.tasksNow = tasks.map((task) => before.get(task.id) ?? { ...task, startedAt: now });
+    this.publishState();
+  }
+
+  private showCompacting(on: boolean): void {
+    if (on === this.compacting) return;
+    this.compacting = on;
+    this.record({ type: "system", subtype: "status", status: on ? "compacting" : null, uuid: randomUUID() });
   }
 
   private release(): void {
@@ -335,7 +464,7 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
 
   private update(patch: Partial<LinkInfo>): void {
     const before = { session: this.info.sessionId, title: this.title };
-    this.info = { ...this.info, ...patch };
+    this.info = { ...this.info, ...patch, ...(patch.modes ? { modes: patch.modes.map((mode) => (RISKY_MODE.test(mode.id) ? { ...mode, skipped: true } : mode)) } : {}) };
     if (this.info.sessionId !== before.session) {
       this.carryTodos(before.session);
       if (before.session) this.visits.moved();
@@ -348,14 +477,20 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     this.seq += 1;
     const entry = { seq: this.seq, message };
     this.partial.apply(message);
+    if (message.type === "rate_limit_event") this.windows = { ...this.windows, ...((message.rate_limit_info as { unifiedWindows?: LimitWindows }).unifiedWindows ?? {}) };
     this.stuckTracker.handle(message);
     if (message.type !== "stream_event") {
       const titled = this.messages.length > 0 ? this.title : null;
       this.messages.push(entry);
+      if (!this.writer.live && !message.parent_tool_use_id && (prompted(message) || pictured(message)) && !COMPACTS.test(wordsOf(message))) this.noted(String(message.uuid), this.writer.joins.has(String(message.uuid)));
+      else if (this.writer.live && (message.origin as { kind?: string } | undefined)?.kind === "human" && !this.prompts.has(String(message.uuid))) this.noted(String(message.uuid), false);
       this.plan.apply(message);
       this.noteWork();
       const text = this.writer.live ? answerText(message) : null;
-      if (message.subtype === "compact_boundary" && this.writer.live) this.visits.summarized(String(message.uuid));
+      if (message.subtype === "compact_boundary" && this.writer.live) {
+        this.visits.summarized(String(message.uuid));
+        if (!this.link?.takesRules) this.handed = summarized(this.handed, String(message.uuid));
+      }
       if (text) this.updateTodos(propose(this.todos(), parseMarkers(text)));
       if (this.title !== titled) this.emit("title", this.title);
     }
@@ -371,6 +506,7 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
       return;
     }
     if (typed) this.ended = null;
+    if (this.limit && !text.startsWith("/")) this.limit = null;
     this.queue.push({ uuid: todoUuid ?? randomUUID(), text, images, typed, sentAt: new Date().toISOString(), priority });
     if (!this.link && !this.starting) {
       this.start().catch((err: Error) => console.error(`agent ${this.paneId}: ${err.message}`));
@@ -393,6 +529,10 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     }
     const note = this.visits.promptNote({ text, typed });
     if (note) this.notes.push(note);
+    const handed = handover(this.handed, this.config.rules?.() ?? null);
+    if (!handed) return;
+    this.notes.unshift(handed.text);
+    this.handed = { ...this.handed, told: handed.mark };
   }
 
   private async sendFirst(): Promise<void> {
@@ -405,21 +545,34 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     const link = this.link;
     const item = this.queue.at(-1);
     if (!link?.steer || !item || this.pending.size > 0) return;
-    if (!(await link.steer(this.withNotes(item.text), item.images)) || this.link !== link) return;
+    if (!(await link.steer(this.isCommand(item.text) ? item.text : this.withNotes(item.text), item.images, item.uuid)) || this.link !== link) return;
     const at = this.queue.indexOf(item);
     if (at < 0) return;
     this.queue.splice(at, 1);
     this.notes = [];
-    this.heard(item);
+    this.heard(item, "joined");
     this.publishState();
+  }
+
+  private isCommand(text: string): boolean {
+    const name = /^\/(\S+)/.exec(text)?.[1];
+    return name !== undefined && this.info.commands.some((command) => command.name === name);
   }
 
   private withNotes(text: string): string {
     return [...this.notes.map(noteBlock), text].join("\n\n");
   }
 
-  private heard({ uuid, text, images, typed, sentAt }: Outgoing): void {
+  private noted(uuid: string, joined: boolean): void {
+    const owner = joined ? [...this.prompts].findLast((id) => !this.joined.has(id)) : undefined;
+    this.prompts.add(uuid);
+    if (owner) this.joined.set(uuid, owner);
+  }
+
+  private heard({ uuid, text, images, typed, sentAt }: Outgoing, as: "prompt" | "joined" | "command" = "prompt"): void {
     this.typed ||= typed;
+    if (as !== "command") this.noted(uuid, as === "joined");
+    if (images.length > 0 && this.config.provider.link === "acp" && this.sessionId) keepPictures(this.agent, this.sessionId, text, images);
     this.stuckTracker.reset();
     this.updateTodos(finishSent(this.todos(), new Set([uuid, ...this.queue.map((item) => item.uuid)])));
     this.writer.user(text, images, uuid, { timestamp: sentAt, ...(typed ? { origin: HUMAN_ORIGIN } : {}) });
@@ -435,26 +588,51 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   private async deliver(item: Outgoing): Promise<void> {
     const link = this.link!;
     const text = item.text.trim();
-    const work = START_OVER.test(text) ? () => this.startOver() : text === "/compact" && this.features.compact && link.compact ? () => link.compact!() : null;
+    const work = START_OVER.test(text) ? () => this.startOver() : text === "/compact" && link.compact ? () => link.compact!() : null;
     this.running = true;
     this.stopping = false;
     this.turnStarted = Date.now();
-    if (!work) this.notesFor(item.text, item.typed);
-    this.heard(item);
-    const sent = work ? text : this.withNotes(item.text);
-    if (!work) {
-      this.notes = [];
-      this.used = true;
-    }
+    const bare = work !== null || this.isCommand(text);
+    if (!bare) this.notesFor(item.text, item.typed);
+    this.heard(item, work ? "command" : "prompt");
+    const sent = bare ? text : this.withNotes(item.text);
+    if (!bare) this.notes = [];
+    if (!work) this.used = true;
     this.refresh();
     let end: TurnEnd;
     try {
-      end = await (work ?? (() => link.send(sent, item.images)))();
+      end = await (work ?? (() => link.send(sent, item.images, item.uuid)))();
     } catch (err) {
       end = { status: this.stopping ? "interrupted" : "failed", error: this.stopping ? null : (err as Error).message };
     }
     if (this.closed) return;
+    if (this.sessionId && !link.takesRules) saveRules(this.sessionId, this.handed);
+    this.noteLimit(end);
     this.finish(end, this.link === link);
+  }
+
+  private noteLimit({ status, limit }: TurnEnd): void {
+    if (!limit) {
+      if (status === "done") this.limit = null;
+      return;
+    }
+    const resume = limit.resets_at !== null && (this.config.continuesAfterLimit?.() === true || continuesItself(limit, Date.now()));
+    this.limit = { ...limit, resume, unfinished: true };
+  }
+
+  setLimitResume(on: boolean): void {
+    if (!this.limit) throw new Error(tr("agent.not_limited"));
+    this.limit = { ...this.limit, resume: on };
+    this.publishState();
+  }
+
+  limitDue(now: number): boolean {
+    return !this.running && this.queue.length === 0 && this.pending.size === 0 && limitDue(this.limit, now);
+  }
+
+  continueAfterLimit(): void {
+    this.limit = null;
+    this.send(limitContinueText(), []);
   }
 
   private misheard(error: Error): void {
@@ -468,6 +646,8 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     if (this.messages.length === 0) return;
     this.writer.forget();
     this.messages.length = 0;
+    this.prompts.clear();
+    this.joined.clear();
     this.partial.clear();
     this.plan.clear();
     this.record({ type: "conversation_reset", uuid: randomUUID() });
@@ -531,6 +711,128 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     return this.link;
   }
 
+  private spotOf(uuid: string): { owner: string; spot: PromptSpot } {
+    const apart = this.link?.steersApart === true;
+    const owner = apart ? uuid : (this.joined.get(uuid) ?? uuid);
+    const counted = [...this.prompts].filter((id) => apart || !this.joined.has(id));
+    const turn = counted.indexOf(owner);
+    const entry = this.messages.find(({ message }) => (message as { uuid?: string }).uuid === owner);
+    if (turn < 0 || !entry) throw new Error(tr("agent.no_such_message"));
+    return { owner, spot: { turn, after: counted.length - turn - 1, text: wordsOf(entry.message) } };
+  }
+
+  private cutAt(uuid: string): void {
+    this.messages.length = this.messages.findIndex(({ message }) => (message as { uuid?: string }).uuid === uuid);
+    const ids = [...this.prompts];
+    for (const later of ids.slice(ids.indexOf(uuid))) {
+      this.prompts.delete(later);
+      this.joined.delete(later);
+    }
+    this.plan.clear();
+  }
+
+  async rewind(uuid: string, what: RewindWhat, next: { text: string; typed: boolean } | null): Promise<string | null> {
+    const link = this.live();
+    if (this.running || this.pending.size > 0) await this.interrupt();
+    await this.settled();
+    const { owner, spot } = this.spotOf(uuid);
+    const lost = this.wordsBetween(owner, uuid);
+    const words = (own: string) => [...lost, own].filter(Boolean).join("\n");
+    const draft = words(wordsOf(this.messageOf(uuid)));
+    if (link.rewind) {
+      await link.rewind.to(spot, what);
+      if (what === "files") {
+        this.publishState();
+        return null;
+      }
+      this.cutAt(owner);
+    } else if (link.forkAt) await this.moveTo(await link.forkAt(uuid, spot));
+    else throw new Error(tr("agent.not_available_in_pane", { agent: this.name }));
+    if (next) this.send(words(next.text), [], null, null, next.typed);
+    else this.publishState();
+    return draft;
+  }
+
+  private messageOf(uuid: string): unknown {
+    return this.messages.find(({ message }) => (message as { uuid?: string }).uuid === uuid)?.message;
+  }
+
+  private wordsBetween(owner: string, uuid: string): string[] {
+    const ids = [...this.prompts];
+    return owner === uuid ? [] : ids.slice(ids.indexOf(owner), ids.indexOf(uuid)).map((id) => wordsOf(this.messageOf(id)));
+  }
+
+  private async settled(): Promise<void> {
+    for (const end = Date.now() + SETTLE_MS; this.running && Date.now() < end; ) await sleep(20);
+    if (this.running) throw new Error(tr("agent.still_answering", { agent: this.name }));
+  }
+
+  private async moveTo(sessionId: string | null): Promise<void> {
+    if (sessionId === null) return void (await this.startOver());
+    const before = this.sessionId;
+    await this.resumeSession(sessionId);
+    this.carryTodos(before);
+  }
+
+  async forkFrom(uuid: string): Promise<{ sessionId: string | null; draft: string | null }> {
+    const link = this.live();
+    if (!link.forkAt) throw new Error(tr("agent.only_whole_conversation", { agent: this.name }));
+    const at = this.messages.findIndex(({ message }) => (message as { uuid?: string }).uuid === uuid);
+    if (at < 0) throw new Error(tr("agent.no_such_message"));
+    const { message } = this.messages[at]!;
+    if (this.prompts.has(uuid)) {
+      const { owner, spot } = this.spotOf(uuid);
+      return { sessionId: await link.forkAt(uuid, spot), draft: [...this.wordsBetween(owner, uuid), wordsOf(message)].join("\n") };
+    }
+    const next = this.messages.slice(at).map((entry) => (entry.message as { uuid?: string }).uuid ?? "").find((id) => this.prompts.has(id) && (link.steersApart || !this.joined.has(id)));
+    return { sessionId: await link.forkAt(uuid, next ? this.spotOf(next).spot : null), draft: null };
+  }
+
+  async askAside(question: string, withTalk: boolean): Promise<string> {
+    const link = this.live();
+    if (!link.aside) throw new Error(tr("agent.not_available_in_pane", { agent: this.name }));
+    return await link.aside(question, withTalk && this.used);
+  }
+
+  async addFolder(path: string): Promise<string[]> {
+    const link = this.live();
+    if (!link.addFolder) throw new Error(tr("agent.not_available_in_pane", { agent: this.name }));
+    const folders = [...new Set([...this.folders, path])];
+    await link.addFolder(folders);
+    this.folders = folders;
+    this.publishState();
+    return folders;
+  }
+
+  async move(cwd: string): Promise<void> {
+    const link = this.live();
+    if (!link.move) throw new Error(tr("agent.not_available_in_pane", { agent: this.name }));
+    await link.move(cwd);
+    this.cwdNow = cwd;
+    this.listed = null;
+    this.publishState();
+  }
+
+  async setRemote(on: boolean): Promise<void> {
+    const link = this.live();
+    if (!link.remote) throw new Error(tr("agent.not_available_in_pane", { agent: this.name }));
+    await link.remote(on);
+  }
+
+  async stopTask(id: string): Promise<void> {
+    const shell = this.shells.find((item) => item.id === id);
+    if (shell) return shell.stop();
+    await this.live().stopTask?.(id);
+  }
+
+  async setProfile(profile: string | null): Promise<void> {
+    if (profile === this.profile) return;
+    if (this.running || this.pending.size > 0) throw new Error(tr("agent.still_answering", { agent: this.name }));
+    this.profile = profile;
+    this.leave();
+    await this.start();
+  }
+
   async setModel(model: string | null): Promise<void> {
     const link = this.live();
     if (model === null || !link.setModel) return;
@@ -551,14 +853,14 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
 
   async commands(): Promise<{ commands: unknown[]; models: unknown[] }> {
     if (this.starting) await this.starting;
-    const own = [{ name: "clear", description: tr("agent.starts_a_new_conversation"), argumentHint: "" }, ...(this.features.compact ? [{ name: "compact", description: tr("agent.compacts_the_conversation"), argumentHint: "" }] : [])];
+    const own = [{ name: "clear", description: tr("agent.starts_a_new_conversation"), argumentHint: "" }, ...(this.link?.compact ? [{ name: "compact", description: tr("agent.compacts_the_conversation"), argumentHint: "" }] : [])];
     const names = new Set(own.map(({ name }) => name));
     return { commands: [...own, ...this.info.commands.filter(({ name }) => !names.has(name))], models: this.info.models };
   }
 
   async sessions(): Promise<unknown[]> {
     const link = this.live();
-    return this.features.sessions && link.sessions ? await link.sessions() : [];
+    return (await (link.sessions?.() ?? this.config.pastTalks?.())) ?? [];
   }
 
   async resumeSession(sessionId: string): Promise<void> {
@@ -572,12 +874,12 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
 
   async forkSession(): Promise<string> {
     const link = this.live();
-    if (!this.features.fork || !link.fork || !this.used) throw new Error(tr("agent.cant_be_duplicated", { agent: this.name }));
+    if (!link.fork || !this.used) throw new Error(tr("agent.cant_be_duplicated", { agent: this.name }));
     return await link.fork();
   }
 
   async files(query: string, limit: number): Promise<AgentUiFile[]> {
-    if (!this.listed || Date.now() - this.listed.at > FILES_REUSE_MS) this.listed = { at: Date.now(), files: filesIn(this.config.cwd) };
+    if (!this.listed || Date.now() - this.listed.at > FILES_REUSE_MS) this.listed = { at: Date.now(), files: filesIn(this.cwd) };
     return await findFiles(this.listed.files, query, limit);
   }
 
@@ -672,7 +974,22 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     const fallback = result.behavior === "allow" ? choices.find((choice) => choice.kind === "allow") : choices.find((choice) => choice.kind === "deny");
     if (choices.length > 0 && !chosen && !fallback) return this.settle(id, null, by);
     if (choices.length === 0 && result.behavior === "deny") return this.settle(id, null, by);
-    this.settle(id, { ...NO_ANSWER, choice: (chosen ?? fallback)?.id ?? null, result }, by);
+    const choice = chosen ?? fallback;
+    const words = typeof result.message === "string" ? result.message.trim() : "";
+    const answer = { ...NO_ANSWER, choice: choice?.id ?? null, result };
+    if (words && (choice?.kind === "deny" || choice?.kind === "stop")) void this.denySaying(id, answer, words, by, choice.kind === "stop");
+    else this.settle(id, answer, by);
+  }
+
+  private async denySaying(id: string, answer: AskAnswer, text: string, by: "ui" | "api", stops: boolean): Promise<void> {
+    const item: Outgoing = { uuid: randomUUID(), text, images: [], typed: true, sentAt: new Date().toISOString(), priority: null };
+    const link = this.link;
+    const heard = !stops && (await link?.steer?.(text, [], item.uuid).catch(() => false)) === true;
+    if (!heard) this.queue.unshift(item);
+    this.settle(id, answer, by);
+    if (heard) this.heard(item, "joined");
+    this.publishState();
+    if (!this.running) this.pump();
   }
 
   requests(): ProviderRequest[] {
@@ -770,8 +1087,8 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   private async runShell(command: string): Promise<void> {
     if (!command) return;
     this.writer.user(`<bash-input>${command}</bash-input>`);
-    const line = shellLine(command, this.config.env);
-    const child = spawn(line.file, line.args, { ...line.options, cwd: this.config.cwd, env: this.config.env, detached: true });
+    const line = shellLine(command, this.env);
+    const child = spawn(line.file, line.args, { ...line.options, cwd: this.cwd, env: this.env, detached: true });
     const shell: Shell = { id: `shell:${(this.shellSeq += 1)}`, command, startedAt: new Date().toISOString(), stop: stopper(child) };
     this.shells.push(shell);
     this.publishState();
@@ -808,17 +1125,18 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
   }
 
   state(): ProviderState {
-    const { model, effort, mode, turnMode, modes, efforts, features } = this.info;
+    const { model, effort, mode, turnMode, modes, efforts, planMode } = this.info;
     return {
       agent: this.agent,
       modes,
       efforts,
-      features,
+      features: this.features,
+      plan_mode: planMode,
       status: this.status,
       session_id: this.sessionId,
-      cwd: this.config.cwd,
+      cwd: this.cwd,
       next_cwd: null,
-      profile: null,
+      profile: this.profile,
       model,
       effort,
       permission_mode: mode ?? "default",
@@ -828,19 +1146,28 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
       error: this.error,
       transcript_path: null,
       trust_required: false,
-      helpers: [],
+      helpers: this.helpers(),
       background: this.background(),
-      remote: { status: "off", url: null, name: null, reason: null },
-      limit: null,
+      remote: this.remoteNow,
+      limit: this.running || this.pending.size > 0 || this.stopped ? null : this.limit,
     };
   }
 
   background(): AgentUiBackground[] {
-    return this.shells.map(({ command }) => ({ name: command, kind: "shell" }));
+    return [...this.shells, ...this.tasksNow].map(({ command }) => ({ name: command, kind: "shell" }));
+  }
+
+  private helpers(): AgentUiHelper[] {
+    return this.helpersNow.map(({ id, name, status }) => ({ id, name, kind: null, status, background: false }));
+  }
+
+  private taskRows(): AgentUiTask[] {
+    const row = (id: string, name: string, startedAt: string | null): AgentUiTask => ({ id, name, kind: "shell", helper: null, status: "working", background: true, command: name, prompt: null, started_at: startedAt, ended_at: null, exit_code: null, tool: null, target: null, tool_uses: null, text: null, note: null, has_output: false, can_stop: true });
+    return [...this.shells, ...this.tasksNow].map(({ id, command, startedAt }) => row(id, command, startedAt));
   }
 
   work(): AgentUiWork {
-    return { plan: this.plan.list(), tasks: [], todos: this.todoView().items.filter((item) => item.status !== "done").length };
+    return { plan: this.plan.list(), tasks: this.taskRows(), todos: this.todoView().items.filter((item) => item.status !== "done").length };
   }
 
   private noteWork(): void {
@@ -974,6 +1301,7 @@ export class ProviderSession extends EventEmitter<AgentSessionEvents> {
     this.running = false;
     this.dropAsks();
     this.queue = [];
+    this.forgetLive();
     link?.close();
   }
 

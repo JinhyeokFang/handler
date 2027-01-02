@@ -1,8 +1,9 @@
 import type { ChildProcess } from "node:child_process";
 import type { Worker } from "node:worker_threads";
-import type { AgentUiLimit } from "./agent-pane.js";
+import type { AgentLink, LinkConfig, LinkHost } from "./agent-link.js";
+import type { AgentUiConfigFile, AgentUiLimit } from "./agent-pane.js";
 import type { HandlerConfig } from "./config.js";
-import type { Dispose } from "./plugin-api.js";
+import type { Dispose, PluginOrder } from "./plugin-api.js";
 import type { PaneInfo, SessionSnapshot, TabRole } from "./protocol.js";
 import type { Talks } from "./talk.js";
 import type { TalkPatterns } from "./talk-patterns.js";
@@ -69,7 +70,7 @@ export interface ClaudeProfileChoice {
   note: string | null;
 }
 
-export interface ClaudeProfiles {
+export interface AgentProfiles {
   has(name: string): boolean;
   environment(name: string, env: Record<string, string>): Record<string, string>;
   prepare(name: string, cwd: string): void;
@@ -77,6 +78,8 @@ export interface ClaudeProfiles {
   limited?(paneId: string): void;
   connectorPage?(serverId: string, profile: string | null): string | null;
 }
+
+export type ClaudeProfiles = AgentProfiles;
 
 export interface ClaudeSession {
   readonly paneId: string;
@@ -111,6 +114,40 @@ export interface UsageSource {
   read(refresh: boolean): Promise<UsageReport>;
 }
 
+export interface DaemonRequest {
+  method: string;
+  params: Record<string, unknown>;
+  clientId: string | null;
+}
+
+export type DaemonInterceptor = (request: DaemonRequest, next: (request?: DaemonRequest) => Promise<unknown>) => unknown;
+
+export interface DaemonStorage {
+  get<T = unknown>(key: string): T | null;
+  set(key: string, value: unknown): void;
+  delete(key: string): void;
+  keys(): string[];
+}
+
+export type DaemonWhen = { every: number } | { at: string };
+
+export interface DaemonAgent {
+  id: string;
+  name: string;
+  command: string;
+  args?: string[];
+  login?: string;
+  install?: string;
+  protocol?: "acp" | "codex" | "pi";
+  env?: Record<string, string>;
+  files?: { instructions: string[]; config: [kind: AgentUiConfigFile["kind"], path: string][] };
+  connect?(config: LinkConfig, host: LinkHost): AgentLink;
+}
+
+export interface DaemonPaneKind {
+  opened(pane: PaneInfo): void | Dispose;
+}
+
 export interface DaemonApi {
   readonly id: string;
   readonly root: string;
@@ -123,6 +160,14 @@ export interface DaemonApi {
   section<T extends object = Record<string, unknown>>(name: string): T;
   onConfig(listener: () => void): Dispose;
   registerMethod(name: string, handler: DaemonMethod, options?: DaemonMethodOptions): Dispose;
+  readonly storage: DaemonStorage;
+  intercept(method: string, handler: DaemonInterceptor, options?: PluginOrder): Dispose;
+  schedule(name: string, when: DaemonWhen, run: () => unknown): Dispose;
+  registerAgent(agent: DaemonAgent): Dispose;
+  registerPaneKind(entrypoint: string, kind: DaemonPaneKind): Dispose;
+  provide<T>(service: string, version: string, value: T): Dispose;
+  use<T = unknown>(service: string, version?: string): T | null;
+  onService<T = unknown>(service: string, version: string, listener: (value: T | null) => void): Dispose;
   spawn(file: string, args?: string[], options?: DaemonSpawnOptions): ChildProcess;
   worker(file: string, data?: unknown): Worker;
   snapshot(): SessionSnapshot;
@@ -138,6 +183,7 @@ export interface DaemonApi {
   registerTabRoles(find: TabRoleFinder): Dispose;
   registerTalkPatterns(patterns: TalkPatterns): Dispose;
   registerUsageSource(source: UsageSource): Dispose;
+  registerAgentProfiles(agent: string, profiles: AgentProfiles): Dispose;
   registerClaudeProfiles(profiles: ClaudeProfiles): Dispose;
   claudeSessions(): ClaudeSession[];
   usageOf(profile: string | null): Record<string, { used: number; resets_at: number; hit?: boolean }>;

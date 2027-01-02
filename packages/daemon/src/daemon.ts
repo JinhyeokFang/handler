@@ -1,3 +1,5 @@
+import { InterceptChains } from "@handler/shared/intercept-chain";
+import type { DaemonRequest } from "@handler/shared/plugin-daemon";
 import { tr } from "@handler/shared/i18n";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
@@ -27,6 +29,7 @@ import {
   type TabLayoutEvent,
   type WorkspaceInfo,
   os,
+  recordError,
 } from "@handler/shared";
 import { WindowPasses } from "./window-passes.js";
 import { ApiFailure, SessionState, unavailableDirectoryError, isDirectory, isPopupPane, isSidePane, leafPaneIds, type PaneState, type TabState, type WorkspaceState, type WorkspaceKind } from "./state.js";
@@ -82,7 +85,7 @@ export interface DaemonEvents {
   pane_exit_checkpointed: [];
 }
 
-export type MethodContext = { clientId: string | null; gone?: () => boolean; requestId?: string; fromApp?: () => Promise<boolean> };
+export type MethodContext = { clientId: string | null; gone?: () => boolean; requestId?: string; fromApp?: () => Promise<boolean>; plugin?: string };
 
 export type MethodHandler = (params: Params, context: MethodContext) => Promise<ResponseResult> | ResponseResult;
 
@@ -119,6 +122,7 @@ const SHOWS_CWD = new Set(["pane.get", "pane.list", "pane.current", "agent.get",
 const FOLLOWS_CWD = new Set(["pane.split", "tab.create", "workspace.create", "layout.apply", "agent.start", "agent.ui.open"]);
 const HANGUP_WINDOW_MS = 5_000;
 const MAX_LISTENERS = 100;
+const FAILURES_KEPT = 200;
 const EXIT_INPUT_WINDOW_MS = 5_000;
 const AGENT_EXIT_WAIT_MS = 3_000;
 
@@ -140,6 +144,7 @@ function terminalStartError(reason: string): string {
 export class Daemon extends EventEmitter<DaemonEvents> {
   readonly terminals = new Map<string, PaneTerminal>();
   readonly paneInfoHooks: PaneInfoHook[] = [];
+  private readonly failures = new Set<string>();
   readonly closedTabs = new ClosedTabs(this);
   workLineOf: (workspace: WorkspaceState) => string | null = () => null;
   agentInfos: () => unknown[] = () => [];
@@ -204,7 +209,11 @@ export class Daemon extends EventEmitter<DaemonEvents> {
 
   wantPaneSize(clientId: string, paneId: string, size: { cols: number; rows: number } | null): void {
     const terminal = this.terminals.get(paneId);
-    if (!terminal) return;
+    if (!terminal) {
+      if (!size) this.windowSizes?.want(clientId, paneId, { cols: 0, rows: 0 });
+      this.sizesBeforeAttach.delete(paneId);
+      return;
+    }
     if (size && !this.sizesBeforeAttach.has(paneId)) this.sizesBeforeAttach.set(paneId, { cols: terminal.cols, rows: terminal.rows });
     this.windowSizes?.want(clientId, paneId, size ?? { cols: 0, rows: 0 });
     if (size) return;
@@ -220,7 +229,8 @@ export class Daemon extends EventEmitter<DaemonEvents> {
   }
 
   readonly methodOptions = new Map<string, DaemonMethodOptions>();
-  pluginCode: { ready: Promise<void>; expect(): void; close(): void } | null = null;
+  readonly intercepts = new InterceptChains((owner, method, error) => recordError(`plugin:${owner} intercept ${method}`, error, null));
+  pluginCode: { readonly ready: Promise<void>; readonly settling: boolean; expect(): void; close(): void } | null = null;
 
   addMethod(name: string, handler: MethodHandler, options: DaemonMethodOptions = {}): () => void {
     if (this.methods.has(name)) throw new Error(`method ${name} is already registered`);
@@ -245,7 +255,14 @@ export class Daemon extends EventEmitter<DaemonEvents> {
       this.sshAgents = new SshAgentRegistry(agentPathFor(this.options.socketPath), process.env.SSH_AUTH_SOCK ?? null);
       void this.sshAgents.start().catch((err: Error) => console.error(`ssh agent relay: ${err.message}`));
     }
-    for (const pane of this.state.panes.values()) this.spawnTerminal(pane);
+    for (const pane of this.state.panes.values()) {
+      try {
+        this.spawnTerminal(pane);
+      } catch (err) {
+        console.error(`pane ${pane.id}: restore failed: ${(err as Error).stack}`);
+        pane.restoreError = (err as Error).message;
+      }
+    }
     const watch = new ForegroundWatch();
     this.foregroundTimer = setInterval(() => {
       if (!this.readingCwds && watch.due(this.terminals, Date.now())) void this.refreshForegroundCwds();
@@ -301,7 +318,7 @@ export class Daemon extends EventEmitter<DaemonEvents> {
   }
 
   async dispatch(method: string, params: Params, context: MethodContext): Promise<ResponseResult> {
-    if (!this.methods.has(method)) await this.pluginCode?.ready;
+    if (!this.methods.has(method) || typeof params.profile === "string") await this.pluginCode?.ready;
     const handler = this.methods.get(method) ?? this.pluginMethod?.(method);
     if (!handler) {
       const expected = this.methodNames().map((name) => `\`${name}\``).join(", ");
@@ -310,7 +327,10 @@ export class Daemon extends EventEmitter<DaemonEvents> {
     if (FOLLOWS_CWD.has(method) && typeof params.cwd !== "string") await this.refreshSourceCwds(params);
     if (context.clientId === null && SHOWS_CWD.has(method)) await this.followTypedCwds();
     try {
-      return await handler(params, context);
+      if (!this.intercepts.has(method)) return await handler(params, context);
+      const answer = await this.intercepts.run<DaemonRequest, unknown>(method, { method, params, clientId: context.clientId }, (value) => handler(value.params, context), { from: context.plugin });
+      if (answer === undefined) throw new ApiFailure("stopped_by_plugin", tr("plugins.a_plugin_stopped_this", { method }));
+      return answer as ResponseResult;
     } finally {
       this.noteFocusSoon();
     }
@@ -409,10 +429,21 @@ export class Daemon extends EventEmitter<DaemonEvents> {
     return { pane, tab, workspace };
   }
 
-  async paneScreen(paneId: string): Promise<PaneScreen> {
+  async paneScreen(paneId: string, history?: number): Promise<PaneScreen> {
     const terminal = this.terminal(paneId);
     await terminal.flush();
-    return { pane_id: paneId, cols: terminal.cols, rows: terminal.rows, data: terminal.serialize(), revision: terminal.parsedRevision };
+    return { pane_id: paneId, cols: terminal.cols, rows: terminal.rows, data: terminal.serialize(history), revision: terminal.parsedRevision };
+  }
+
+  private stampedAt = 0;
+
+  stateStamp(): number {
+    this.stampedAt = Math.max(this.stampedAt + 1, Date.now());
+    return this.stampedAt;
+  }
+
+  paneSizes(): Record<string, { cols: number; rows: number }> {
+    return Object.fromEntries([...this.terminals].map(([paneId, { cols, rows }]) => [paneId, { cols, rows }]));
   }
 
   tabLayouts(): TabLayoutEvent[] {
@@ -667,6 +698,28 @@ export class Daemon extends EventEmitter<DaemonEvents> {
     this.publish("layout_updated", { layout: this.layoutSnapshot(tab) });
   }
 
+  override emit<K extends keyof DaemonEvents>(name: K, ...given: DaemonEvents[K]): boolean {
+    const listeners = this.rawListeners(name) as ((...args: DaemonEvents[K]) => void)[];
+    for (const listener of listeners) this.contain(`on ${name}`, () => listener.apply(this, given));
+    return listeners.length > 0;
+  }
+
+  contain(where: string, run: () => void): void {
+    try {
+      run();
+    } catch (err) {
+      this.noteFailure(where, err);
+    }
+  }
+
+  noteFailure(where: string, err: unknown): void {
+    const key = `${where}: ${(err as Error)?.message ?? String(err)}`;
+    if (this.failures.has(key)) return;
+    if (this.failures.size >= FAILURES_KEPT) this.failures.clear();
+    this.failures.add(key);
+    console.error(`${where}: ${(err as Error)?.stack ?? String(err)}`);
+  }
+
   publish(event: string, data: Record<string, unknown>, audience: EventAudience | undefined = FOCUS_EVENTS.has(event) ? "window" : undefined): void {
     this.emit("event", { event, data: { type: event, ...data } }, audience);
     this.noteFocusSoon();
@@ -844,7 +897,7 @@ export class Daemon extends EventEmitter<DaemonEvents> {
       foreground_program: this.foregroundPrograms.get(pane.id) ?? null,
       restore_error: pane.restoreError,
       label: pane.label,
-      agent: null,
+      agent: pane.agentChat?.agent ?? null,
       title: null,
       terminal_title: title,
       terminal_title_stripped: title === null ? null : stripTitle(title),
@@ -856,7 +909,7 @@ export class Daemon extends EventEmitter<DaemonEvents> {
       kind: pane.kind,
       ...(pane.sideOf ? { side_of_tab_id: pane.sideOf } : {}),
     } as PaneInfo;
-    for (const hook of this.paneInfoHooks) hook(pane, info);
+    for (const hook of this.paneInfoHooks) this.contain(`pane ${pane.id}`, () => hook(pane, info));
     compact(info);
     if (info.state_labels && Object.keys(info.state_labels).length === 0) delete info.state_labels;
     if (info.tokens && Object.keys(info.tokens).length === 0) delete info.tokens;

@@ -70,3 +70,14 @@ test("nothing is packed while a program uses a scroll region or the alternate sc
     assert.equal(past.pack(), true);
   }
 });
+
+test("the newest lines come without the older ones", async () => {
+  const { terminal, past } = screen();
+  await write(terminal, `${lines(3000)}$ `);
+  while (past.pack());
+  const text = past.latest(20);
+  assert.ok(text.includes("할 일 2999") && !text.includes("할 일 2900"));
+  const again = screen().terminal;
+  await write(again, past.latest(0));
+  assert.equal(again.buffer.active.baseY, 0);
+});

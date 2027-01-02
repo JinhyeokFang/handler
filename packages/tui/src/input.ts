@@ -18,7 +18,7 @@ export interface MousePress {
   mods: Mods;
 }
 
-export type Input = KeyPress | MousePress | { type: "paste"; text: string } | { type: "focus"; on: boolean } | { type: "answer"; kind: "ready" | "kitty" };
+export type Input = KeyPress | MousePress | { type: "paste"; text: string } | { type: "focus"; on: boolean } | { type: "answer"; kind: "ready" | "kitty" } | { type: "answer"; kind: "graphics"; id: number; said: string } | { type: "answer"; kind: "cell" | "screen"; width: number; height: number };
 
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
@@ -168,6 +168,8 @@ export class InputReader {
     }
     if (lead === "]" || lead === "P" || lead === "_") {
       const match = /^\x1b[\]P_][^\x07\x1b]*(?:\x07|\x1b\\)/.exec(held);
+      const graphics = match && /^\x1b_G([^;]*);([^\x1b]*)/.exec(match[0]);
+      if (graphics) this.emit({ type: "answer", kind: "graphics", id: Number(/(?:^|,)i=(\d+)/.exec(graphics[1]!)?.[1] ?? 0), said: graphics[2]! });
       if (match) return match[0].length;
       return held.length < 4096 && /^\x1b[\]P_][^\x07\x1b]{2,}/.test(held) ? 0 : held.length < 4 ? 0 : 2;
     }
@@ -192,6 +194,11 @@ export class InputReader {
     }
     if (final === "n") {
       if (body === "0") this.emit({ type: "answer", kind: "ready" });
+      return;
+    }
+    if (final === "t") {
+      const [kind, height = 0, width = 0] = body.split(";").map(Number);
+      if ((kind === 4 || kind === 6) && width > 0 && height > 0) this.emit({ type: "answer", kind: kind === 6 ? "cell" : "screen", width, height });
       return;
     }
     if (final === "I" || final === "O") {

@@ -1,10 +1,14 @@
 import { formatDate, tr } from "@handler/shared/i18n";
-import { AGENT_UI_EVENTS, AGENT_UI_METHODS, agentDisplayName, type AgentUiEarlierResult, type AgentUiHistoryResult, type AgentUiRequest, type AgentUiState, type AgentUiUnqueuedResult, type EventEnvelope } from "@handler/shared";
+import { AGENT_UI_EVENTS, AGENT_UI_METHODS, agentDisplayName, type AgentUiEarlierResult, type AgentUiHistoryResult, type AgentUiImage, type AgentUiRequest, type AgentUiState, type AgentUiUnqueuedResult, type EventEnvelope } from "@handler/shared";
 import { EarlierTalk } from "@handler/shared/talk/earlier";
 import { limitName, waitingText } from "@handler/shared/talk/limits";
 import { Pictures } from "@handler/shared/talk/pictures";
 import { Transcript, type Item } from "@handler/shared/talk/transcript";
+import { Album, type Look } from "../pictures/album.js";
 import { Ask, askFor, sdkAsk, trustAsk, type Links } from "./ask.js";
+import { agentCan, type AgentFeature } from "@handler/shared/agent-features";
+import { CLAUDE_EFFORTS, claudeModes } from "@handler/shared/claude-modes";
+import type { AgentUiMode } from "@handler/shared";
 
 type Json = Record<string, any>;
 type Call = (method: string, params?: Json) => Promise<Json>;
@@ -25,21 +29,12 @@ function dayAndTime(at: number): string {
   return formatDate(at, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-class NoPictures extends Pictures {
-  override url(): string {
-    return "";
-  }
+export interface TalkLook {
+  keeps(): boolean;
+  look(): Look | null;
 }
 
-const MODES = ["default", "acceptEdits", "plan", "auto"];
-const MODE_KEYS = {
-  default: "chat.ask_before_edits",
-  acceptEdits: "chat.accept_edits",
-  plan: "chat.plan_mode",
-  auto: "chat.auto_mode",
-  bypassPermissions: "chat.bypass_permissions",
-  dontAsk: "chat.deny_if_approval_is_needed",
-} as const;
+const NO_LOOK: TalkLook = { keeps: () => false, look: () => null };
 
 function shortModel(model: string | null): string {
   const match = /claude-([a-z]+)-(\d+)-(\d+)/.exec(model ?? "");
@@ -49,7 +44,8 @@ function shortModel(model: string | null): string {
 const isSent = (item: Item) => item.kind === "user";
 
 export class Talk {
-  readonly transcript = new Transcript("", new NoPictures());
+  readonly album: Album;
+  readonly transcript: Transcript;
   state: AgentUiState | null = null;
   requests: AgentUiRequest[] = [];
   commands: SlashCommand[] = [];
@@ -71,7 +67,10 @@ export class Talk {
     private readonly request: Call,
     private readonly changed: () => void,
     private readonly link: Links = { opens: false, open: () => undefined },
+    look: TalkLook = NO_LOOK,
   ) {
+    this.album = new Album(() => look.look(), (params) => this.call(AGENT_UI_METHODS.image, params) as unknown as Promise<AgentUiImage>, changed);
+    this.transcript = new Transcript("", new Pictures((type, data) => (look.keeps() ? this.album.hold(type, data) : ""), this.album.drop));
     this.earlier = new EarlierTalk(this.source, false);
     void this.load();
   }
@@ -108,8 +107,8 @@ export class Talk {
     return this.state?.status === "working" || this.state?.status === "blocked";
   }
 
-  get other(): boolean {
-    return !!this.state?.agent && this.state.agent !== "claude";
+  can(feature: AgentFeature): boolean {
+    return agentCan(this.state, feature);
   }
 
   get agentName(): string {
@@ -123,6 +122,7 @@ export class Talk {
   async load(): Promise<void> {
     const turn = ++this.loads;
     this.loaded = false;
+    this.album.retry();
     try {
       const history = (await this.call(AGENT_UI_METHODS.history, { pictures: "later" })) as unknown as AgentUiHistoryResult;
       if (turn !== this.loads || this.closed) return;
@@ -247,6 +247,7 @@ export class Talk {
     } else {
       this.ask = askFor(request!, {
         cwd: this.cwd,
+        agent: this.agentName,
         respond: (result) => {
           this.requests = this.requests.filter((each) => each.id !== request!.id);
           this.syncAsk();
@@ -265,9 +266,9 @@ export class Talk {
     }
   }
 
-  send(text: string, now = false, back: (text: string) => void = () => undefined): void {
-    this.history = [...this.history.filter((each) => each !== text), text];
-    void this.call(AGENT_UI_METHODS.send, { text, images: [], typed: true, ...(now && this.busy ? { priority: "now" } : {}) }).catch((error: unknown) => {
+  send(text: string, now = false, back: (text: string) => void = () => undefined, images: AgentUiImage[] = []): void {
+    if (text) this.history = [...this.history.filter((each) => each !== text), text];
+    void this.call(AGENT_UI_METHODS.send, { text, images, typed: true, ...(now && this.busy ? { priority: "now" } : {}) }).catch((error: unknown) => {
       back(text);
       this.fail(error);
     });
@@ -279,12 +280,12 @@ export class Talk {
     return text;
   }
 
-  async unqueue(): Promise<string> {
+  async unqueue(): Promise<{ text: string; images: AgentUiImage[] }> {
     const result = (await this.call(AGENT_UI_METHODS.unqueue).catch((error: unknown) => {
       this.fail(error);
-      return { texts: [] };
+      return { texts: [], images: [] };
     })) as unknown as AgentUiUnqueuedResult;
-    return result.texts.join("\n");
+    return { text: result.texts.join("\n"), images: result.images ?? [] };
   }
 
   reopen(): void {
@@ -300,15 +301,15 @@ export class Talk {
   }
 
   modeRows(): PickRow[] {
-    if (this.other) return (this.state?.modes ?? []).map(({ id, name, description }) => ({ label: name, detail: description ?? "", value: id }));
-    const known = MODES.includes(this.mode) ? MODES : [...MODES, this.mode];
-    return known.map((mode) => ({ label: this.modeText(mode), value: mode }));
+    return this.modes.filter(({ id, hidden }) => !hidden || id === this.mode).map(({ id, name, description }) => ({ label: name, detail: description ?? "", value: id }));
+  }
+
+  private get modes(): AgentUiMode[] {
+    return this.state?.modes ?? claudeModes();
   }
 
   modeText(mode = this.mode): string {
-    if (this.other) return this.state?.modes?.find(({ id }) => id === mode)?.name ?? "";
-    const key = MODE_KEYS[mode as keyof typeof MODE_KEYS];
-    return key ? tr(key) : mode;
+    return this.modes.find(({ id }) => id === mode)?.name ?? (this.modes.length > 0 ? mode : "");
   }
 
   setMode(mode: string): void {
@@ -318,8 +319,8 @@ export class Talk {
   }
 
   cycleMode(): void {
-    const rows = this.modeRows();
-    if (rows.length > 0) this.setMode(rows[(rows.findIndex(({ value }) => value === this.mode) + 1) % rows.length]!.value);
+    const turns = this.modes.filter(({ skipped }) => !skipped);
+    if (turns.length > 0) this.setMode(turns[(turns.findIndex(({ id }) => id === this.mode) + 1) % turns.length]!.id);
   }
 
   get model(): string {
@@ -335,7 +336,7 @@ export class Talk {
   }
 
   effortRows(): PickRow[] {
-    return (this.other ? (this.state?.efforts ?? []) : ["low", "medium", "high", "xhigh", "max"]).map((value) => ({ label: value, value }));
+    return (this.state?.efforts ?? CLAUDE_EFFORTS).map((value) => ({ label: value, value }));
   }
 
   setEffort(effort: string): void {
@@ -399,5 +400,6 @@ export class Talk {
     this.closed = true;
     this.earlier.close();
     this.transcript.dispose();
+    this.album.close();
   }
 }

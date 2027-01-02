@@ -8,6 +8,55 @@
 
 Handler 는 터미널과 Claude Code 여러 개를 한 창에서 돌리는 앱이다. macOS, Windows, Linux 에서 쓴다. 창을 워크스페이스, 탭, 칸으로 나눠 두고, 어느 대화가 일하는 중이고 어느 대화가 답을 기다리는지 한눈에 본다.
 
+## 내 것으로 바꾸기
+
+**Handler 는 뜯어고치라고 만든 앱이다.** 플러그인으로 어느 부분에든 무언가를 더하고, 거의 모든 부분을 바꾸고, 창 전체를 다른 것으로 만들 수 있다. 아래는 모두 이 저장소에 있는 플러그인이다. 이것들을 만들면서 Handler 는 고치지 않았다. 도트 그림 모험, 3D 세상, 책상 배치, 테마 둘은 Handler 0.2.0 이상에서 된다.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/pixel-quest"><img src="examples/images/ko/pixel-quest.png" alt="아예 다른 앱"></a><br><b>아예 다른 앱</b><br>Handler 를 도트 그림 모험처럼 바꾸는 테마. 그림, 글자, 소리를 모두 따로 갖췄다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/block-world"><img src="examples/images/ko/block-world.png" alt="칸 안의 3D 세상"></a><br><b>칸 안의 3D 세상</b><br>블록을 부수고 쌓으며 걸어 다닌다. 그 안에 살아 있는 터미널이 서 있어 글자를 칠 수 있다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/desk-layout"><img src="examples/images/ko/desk-layout.png" alt="다르게 생긴 창"></a><br><b>다르게 생긴 창</b><br>사이드바도 탭 줄도 없다. 책상 가운데에 칸 하나가 있고, 나머지는 작게 줄어 그 둘레에 살아 있다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/color-lab"><img src="examples/images/ko/color-lab.png" alt="새 화면"></a><br><b>새 화면</b><br>색 하나로 열 단계를 만들고 명암비를 본다. CSS 로 복사한다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/slides"><img src="examples/images/ko/slides.png" alt="새로운 탭"></a><br><b>새로운 탭</b><br><code>handler slides talk.md</code> 로 마크다운 파일을 발표한다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/test-on-save"><img src="examples/images/ko/test-on-save.png" alt="뒤에서 하는 일"></a><br><b>뒤에서 하는 일</b><br>저장할 때마다 시험을 돌린다. 창이 없어도 돌고, 깨지면 창에 보인다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/todo-comments"><img src="examples/images/ko/todo-comments.png" alt="터미널 옆"></a><br><b>터미널 옆</b><br>저장소의 TODO 와 FIXME 를 모은다. 누르면 그 줄이 열린다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/branch-sweeper"><img src="examples/images/ko/branch-sweeper.png" alt="단축키와 팝업"></a><br><b>단축키와 팝업</b><br>합쳐진 git 브랜치를 찾아 한꺼번에 지운다. 되살릴 수도 있다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/paper"><img src="examples/images/ko/paper.png" alt="종이와 잉크"></a><br><b>종이와 잉크</b><br>밝은 테마. 파일 하나와 그림 하나로 되어 있고 코드는 없다.</td>
+<td width="50%" valign="top"><a href="examples/plugins/deep-sea"><img src="examples/images/ko/deep-sea.png" alt="내 색"></a><br><b>내 색</b><br>작은 파일 하나와 물결 그림 하나로 된 테마. 사이드바 아래로 물결이 흐른다. 코드는 없다.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="examples/plugins/focus-timer"><img src="examples/images/ko/focus-timer.png" alt="탭 줄"></a><br><b>탭 줄</b><br>50줄쯤으로 만든 집중 타이머.</td>
+<td width="50%" valign="top"><a href="examples/plugins/snake"><img src="examples/images/ko/snake.png" alt="터미널 게임"></a><br><b>터미널 게임</b><br>팝업에서 하는 스네이크. ssh 로 들어와도 된다.</td>
+</tr>
+</table>
+
+플러그인으로 바꿀 수 있는 것은 이렇다.
+
+- **화면.** 새 화면, 대시보드의 덩이, 사이드, 탭, 팝업, 검색 묶음, 메뉴의 줄, 설정을 더한다. 사이드바의 워크스페이스부터 대화 글 하나까지, 이름이 있는 조각은 감싸거나 바꾼다. 승인 창만은 앞뒤에 더할 수만 있고 바꾸지 못한다.
+- **창 전체.** 다시 배치하고, 색을 바꾸고, 쓰인 말을 바꾼다. 터미널은 3D 면 위를 비롯해 원하는 곳에 놓는다.
+- **일어나는 일.** 글을 보낼 때, 키를 누를 때, 칸을 열 때, 알림이 올 때 끼어들어 바꾸거나 막는다.
+- **도는 것.** `handler` 명령을 더하고, 이벤트에 맞춰 움직이고, 창이 없어도 뒤에서 계속 일한다.
+
+화면은 JavaScript 와 CSS 로 쓰고, 명령은 아무 언어로나 쓴다. 컴파일하지 않아도 된다. 파일을 저장하면 0.5초쯤 뒤에 Handler 가 플러그인을 다시 불러온다. 플러그인 때문에 창이 망가지면 단축키 하나로 모두 끈다. 이 단축키, 조각을 바꾸고 다시 배치하고 끼어드는 것, `--kind` 는 0.2.0 에서 생겼다.
+
+```sh
+handler plugin new my.idea ~/my-idea --kind screen
+handler plugin link ~/my-idea
+```
+
+**[5분 만에 첫 플러그인 만들기 →](docs/plugin-guide.ko.md#첫-플러그인)** · [전체 가이드](docs/plugin-guide.ko.md) · [예시 모두](examples/README.ko.md) · [참고서](docs/plugins.ko.md)
+
+## Handler 가 하는 일
+
 ![Claude 대화와 그 옆에 놓인 바뀐 파일](docs/images/window.png)
 
 - **창을 닫아도 계속 돈다.** 칸의 프로그램은 뒤에서 도는 데몬이 맡는다. 앱을 껐다 켜거나 새 판으로 바꿔도 하던 일이 이어진다.
@@ -19,11 +68,14 @@ Handler 는 터미널과 Claude Code 여러 개를 한 창에서 돌리는 앱�
 
 ## 차례
 
+- [내 것으로 바꾸기](#내-것으로-바꾸기)
+- [Handler 가 하는 일](#handler-가-하는-일)
 - [herdr 와의 관계](#herdr-와의-관계)
 - [필요한 것](#필요한-것)
 - [설치하기](#설치하기)
 - [소스에서 만들기](#소스에서-만들기)
 - [처음 켰을 때](#처음-켰을-때)
+- [다른 에이전트 쓰기](#다른-에이전트-쓰기)
 - [Claude Agent SDK](#claude-agent-sdk)
 - [서버에서 돌리기](#서버에서-돌리기)
 - [언어](#언어)
@@ -108,7 +160,7 @@ npm run install:app
 
 ## 처음 켰을 때
 
-1. 시작 화면에서 언어, 테마, 에이전트 연동을 고르고 「시작하기」를 누른다. 모두 나중에 설정에서 바꿀 수 있다.
+1. 시작 화면에서 언어, 쓸 에이전트, 테마, 에이전트 연동을 고르고 「시작하기」를 누른다. 모두 나중에 설정에서 바꿀 수 있다.
 2. 셸 하나가 열린다. 왼쪽 사이드바의 「워크스페이스」 옆 +(새 워크스페이스)를 누르고 「Claude에게 작업 맡기기…」를 고르면 일할 폴더를 정해 워크스페이스를 만든다. 이미 있는 워크스페이스의 폴더는 워크스페이스 이름을 오른쪽 클릭해 「워크스페이스 폴더 변경…」으로 바꾼다.
 3. `Cmd+T`(Windows 와 Linux 는 `Ctrl+B` 다음 `C`)로 새 탭을 연다. 터미널, Claude, 다른 에이전트 가운데 고른다. 터미널 칸에서 `claude` 를 쳐도 그 칸이 Claude 대화로 바뀐다.
 4. Claude 대화를 처음 열면 칸에서 「Agent SDK 받기」를 누른다. 까닭은 [Claude Agent SDK](#claude-agent-sdk) 에 있다.
@@ -131,6 +183,30 @@ npm run install:app
 | `Ctrl+B` 다음 `?` | 같음 | 단축키 전체 보기 |
 
 Windows 의 터미널에서는 `Ctrl+V` 로도 붙여 넣고, 글을 골라 둔 동안에는 `Ctrl+C` 로 복사한다. 대화와 편집기에서는 `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`, `Ctrl+F`, `Ctrl+Enter` 를 쓴다.
+
+## 다른 에이전트 쓰기
+
+새 칸과 새 작업을 어느 에이전트로 열지는 시작 화면이나 설정에서 고른다. 워크스페이스마다 다르게 정할 수도 있다. 모두 같은 대화 화면으로 열리고, 그 에이전트에 없는 기능의 단추는 나오지 않는다.
+
+| 기능 | Claude | Codex | Gemini | OpenCode | Cursor | Copilot |
+|---|---|---|---|---|---|---|
+| 거절하고 말하기 | 됨 | 됨 | 됨 | 됨 | 됨 | 됨 |
+| 계획 모드 | 됨 | 됨 | 됨 | 됨 | — | — |
+| 질문 창 | 됨 | 됨 | 없음 | 됨 | — | — |
+| 모델 고르기 | 됨 | 됨 | 됨 | 됨 | — | — |
+| 생각 수준 고르기 | 됨 | 됨 | 없음 | 됨 | — | — |
+| 그림 붙이기 | 됨 | 됨 | 됨 | 됨 | — | — |
+| MCP 보기와 켜고 끄기 | 됨 | 됨 | 없음 | 없음 | 없음 | 없음 |
+| 하위 에이전트 | 됨 | 됨 | 없음 | 됨 | — | — |
+| 백그라운드 작업 | 됨 | 됨 | 없음 | 없음 | — | — |
+| 이어 열기 | 됨 | 됨 | 됨 | 됨 | — | — |
+| 대화 복제 | 됨 | 됨 | 없음 | 됨 | — | — |
+| 대화 되돌리기와 고쳐 보내기 | 됨 | 됨 | 없음 | 없음 | 없음 | 없음 |
+| 압축 | 됨 | 됨 | 없음 | 됨 | — | — |
+| 사용량 한도 보기 | 됨 | 됨 | 없음 | 없음 | 없음 | 없음 |
+| 지시 파일 고치기 | 됨 | 됨 | 됨 | 됨 | 됨 | 됨 |
+
+「—」는 공개된 자료로 알 수 없다는 뜻이다. 연결할 때 에이전트가 된다고 알리면 단추가 나온다. **실제 프로그램으로 시험한 것은 Claude 뿐이다.** 나머지는 공개된 규약에 맞춘 가짜 서버로 시험했다. 23종 전체의 표와 근거는 [에이전트마다 할 수 있는 것](docs/agents.ko.md)에 있다.
 
 ## Claude Agent SDK
 
@@ -204,12 +280,12 @@ ticket_url = "https://example.com/issue/{id}"
 
 - 새 Claude 칸은 Claude Code 설정에 정해 둔 권한 모드로 열린다. Handler 에서만 다르게 쓰려면 `config.toml` 의 `[session]` 에 `new_agent_permission_mode` 를 적는다.
 - 플러그인도 새 Claude 칸의 권한 모드를 정할 수 있다. `config.toml` 에 적은 값이 먼저이고, 플러그인은 `bypassPermissions` 와 `dontAsk` 를 고를 수 없다. 설치하기 전에 플러그인이 정하는 값을 보여 준다.
-- 다른 에이전트가 언제 승인을 받을지는 그 에이전트가 정한다. Pi 는 묻지 않고 명령을 실행하고 파일을 고친다. 고를 실행 방식이 없는 에이전트의 칸은 이 사실을 상태 줄에 보인다.
+- Codex 는 명령과 수정마다 묻는 방식으로 연다. 그 밖의 에이전트가 언제 승인을 받을지는 그 에이전트가 정한다. Pi 는 묻지 않고 명령을 실행하고 파일을 고친다. 고를 실행 방식이 없는 에이전트의 칸은 이 사실을 상태 줄에 보인다.
 - 앱에는 마이크 권한이 들어 있다. 녹음하는 플러그인이 쓴다. macOS 는 앱에만 마이크를 허용하므로 플러그인이 따로 가질 수 없다. Handler 자신은 마이크를 쓰지 않는다. 녹음을 처음 시작할 때 macOS 가 허용할지 묻는다.
 
 ## 플러그인
 
-앱에 딸려 오는 플러그인은 없다. 설치한 것은 설정의 「플러그인」에 나오고, 거기서 켜고 끈다. 만들 때는 `handler plugin new` 로 시작하고 [docs/plugins.ko.md](docs/plugins.ko.md) 를 본다.
+앱에 딸려 오는 플러그인은 없다. 설치한 것은 설정의 「플러그인」에 나오고, 거기서 켜고 끈다. 만들 때는 [플러그인 가이드](docs/plugin-guide.ko.md)를 따라 한다. 키와 함수는 [docs/plugins.ko.md](docs/plugins.ko.md) 에 모두 있다.
 
 herdr 플러그인은 고치지 않고 넣는다. 설치하기 전에 실행할 명령을 모두 보여 주고 묻는다.
 
@@ -231,7 +307,9 @@ handler plugin list
 | [서버에서 돌리기](docs/server.ko.md) | 창 없이 돌리고 ssh 로 붙기 |
 | [명령](docs/cli.md) | `handler` 명령 전체(영어) |
 | [설정](docs/configuration.md) | 설정 전체(영어) |
-| [플러그인](docs/plugins.ko.md) | 만들기, 설치, 나누기 |
+| [플러그인 가이드](docs/plugin-guide.ko.md) | 자리마다 예를 하나씩 따라 하며 플러그인 만들기 |
+| [플러그인 예시](examples/README.ko.md) | 그대로 쓰거나 읽거나 고쳐 쓸 온전한 플러그인 |
+| [플러그인](docs/plugins.ko.md) | 만들기, 설치, 나누기를 찾아보는 참고서 |
 | [구조](docs/architecture.md), [동작](docs/internals.md) | 코드를 고치려는 사람이 볼 것 |
 
 전체 목록은 [docs/README.md](docs/README.md) 에, 판마다 바뀐 것은 [CHANGELOG.md](CHANGELOG.md) 에 있다.

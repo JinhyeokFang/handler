@@ -1,4 +1,5 @@
 import { tr } from "@handler/shared/i18n";
+import type { PluginPartProps } from "@handler/shared/plugin-api";
 import { on } from "./patch.js";
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string | null | undefined | false)[]): HTMLElementTagNameMap[K] {
@@ -264,7 +265,8 @@ export interface MenuItem {
   checked?: boolean;
 }
 
-export function contextMenu(x: number, y: number, items: MenuItem[]): void {
+export function contextMenu(x: number, y: number, given: MenuItem[]): void {
+  const items = filterMenu(given);
   void window.handler.contextMenu(items.map((i) => ({ label: i.label, separator: i.separator, disabled: i.disabled, checked: i.checked })), x, y).then((index) => {
     if (index >= 0) items[index]?.action?.();
   });
@@ -273,6 +275,13 @@ export function contextMenu(x: number, y: number, items: MenuItem[]): void {
 export type Corner = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
 
 let toastRoot: HTMLElement;
+let dressToast: (toast: HTMLElement, props: PluginPartProps["toast"]) => HTMLElement = (toast) => toast;
+let filterMenu: (items: MenuItem[]) => MenuItem[] = (items) => items;
+
+export function dressLayers(given: { toast: typeof dressToast; menu: typeof filterMenu }): void {
+  dressToast = given.toast;
+  filterMenu = given.menu;
+}
 
 export function initToasts(container: HTMLElement): void {
   toastRoot = container;
@@ -292,13 +301,16 @@ export function showToast(options: { title: string; body?: string | null; positi
     h("div", { class: "toast-text" }, h("div", { class: "toast-title" }, options.title), options.body ? h("div", { class: "toast-body" }, options.body) : null),
     options.action ? h("span", { class: "toast-action" }, options.action) : null,
   );
-  if (options.onClick) {
-    toast.addEventListener("click", () => {
-      toast.remove();
-      options.onClick!();
-    });
-  }
-  if (options.position.startsWith("top")) column.appendChild(toast);
-  else column.prepend(toast);
-  setTimeout(() => toast.remove(), options.durationMs ?? 4000);
+  const close = () => shown.remove();
+  const open = options.onClick
+    ? () => {
+        close();
+        options.onClick!();
+      }
+    : null;
+  if (open) toast.addEventListener("click", open);
+  const shown = dressToast(toast, { title: options.title, body: options.body ?? null, kind: options.kind ?? "info", open, close });
+  if (options.position.startsWith("top")) column.appendChild(shown);
+  else column.prepend(shown);
+  setTimeout(close, options.durationMs ?? 4000);
 }

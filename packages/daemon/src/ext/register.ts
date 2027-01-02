@@ -19,6 +19,10 @@ export function registerExtMethods(daemon: Daemon): void {
       };
     },
     paneActivity: () => activity.all(),
+    talk(paneId) {
+      const chat = daemon.agentPanes?.chat(paneId);
+      return chat ? { messages: chat.messages, requests: chat.requests() } : null;
+    },
     sessionPanes() {
       const panes = new Map<string, string>();
       for (const pane of daemon.state.panes.values()) if (pane.agentSession?.kind === "id") panes.set(pane.agentSession.value, pane.id);

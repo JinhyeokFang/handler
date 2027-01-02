@@ -12,6 +12,7 @@ export { deliverToAgent, readyRefusal, type DeliveryMode } from "./side/deliver.
 export { createReview, folderOf, openReview, type ReviewParams } from "./side/review.js";
 export { openFile, showView } from "./side/side.js";
 export { bridge } from "./bridge.js";
+export { dashboardHead } from "./dashboard.js";
 export { ago, doing, shownStatus, STATUS_LABEL, titleOf, waited } from "./dashboard-model.js";
 export { isHeld } from "./holds.js";
 export { ICONS, iconElement } from "./icons.js";

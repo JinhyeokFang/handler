@@ -1,20 +1,16 @@
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
-import { basename, join, sep } from "node:path";
-import { describeSession, projectsRoots } from "../ext/agent.js";
-import { conversationText } from "./conversation-text.js";
+import { join } from "node:path";
+import type { ConversationHit } from "./conversation-text.js";
 import { FileIndexer, indexable, type FileRow, type Found, type IndexerMessage } from "./file-indexer.js";
 import { CHAT, CHATS_READY, MESSAGES_PER_FILE, shapeChats } from "./store.js";
+import { formatAt, formatOf, talkRoots } from "./talk-formats.js";
 
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const TAIL_BYTES = 512;
 const COMMIT_LETTERS = 8_000_000;
 const GATHER_MS = 1000;
 const HURRY_GATHER_MS = 20;
-
-function isChat(path: string): boolean {
-  return path.endsWith(".jsonl") && !path.includes(`${sep}subagents${sep}`);
-}
 
 function digest(bytes: Buffer): string {
   return createHash("sha1").update(bytes).digest("hex");
@@ -59,21 +55,21 @@ export class Indexer extends FileIndexer {
   }
 
   protected roots(): string[] {
-    return projectsRoots();
+    return talkRoots();
   }
 
   protected enters(path: string): boolean {
-    return basename(path) !== "subagents";
+    return formatAt(path)?.enters?.(path) !== false;
   }
 
   protected find(path: string): Found | null {
-    const info = isChat(path) ? statSync(path, { throwIfNoEntry: false }) : undefined;
+    const info = formatOf(path) ? statSync(path, { throwIfNoEntry: false }) : undefined;
     return info?.isFile() ? { kind: CHAT, path, size: info.size, mtime: info.mtimeMs, ino: info.ino } : null;
   }
 
   protected changed(root: string, name: string): { path: string; wait: number } | null {
     const path = join(root, name);
-    return isChat(path) ? { path, wait: Date.now() < this.hurryUntil ? HURRY_GATHER_MS : GATHER_MS } : null;
+    return formatOf(path) ? { path, wait: Date.now() < this.hurryUntil ? HURRY_GATHER_MS : GATHER_MS } : null;
   }
 
   protected dropRows(row: FileRow): void {
@@ -88,35 +84,43 @@ export class Indexer extends FileIndexer {
   }
 
   protected async read(found: Found): Promise<void> {
-    const about = await describeSession(found.path);
+    const format = formatOf(found.path)!;
+    const about = await format.about(found.path);
+    const whole = about.hidden ? [] : (format.whole?.(found.path) ?? null);
     const handle = openSync(found.path, "r");
     try {
       const { size, mtimeMs, ino } = fstatSync(handle);
       this.begin();
       let row = this.row(found.path);
       if (row && row.ino === ino && row.size === size && row.mtime === mtimeMs) return;
-      const grown = row && row.ino === ino && size >= row.read && (size > row.size || row.mtime === 0) && row.tail === tailOf(handle, row.read);
+      const grown = !whole && row && row.ino === ino && size >= row.read && (size > row.size || row.mtime === 0) && row.tail === tailOf(handle, row.read);
       if (row && !grown) {
         this.forget(row);
         row = null;
       }
       row ??= this.create({ ...found, ino });
-      const save = (read: number, whole: boolean) => {
+      const last = new Date(mtimeMs).toISOString();
+      const add = (entry: ConversationHit, start: number, length: number) => {
+        const id = row!.id * MESSAGES_PER_FILE + row!.messages++;
+        this.sql("insert into message(id, at, start, length) values(?, ?, ?, ?)").run(id, entry.at || last, start, length);
+        this.sql("insert into chat(rowid, text) values(?, ?)").run(id, indexable(entry.text));
+        this.letters += entry.text.length;
+      };
+      const save = (read: number, done: boolean) => {
         row!.read = read;
         row!.tail = tailOf(handle, read);
-        this.sql("update file set size = ?, mtime = ?, read = ?, tail = ?, messages = ?, title = ?, cwd = ? where id = ?").run(whole ? size : read, whole ? mtimeMs : 0, read, row!.tail, row!.messages, about.title || about.firstPrompt, about.cwd, row!.id);
+        this.sql("update file set size = ?, mtime = ?, read = ?, tail = ?, messages = ?, title = ?, cwd = ? where id = ?").run(done ? size : read, done ? mtimeMs : 0, read, row!.tail, row!.messages, about.title, about.cwd, row!.id);
       };
+      if (whole) {
+        whole.forEach((entry, at) => add(entry, at, 0));
+        return save(size, true);
+      }
       let read = row.read;
       for (const { start, bytes, ended } of linesOf(handle, row.read, size)) {
         const line = bytes.toString("utf8");
-        const entry = conversationText(line);
+        const entry = format.line(line);
         if (!ended && !entry) break;
-        if (entry) {
-          const id = row.id * MESSAGES_PER_FILE + row.messages++;
-          this.sql("insert into message(id, at, start, length) values(?, ?, ?, ?)").run(id, entry.at, start, bytes.length);
-          this.sql("insert into chat(rowid, text) values(?, ?)").run(id, indexable(entry.text));
-          this.letters += entry.text.length;
-        }
+        if (entry) add(entry, start, bytes.length);
         read = start + bytes.length + (ended ? 1 : 0);
         if (this.letters < COMMIT_LETTERS) continue;
         save(read, false);

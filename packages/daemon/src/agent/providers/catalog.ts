@@ -1,9 +1,11 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import { os } from "@handler/shared";
 import { agentDisplayName, type AgentUiProvider } from "@handler/shared";
+import type { AgentLink, LinkConfig, LinkHost } from "@handler/shared/agent-link";
 import type { Agent } from "../agents.js";
+import { AGENT_FILES, type AgentFiles } from "./agent-files.js";
 
 export type LinkKind = "claude" | "codex" | "pi" | "acp";
 
@@ -17,7 +19,12 @@ export interface Provider {
   login: string | null;
   install: string;
   adapter: string | null;
+  env?: Record<string, string>;
+  files?: AgentFiles;
+  connect?: (config: LinkConfig, host: LinkHost) => AgentLink;
 }
+
+const ENV: Record<string, Record<string, string>> = { muse: { MUSE_EXPERIMENTAL_ACP: "on" } };
 
 type Row = [agent: Agent, cli: string, link: LinkKind, args: string[], login: string | null, install: string, adapter?: { command: string; install: string }];
 
@@ -58,11 +65,32 @@ export const PROVIDERS: Provider[] = ROWS.map(([agent, cli, link, args, login, i
   login,
   install,
   adapter: adapter?.install ?? null,
+  env: ENV[agent],
+  files: AGENT_FILES[agent],
 }));
 
 const BY_AGENT = new Map(PROVIDERS.map((provider) => [provider.agent, provider]));
 
+const added = new Map<string, Provider>();
+const addedListeners = new Set<(agent: string) => void>();
+
+export function onProviderAdded(listener: (agent: string) => void): () => void {
+  addedListeners.add(listener);
+  return () => void addedListeners.delete(listener);
+}
+
+export function addProvider(provider: Omit<Provider, "agent" | "cli" | "adapter"> & { agent: string }): () => void {
+  const agent = provider.agent as Agent;
+  if (BY_AGENT.has(agent) || added.has(agent)) throw new Error(`agent '${agent}' is already known`);
+  const made: Provider = { ...provider, agent, cli: provider.command, adapter: null };
+  added.set(agent, made);
+  for (const listener of addedListeners) listener(agent);
+  return () => void (added.get(agent) === made && added.delete(agent));
+}
+
 export function providerOf(agent: string): Provider | null {
+  const own = added.get(agent);
+  if (own) return own;
   return BY_AGENT.get(agent as Agent) ?? null;
 }
 
@@ -81,6 +109,7 @@ function runs(path: string): boolean {
 
 export function findProgram(command: string, env: NodeJS.ProcessEnv = process.env): string | null {
   const home = env.HOME ?? homedir();
+  if (isAbsolute(command)) return runs(command) ? command : null;
   if (os.name === "windows") return os.findProgram(command, { ...env, PATH: [env.PATH, ...HOME_BINS.map((dir) => join(home, dir))].filter(Boolean).join(delimiter) });
   const dirs = [...(env.PATH ?? "").split(":").filter(Boolean), ...HOME_BINS.map((dir) => join(home, dir)), ...SHARED_BINS];
   return dirs.map((dir) => join(dir, command)).find(runs) ?? null;
@@ -92,5 +121,5 @@ export function viewOf(provider: Provider, find: (command: string) => string | n
 }
 
 export function listProviders(find: (command: string) => string | null): AgentUiProvider[] {
-  return PROVIDERS.map((provider) => ({ agent: provider.agent, name: provider.name, view: viewOf(provider, find), install: provider.install, adapter: provider.command === provider.cli ? null : provider.command }));
+  return [...PROVIDERS, ...added.values()].map((provider) => ({ agent: provider.agent, name: provider.name, view: viewOf(provider, find), install: provider.install, adapter: provider.command === provider.cli ? null : provider.command }));
 }

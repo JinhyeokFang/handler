@@ -25,12 +25,17 @@ export const AGENT_NAMES: Record<string, string> = {
   letta: "Letta Code",
 };
 
-const FORKABLE = new Set(["claude", "codex"]);
+const given = new Map<string, string>();
 
-export function canFork(agent: string | null | undefined): boolean {
-  return !agent || FORKABLE.has(agent);
+export function setGivenAgentNames(names: { id: string; name: string }[]): void {
+  given.clear();
+  for (const { id, name } of names) given.set(id, name);
+}
+
+export function agentChoices(): [string, string][] {
+  return [...Object.entries(AGENT_NAMES), ...given];
 }
 
 export function agentDisplayName(agent: string | null | undefined): string {
-  return (agent && AGENT_NAMES[agent]) || agent || AGENT_NAMES.claude!;
+  return (agent && (AGENT_NAMES[agent] ?? given.get(agent))) || agent || AGENT_NAMES.claude!;
 }

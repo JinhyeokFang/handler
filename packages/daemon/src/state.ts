@@ -53,6 +53,8 @@ export interface AgentChatState {
   model: string | null;
   effort: string | null;
   mode: string | null;
+  folders?: string[];
+  profile?: string | null;
 }
 
 export interface PaneState {

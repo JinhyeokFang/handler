@@ -14,7 +14,12 @@ const LAST_KEY = "handler.lastAgent";
 export async function loadAgents(near: string | null | undefined): Promise<AgentUiProvider[]> {
   const place = near ?? store.focusedWorkspace()?.workspace_id;
   const { providers } = (await (place ? bridgeOf(place) : bridge).request("agent.ui.providers", {})) as unknown as AgentUiProvidersResult;
-  return providers.filter(({ agent }) => agent !== "claude").sort((a, b) => RANK[a.view] - RANK[b.view]);
+  return providers.sort((a, b) => RANK[a.view] - RANK[b.view]);
+}
+
+export function defaultAgent(workspaceId?: string | null): string {
+  const team = workspaceId ? store.workspace(workspaceId) : store.focusedWorkspace();
+  return team?.settings?.agent ?? store.config.agents.default;
 }
 
 export function lastAgent(): string | null {
@@ -62,7 +67,7 @@ export function showInstallGuide({ agent, install }: Pick<AgentUiProvider, "agen
   guide.focus();
 }
 
-export function chooseAgent(title: string, near?: string): Promise<AgentUiProvider | null> {
+export function chooseAgent(title: string, near?: string, skipped: string | null = null): Promise<AgentUiProvider | null> {
   layerOfKind("agents")?.close();
   return new Promise((resolve) => {
     let all: AgentUiProvider[] = [];
@@ -117,7 +122,7 @@ export function chooseAgent(title: string, near?: string): Promise<AgentUiProvid
     search.focus();
     loadAgents(near).then(
       (agents) => {
-        all = agents;
+        all = agents.filter(({ agent }) => agent !== skipped);
         filter();
       },
       (error: Error) => patch(list, [h("div", { class: "task-empty" }, error.message)]),
@@ -130,6 +135,6 @@ export async function openAgent(agent: string, params: Record<string, unknown>):
   const provider = (await loadAgents(near)).find((item) => item.agent === agent);
   if (!provider) return;
   if (provider.view === "missing") return showInstallGuide(provider);
-  rememberAgent(agent);
+  if (agent !== defaultAgent(store.pane(near)?.workspace_id ?? near)) rememberAgent(agent);
   await bridge.request("agent.ui.open", { agent, focus: true, ...params });
 }

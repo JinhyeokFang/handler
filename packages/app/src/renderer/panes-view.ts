@@ -6,15 +6,17 @@ import { backTarget } from "./side/tab.js";
 import { pickSessionFolder } from "./folders.js";
 import type { LayoutNode, PaneInfo, PaneKind, SessionSnapshot, TabLayoutEvent } from "@handler/shared";
 import type { CopyStatus } from "./copymode.js";
-import { closePane, focusPane, renamePane, split, toFileTab, toSide, zoom } from "./actions.js";
+import { closePane, focusPane, newWorkspace, renamePane, split, toFileTab, toSide, zoom } from "./actions.js";
 import { bridge } from "./bridge.js";
 import { bridgeOf, machineOf } from "./far-panes.js";
 import { focusedBrowser } from "./browser-view.js";
-import { canClonePane, isClaudePane, openCloneDialog } from "./clone.js";
+import { canCloneFrom, canClonePane, canMovePane, openCloneDialog } from "./clone.js";
 import { contextMenu, focusLeft, h, type MenuItem } from "./layers.js";
 import { createPaneRenderer, type PaneRenderer } from "./panes/registry.js";
 import { keyText, prefixRhsLabel } from "./keys.js";
 import { patch } from "./patch.js";
+import { hasPart, livePart, part, steadyPart } from "./parts.js";
+import { mountedElsewhere, placeholderFor } from "./pane-mounts.js";
 import { pluginTextMenuItems } from "./plugin-host.js";
 import { store } from "./store.js";
 import { evenTiles, groupOf, joinPlan, roomNeeded, setRoom, setTileRatio, shapeOf, shownTabs, shownTile, sideAt, swapPlan, tabsIn, type Side, type Tile } from "./tab-pairs.js";
@@ -99,8 +101,8 @@ function paneMenu(paneId: string, x: number, y: number, messageUuid: string | nu
   }
   if (info?.kind === "agent") {
     if (canClonePane(paneId)) items.push({ label: tr("window.duplicate_session_2"), action: () => openCloneDialog({ paneId }) });
-    if (isClaudePane(paneId)) items.push({ label: tr("window.change_session_folder"), action: () => void pickSessionFolder(paneId) });
-    if (messageUuid && isClaudePane(paneId)) items.push({ label: tr("window.duplicate_from_here_2"), action: () => openCloneDialog({ paneId, messageUuid }) });
+    if (canMovePane(paneId)) items.push({ label: tr("window.change_session_folder"), action: () => void pickSessionFolder(paneId) });
+    if (messageUuid && canCloneFrom(paneId)) items.push({ label: tr("window.duplicate_from_here_2"), action: () => openCloneDialog({ paneId, messageUuid }) });
   }
   if (backTarget(store.snapshot, paneId)) items.push({ label: tr("window.move_to_the_side_panel"), action: () => toSide(paneId) });
   const passthrough = rightClickPassthrough.has(paneId);
@@ -189,7 +191,7 @@ function buildNode(node: LayoutNode, layout: TabLayoutEvent, path: string, mount
     const header = h("div", { class: "pane-title" }, h("span", { class: "pane-title-name" }), h("span", { class: "pane-title-place" }));
     fillHeader(header, paneId);
     header.addEventListener("mousedown", (event) => startPaneDrag(event, paneId));
-    pane.append(header);
+    pane.append(titlePart(header, paneId));
   }
   const body = h("div", { class: "pane-body" });
   if (info?.restore_error) {
@@ -199,15 +201,18 @@ function buildNode(node: LayoutNode, layout: TabLayoutEvent, path: string, mount
   } else {
     const renderer = rendererFor(paneId, info?.kind);
     if (info && renderer.update) renderer.update(info);
-    body.appendChild(renderer.element);
-    mounted.push(renderer);
+    if (mountedElsewhere(paneId)) body.appendChild(placeholderFor(paneId));
+    else {
+      body.appendChild(renderer.element);
+      mounted.push(renderer);
+    }
   }
   pane.append(body);
   pane.addEventListener("mousedown", () => {
     if (pressed || paneId !== store.focusedPaneId()) requestFocus(paneId);
   });
   pane.addEventListener("contextmenu", (event) => {
-    if (!store.config.ui.mouse_capture) return;
+    if (event.defaultPrevented || !store.config.ui.mouse_capture) return;
     event.preventDefault();
     const target = event.target as HTMLElement;
     paneMenu(paneId, event.clientX, event.clientY, target.closest<HTMLElement>("[data-fork-uuid]")?.dataset.forkUuid ?? null, target.closest<HTMLElement>(".side-console")?.dataset.paneId ?? paneId, target.closest<HTMLElement>("[data-path]"));
@@ -355,12 +360,20 @@ function fillHeader(header: HTMLElement, paneId: string): void {
     if (part.textContent !== text) part.textContent = text;
   }
   header.classList.toggle("has-branch", !!branch);
+  header.classList.toggle("nameless", !name && !place);
+}
+
+function titlePart(header: HTMLElement, paneId: string): HTMLElement {
+  const text = (selector: string) => header.querySelector(selector)?.textContent ?? "";
+  return part("pane.title", paneId, header, () => ({ paneId, title: text(".pane-title-name"), place: text(".pane-title-place") }));
 }
 
 export function updatePaneHeaders(): void {
   for (const header of area?.querySelectorAll<HTMLElement>(".pane-title") ?? []) {
     const paneId = header.closest<HTMLElement>(".pane")?.dataset.paneId;
-    if (paneId) fillHeader(header, paneId);
+    if (!paneId) continue;
+    fillHeader(header, paneId);
+    if (hasPart("pane.title")) titlePart(header, paneId);
   }
 }
 
@@ -470,25 +483,27 @@ function mountedInPlace(ids: string[]): boolean {
   if (ids.length !== lastElements.size) return false;
   return ids.every((paneId) => {
     const element = renderers.get(paneId)?.element;
+    if (mountedElsewhere(paneId)) return !!area.querySelector(`.pane[data-pane-id="${paneId}"] .pane-elsewhere`);
     return !!element && element === lastElements.get(paneId) && area.contains(element);
   });
 }
 
 function parkRenderers(): void {
   for (const renderer of renderers.values()) {
-    if (renderer.element.parentElement === holder || renderer.element.closest(".popup-frame, .side-console")) continue;
+    if (renderer.element.parentElement === holder || renderer.element.closest(".popup-frame, .side-console, .pane-mount")) continue;
     holder.appendChild(renderer.element);
   }
 }
 
 function tellShown(): void {
-  for (const renderer of renderers.values()) renderer.shown?.(store.screen === null && area.contains(renderer.element));
+  for (const renderer of renderers.values()) renderer.shown?.((store.screen === null && area.contains(renderer.element)) || renderer.element.closest(".pane-mount") !== null);
 }
 
 export function renderPanes(force = false): void {
   if (!store.snapshot || !store.configPayload) return;
   paintPanes(force);
   tellShown();
+  steadyPart("panes", "", area.parentElement!, () => ({ tabId: store.focusedTab()?.tab_id ?? null }));
 }
 
 window.addEventListener("handler:keep-panes", (event) => {
@@ -502,7 +517,9 @@ function paintPanes(force: boolean): void {
   const shown = shownTile();
   if (!layout || !shown) {
     parkRenderers();
-    area.replaceChildren();
+    const start = hasPart("start") ? livePart("start", "", h("div", { class: "pane-start" }), () => ({ newTeam: newWorkspace })) : null;
+    if (!start) area.replaceChildren();
+    else if (area.firstChild !== start) area.replaceChildren(start);
     lastSignature = "";
     lastElements.clear();
     renderModeBar();
@@ -551,8 +568,15 @@ function paintPanes(force: boolean): void {
   renderModeBar();
 }
 
+function usingPlugin(paneId: string): boolean {
+  const active = document.activeElement;
+  const mount = active?.closest<HTMLElement>(".pane-mount");
+  if (mount) return mount.dataset.paneId === paneId || mount.closest(".mirror-stage") !== null;
+  return !!active?.matches("input, textarea, select, [contenteditable]") && !active.closest("#panes") && active.closest("[data-part-view]") !== null;
+}
+
 function focusIfAway(paneId: string): void {
-  if (store.screen || focusedBrowser()) return;
+  if (store.screen || focusedBrowser() || usingPlugin(paneId)) return;
   if ((store.mode !== "terminal" && document.activeElement === document.body) || modeBar.contains(document.activeElement)) return;
   const focused = renderers.get(paneId);
   if (focused && !focused.holdsFocus?.() && !focused.element.contains(document.activeElement) && !document.querySelector(".layer-backdrop, .context-menu")) focused.focus();
@@ -567,13 +591,18 @@ export function focusCurrentPane(): void {
 
 export function renderModeBar(copyStatus?: CopyStatus): void {
   if (!modeBar || !store.keymap) return;
+  drawModeBar(copyStatus);
+  steadyPart("mode-bar", "", modeBar, () => ({ mode: store.mode }));
+}
+
+function drawModeBar(copyStatus?: CopyStatus): void {
   const mode = store.mode;
   if (mode === "terminal") {
     modeBar.classList.add("hidden");
     modeBar.replaceChildren();
     return;
   }
-  const km = store.keymap;
+  const km = store.keymap!;
   const name = (text: string, extra = "") => h("span", { class: `mode-name${extra}` }, text);
   const hint = (keys: string, label: string) => h("span", { class: "mode-hint" }, h("kbd", {}, keys), h("span", {}, label));
   const parts: HTMLElement[] = [];

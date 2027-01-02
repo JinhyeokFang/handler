@@ -1,0 +1,28 @@
+body:has(> .safe-bar) {
+  display: flex;
+  flex-direction: column;
+}
+
+body:has(> .safe-bar) > #app {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+.safe-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hd-space-6) var(--hd-space-10);
+  padding: var(--hd-space-8) var(--hd-space-16);
+  border-top: var(--hd-line-hair) solid var(--hd-separator);
+  background: var(--hd-bg-elevated);
+  color: var(--hd-text);
+  font-size: var(--hd-text-13);
+  word-break: keep-all;
+}
+
+.safe-bar button {
+  flex: none;
+}

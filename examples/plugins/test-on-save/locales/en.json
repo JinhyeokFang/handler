@@ -1,0 +1,15 @@
+{
+  "title": "Tests on save",
+  "prompt": "Command to run when a file in {folder} changes",
+  "watch": "Watch",
+  "waiting": "Waiting",
+  "running": "Running tests…",
+  "passed": "Tests pass",
+  "failed": "Tests fail",
+  "all_pass": "Tests pass",
+  "failing": "Tests fail in {names}",
+  "run": "Run now",
+  "stop": "Stop",
+  "no_output": "The command printed nothing.",
+  "empty": "Open a terminal in your project and run “Test on save: watch this folder” from search."
+}

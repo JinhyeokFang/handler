@@ -1,3 +1,4 @@
+import type { MachineState } from "@handler/shared";
 import { tr } from "@handler/shared/i18n";
 import { resolveRows, type ResolvedToken } from "@handler/shared/sidebar-rows";
 import type { ShownStatus } from "@handler/shared/status";
@@ -8,12 +9,14 @@ import type { Theme } from "../theme.js";
 import { cut, textWidth } from "../width.js";
 import { paneGist, statusColor, statusMark, statusText } from "./marks.js";
 
-export type SidebarHit = { kind: "workspace"; id: string } | { kind: "agent"; id: string } | { kind: "new" } | { kind: "menu" };
+export type SidebarHit = { kind: "workspace"; id: string } | { kind: "agent"; id: string } | { kind: "machine"; id: string } | { kind: "new" } | { kind: "menu" };
 
 export interface SidebarState {
   chosen: string | null;
   scroll: { spaces: number; agents: number };
   git: Map<string, { branch: string | null; status: string | null }>;
+  machines: MachineState[];
+  folded: Set<string>;
 }
 
 interface Entry {
@@ -24,16 +27,16 @@ interface Entry {
   number: string;
 }
 
-type Row = { text: string; color: Color; attrs: number; flex: boolean; gap: string }[];
+type Row = { text: string; color: Color; attrs: number; flex: boolean; keep?: number; gap: string }[];
 
-function tokenRow(tokens: ResolvedToken[], status: ShownStatus, theme: Theme, symbols: boolean, strong: boolean): Row {
+function tokenRow(tokens: ResolvedToken[], status: ShownStatus, theme: Theme, symbols: boolean, strong: boolean, faded: boolean): Row {
   return tokens.map((token, index) => {
     const before = tokens[index - 1]?.kind;
     const gap = index === 0 ? "" : before === "state_icon" || token.kind === "git_status" || token.kind === "branch" ? " " : " · ";
     const icon = token.kind === "state_icon";
     const own = icon || token.kind === "state_text" ? theme.color(statusColor(status)) : theme.color(token.kind === "workspace" || token.kind === "agent" ? "text" : token.kind === "git_status" ? "accent" : "overlay1");
     const attrs = ((token.bold ?? (strong && token.kind === "workspace")) ? BOLD : 0) | (token.dim ? DIM : 0);
-    return { text: icon ? statusMark(status, symbols) : token.text.replace(/\s+/g, " "), color: token.fg ? rgb(longHex(token.fg)) : own, attrs, flex: !icon && token.kind !== "state_text" && token.kind !== "git_status", gap };
+    return { text: icon ? statusMark(status, symbols) : token.text.replace(/\s+/g, " "), color: faded ? theme.color("overlay0") : token.fg ? rgb(longHex(token.fg)) : own, attrs, flex: !icon && token.kind !== "state_text" && token.kind !== "git_status", keep: ["workspace", "machine"].indexOf(token.kind) + 1, gap };
   });
 }
 
@@ -45,8 +48,9 @@ function drawRow(grid: Grid, x: number, y: number, row: Row, width: number, fill
   const sizes = row.map(({ text }) => textWidth(text));
   const gaps = row.reduce((sum, { gap }) => sum + textWidth(gap), 0);
   while (sizes.reduce((sum, size) => sum + size, gaps) > width) {
-    const widest = row.reduce((best, { flex }, index) => (flex && sizes[index]! > (sizes[best] ?? 0) ? index : best), -1);
-    if (widest < 0 || sizes[widest]! <= 2) break;
+    const widestOf = (rank: number) => row.reduce((best, { flex, keep = 0 }, index) => (flex && keep === rank && sizes[index]! > Math.max(2, sizes[best] ?? 0) ? index : best), -1);
+    const widest = [0, 1, 2].map(widestOf).find((index) => index >= 0);
+    if (widest === undefined) break;
     sizes[widest]! -= 1;
   }
   let at = x;
@@ -56,12 +60,47 @@ function drawRow(grid: Grid, x: number, y: number, row: Row, width: number, fill
   });
 }
 
+export function machineText(machine: MachineState): string {
+  switch (machine.status) {
+    case "reachable":
+      return "";
+    case "checking":
+      return tr("window.checking");
+    case "reconnecting":
+      return tr("window.connecting_again");
+    case "auth required":
+      return tr("window.sign_in_required");
+    default:
+      return tr("window.error");
+  }
+}
+
+export const machineNote = (machine: MachineState): string => (machine.status === "reconnecting" ? tr("tui.machine_away") : machineText(machine));
+
+function machineEntry(machine: MachineState, theme: Theme, folded: boolean): Entry {
+  const state = machineNote(machine);
+  const row: Row = [
+    { text: folded ? "▸" : "▾", color: theme.color("overlay1"), attrs: 0, flex: false, gap: "" },
+    { text: machine.label.replace(/\s+/g, " "), color: theme.color(state ? "overlay1" : "subtext0"), attrs: BOLD, flex: true, gap: " " },
+    ...(state ? [{ text: state, color: theme.color(machine.status === "checking" || machine.status === "reconnecting" ? "yellow" : "red"), attrs: 0, flex: true, gap: " " }] : []),
+  ];
+  return { hit: { kind: "machine", id: machine.place }, rows: [row], here: false, chosen: false, number: "" };
+}
+
 function spaceEntries(store: Store, theme: Theme, state: SidebarState): Entry[] {
   const symbols = store.config.ui.status_indicators === "symbols";
-  return store.workspaces().map((space, index) => {
+  const waiting = new Map(state.machines.map((machine) => [machine.place, machine]));
+  const entries = store.workspaces().flatMap((space, index): Entry[] => {
     const status = space.agent_limit ? "limit" : space.agent_status;
     const git = state.git.get(space.workspace_id);
     const here = space.workspace_id === store.view?.workspaceId;
+    const chosen = space.workspace_id === state.chosen;
+    const place = space.machine?.id ?? "";
+    const machine = waiting.get(place);
+    waiting.delete(place);
+    const heading = machine ? [machineEntry(machine, theme, state.folded.has(place))] : [];
+    if (state.folded.has(place) && !here && !chosen) return heading;
+    const faded = space.machine?.online === false;
     const rows = resolveRows(store.config.ui.sidebar.spaces.rows, (name) => {
       switch (name) {
         case "state_text":
@@ -75,10 +114,11 @@ function spaceEntries(store: Store, theme: Theme, state: SidebarState): Entry[] 
         default:
           return name.startsWith("$") ? (space.tokens?.[name.slice(1)] ?? null) : null;
       }
-    }).map((row) => tokenRow(row, status, theme, symbols, here));
-    if (space.work_line) rows.push([{ text: space.work_line.replace(/\s+/g, " "), color: theme.color("overlay1"), attrs: 0, flex: true, gap: "" }]);
-    return { hit: { kind: "workspace", id: space.workspace_id }, rows, here, chosen: space.workspace_id === state.chosen, number: index < 9 ? String(index + 1) : "" };
+    }).map((row) => tokenRow(row, status, theme, symbols, here, faded));
+    if (space.work_line) rows.push([{ text: space.work_line.replace(/\s+/g, " "), color: theme.color(faded ? "overlay0" : "overlay1"), attrs: 0, flex: true, gap: "" }]);
+    return [...heading, { hit: { kind: "workspace", id: space.workspace_id }, rows, here, chosen, number: index < 9 ? String(index + 1) : "" }];
   });
+  return [...entries, ...[...waiting.values()].map((machine) => machineEntry(machine, theme, state.folded.has(machine.place)))];
 }
 
 function agentEntries(store: Store, theme: Theme): Entry[] {
@@ -93,6 +133,8 @@ function agentEntries(store: Store, theme: Theme): Entry[] {
       switch (name) {
         case "state_text":
           return pane.state_labels?.[pane.agent_status] ?? statusText(status);
+        case "machine":
+          return workspace.machine?.label ?? null;
         case "workspace":
           return workspace.label;
         case "tab":
@@ -108,7 +150,7 @@ function agentEntries(store: Store, theme: Theme): Entry[] {
         default:
           return name.startsWith("$") ? (pane.tokens?.[name.slice(1)] ?? null) : null;
       }
-    }).map((row) => tokenRow(row, status, theme, symbols, here));
+    }).map((row) => tokenRow(row, status, theme, symbols, here, workspace.machine?.online === false));
     return { hit: { kind: "agent", id: pane.pane_id }, rows, here, chosen: false, number: "" };
   });
 }
@@ -181,17 +223,25 @@ export function drawSidebar(grid: Grid, area: Rect, store: Store, theme: Theme, 
   return hits;
 }
 
-export function drawThinSidebar(grid: Grid, area: Rect, store: Store, theme: Theme): { rect: Rect; hit: SidebarHit }[] {
+export function drawThinSidebar(grid: Grid, area: Rect, store: Store, theme: Theme, state: SidebarState): { rect: Rect; hit: SidebarHit }[] {
   const symbols = store.config.ui.status_indicators === "symbols";
   grid.fill(area, theme.text);
   grid.fill({ x: area.x + area.width - 1, y: area.y, width: 1, height: area.height }, theme.on("surface1"), "│");
-  return store.workspaces().slice(0, area.height).map((space, index) => {
-    const rect = { x: area.x, y: area.y + index, width: area.width - 1, height: 1 };
-    const here = space.workspace_id === store.view?.workspaceId;
-    if (here) grid.fill(rect, theme.on("text", theme.color("active_row_bg")));
-    const status = space.agent_limit ? "limit" : space.agent_status;
-    grid.put(area.x, rect.y, String(index + 1), theme.on("overlay1", here ? theme.color("active_row_bg") : undefined));
-    grid.put(area.x + 2, rect.y, statusMark(status, symbols), theme.on(statusColor(status), here ? theme.color("active_row_bg") : undefined));
-    return { rect, hit: { kind: "workspace", id: space.workspace_id } };
+  const spaces = new Map(store.workspaces().map((space, index) => [space.workspace_id, { space, number: index + 1 }]));
+  const machines = new Map(state.machines.map((machine) => [machine.place, machine]));
+  return spaceEntries(store, theme, state).slice(0, area.height).map(({ hit, here }, row) => {
+    const rect = { x: area.x, y: area.y + row, width: area.width - 1, height: 1 };
+    const fill = here ? theme.color("active_row_bg") : undefined;
+    if (here) grid.fill(rect, theme.on("text", fill));
+    if (hit.kind === "machine") {
+      const machine = machines.get(hit.id)!;
+      grid.put(area.x, rect.y, `${state.folded.has(hit.id) ? "▸" : "▾"}${machine.label}`, theme.on(machineText(machine) ? "red" : "overlay1"), rect.width);
+    } else if (hit.kind === "workspace") {
+      const { space, number } = spaces.get(hit.id)!;
+      const status = space.agent_limit ? "limit" : space.agent_status;
+      grid.put(area.x, rect.y, String(number), theme.on("overlay1", fill));
+      grid.put(area.x + 2, rect.y, statusMark(status, symbols), theme.on(space.machine?.online === false ? "overlay0" : statusColor(status), fill));
+    }
+    return { rect, hit };
   });
 }

@@ -1,0 +1,17 @@
+{
+  "title": "Color lab",
+  "color": "Base color",
+  "random": "Surprise me",
+  "copy_css": "Copy as CSS",
+  "copy_one": "Click to copy",
+  "copied": "Copied",
+  "note": "Contrast with white and black text. AA needs 4.5 and AAA needs 7. From 3 up, only large text is readable enough.",
+  "grade.AAA": "AAA",
+  "grade.AA": "AA",
+  "grade.large": "Large text only",
+  "grade.low": "Too low",
+  "open_color": "Open {color} in Color lab",
+  "sample_title": "Your palette at work",
+  "sample_text": "Backgrounds, borders, text, and buttons, all from the ten steps above.",
+  "sample_button": "Save changes"
+}

@@ -9,13 +9,14 @@ import type { IndexerOrder } from "./indexer-main.js";
 import { IndexRunner } from "./index-runner.js";
 import type { ChatAnswer, ChatQuery } from "./searcher.js";
 import type { SearcherData, SearchTalk } from "./searcher-main.js";
+import { StoreReader } from "./store-reader.js";
 import { chatsKept, searchIndexPath } from "./store.js";
 
 const YOUNG_MB = 8;
 const SEARCHING_MS = 30_000;
 const JUST_ENDED_MS = 3000;
 
-export function entryPath(name: "indexer" | "searcher"): string {
+export function entryPath(name: "indexer" | "searcher" | "stores"): string {
   const here = dirname(fileURLToPath(import.meta.url));
   const bundled = join(here, `search-${name}.js`);
   return existsSync(bundled) ? bundled : join(here, `${name}-main.js`);
@@ -34,6 +35,8 @@ class SearchIndex {
     warm: () => undefined,
   });
 
+  readonly stores = new StoreReader(() => entryPath("stores"));
+
   constructor() {
     onTalkPatterns(() => {
       const talk = allTalkPatterns();
@@ -48,6 +51,7 @@ class SearchIndex {
 
   close(): void {
     this.runner.close();
+    this.stores.close();
   }
 
   progress(): number | null {

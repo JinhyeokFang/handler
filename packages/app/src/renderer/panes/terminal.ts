@@ -10,7 +10,8 @@ import "./terminal.css";
 import type { OptionAsAlt } from "@handler/shared";
 import type { HandlerBridge } from "../bridge.js";
 import type { PaneRenderer } from "./registry.js";
-import { HOST_TERMINAL, terminalTheme } from "../theme.js";
+import type { ThemeTerminal } from "@handler/shared/theme-file";
+import { HOST_TERMINAL, setTerminalColors, terminalTheme } from "../theme.js";
 import { loadBuffer, type Font } from "font-ligatures";
 import { scrollbackLines } from "@handler/shared/scrollback";
 import { createTerminalCommands, type TerminalCommands } from "./terminal-commands.js";
@@ -223,24 +224,49 @@ function applyFont(term: Terminal): void {
   term.options.letterSpacing = font.letterSpacing;
 }
 
-export function setTerminalFont(ui: { font_family: string; font_size: number; font_weight: string; font_weight_bold: string; line_height: number; letter_spacing: number; font_ligatures: boolean }): boolean {
+function cursorState(term: Terminal): { isCursorInitialized: boolean } {
+  return (term as unknown as { _core: { coreService: { isCursorInitialized: boolean } } })._core.coreService;
+}
+
+type FontSettings = { font_family: string; font_size: number; font_weight: string; font_weight_bold: string; line_height: number; letter_spacing: number; font_ligatures: boolean };
+
+let fontSettings: FontSettings | null = null;
+let fontLook: Pick<ThemeTerminal, "font" | "size" | "line_height"> = {};
+
+export function setTerminalFont(ui: FontSettings): boolean {
+  fontSettings = ui;
+  return arrangeFont(false);
+}
+
+function arrangeFont(again: boolean): boolean {
+  const ui = fontSettings;
+  if (!ui) return false;
+  const spare = fontLook.font ? `${fontLook.font}, ${HOST_TERMINAL.fontFamily}` : HOST_TERMINAL.fontFamily;
   const next: TerminalFont = {
-    family: ui.font_family ? `'${ui.font_family.replace(/'/g, "")}', ${HOST_TERMINAL.fontFamily}` : HOST_TERMINAL.fontFamily,
-    size: ui.font_size,
+    family: ui.font_family ? `'${ui.font_family.replace(/'/g, "")}', ${spare}` : spare,
+    size: ui.font_size === HOST_TERMINAL.fontSize ? (fontLook.size ?? ui.font_size) : ui.font_size,
     weight: ui.font_weight,
     weightBold: ui.font_weight_bold,
-    lineHeight: ui.line_height,
+    lineHeight: ui.line_height === 1 ? (fontLook.line_height ?? 1) : ui.line_height,
     letterSpacing: ui.letter_spacing,
     ligatures: ui.font_ligatures,
   };
-  if (JSON.stringify(next) === JSON.stringify(font)) return false;
+  if (!again && JSON.stringify(next) === JSON.stringify(font)) return false;
   font = next;
   measured = null;
   for (const term of terminals.values()) {
+    if (again) term.options.fontFamily = HOST_TERMINAL.fontFamily;
     applyFont(term);
     syncLigatures(term);
   }
   return true;
+}
+
+export function setTerminalLook(look: ThemeTerminal | null, ansi: string[] | null, found: [string, string] | null, again = false): void {
+  setTerminalColors(look, ansi, found);
+  fontLook = { font: look?.font, size: look?.size, line_height: look?.line_height };
+  for (const term of terminals.values()) term.options.theme = terminalTheme();
+  arrangeFont(again);
 }
 
 export function measureCell(): { width: number; height: number } {
@@ -363,8 +389,9 @@ export function createTerminalRenderer(paneId: string, bridge: HandlerBridge): P
     bridge.notify("pane.set_size", { pane_id: paneId, cols, rows, ...pixels });
   };
 
+  let over = false;
   const fitNow = () => {
-    if (!opened) return;
+    if (!opened || over) return;
     if (element.clientWidth === 0 || element.clientHeight === 0) return sendSize({ cols: 0, rows: 0 });
     const dims = fit.proposeDimensions();
     if (dims && Number.isFinite(dims.cols) && Number.isFinite(dims.rows)) wanted = { cols: Math.max(2, dims.cols), rows: Math.max(1, dims.rows) };
@@ -598,10 +625,12 @@ export function createTerminalRenderer(paneId: string, bridge: HandlerBridge): P
     saveView() {
       const place = takePlace(term);
       const open = opened ? find.save() : (laterFind?.find ?? null);
-      return open ? { offset: 0, ...place, find: open } : place;
+      const cursor = cursorState(term).isCursorInitialized;
+      return open || cursor ? { offset: 0, ...place, find: open, cursor } : place;
     },
     restoreView(saved) {
       const place = saved as SavedPlace | null;
+      if (place?.cursor) cursorState(term).isCursorInitialized = true;
       void firstScreen.then(() =>
         term.write("", () => {
           returnTo(place);
@@ -618,6 +647,7 @@ export function createTerminalRenderer(paneId: string, bridge: HandlerBridge): P
       else write(data);
     },
     layout() {
+      if (over) return;
       if (!opened && element.isConnected) {
         term.open(element);
         openedTerms.add(term);
@@ -651,6 +681,7 @@ export function createTerminalRenderer(paneId: string, bridge: HandlerBridge): P
       return term.hasSelection() ? term.getSelection() : null;
     },
     dispose() {
+      over = true;
       observer.disconnect();
       cancelAnimationFrame(frame);
       clearTimeout(scrollTimer);

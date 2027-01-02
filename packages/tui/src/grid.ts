@@ -1,3 +1,4 @@
+import type { PicturePlace } from "./pictures/picture.js";
 import { sgr, type Depth } from "./style.js";
 import { clusters, cut, drawable, risky, textWidth } from "./width.js";
 
@@ -21,6 +22,8 @@ export function inside(rect: Rect, x: number, y: number): boolean {
 export class Grid {
   readonly text: string[];
   readonly styles: Uint32Array;
+  readonly pictures: PicturePlace[] = [];
+  marks: Uint16Array | null = null;
   cursor: Cursor | null = null;
 
   constructor(
@@ -39,6 +42,7 @@ export class Grid {
     if (x + width < this.cols && this.text[after] === "") this.text[after] = " ";
     this.text[at] = text;
     this.styles[at] = style;
+    this.marks?.fill(0, at, at + width);
     if (width === 2) {
       this.text[at + 1] = "";
       this.styles[at + 1] = style;
@@ -58,6 +62,17 @@ export class Grid {
 
   fill({ x, y, width, height }: Rect, style: number, char = " "): void {
     for (let row = Math.max(0, y); row < Math.min(this.rows, y + height); row += 1) for (let col = Math.max(0, x); col < Math.min(this.cols, x + width); col += 1) this.set(col, row, char, 1, style);
+  }
+
+  mark(place: PicturePlace, x: number, y: number): void {
+    if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
+    if (this.pictures.at(-1) !== place) this.pictures.push(place);
+    this.marks ??= new Uint16Array(this.cols * this.rows);
+    this.marks[y * this.cols + x] = this.pictures.length;
+  }
+
+  picture(place: PicturePlace, clip: Rect): void {
+    for (let y = Math.max(clip.y, place.y); y < Math.min(clip.y + clip.height, place.y + place.rows); y += 1) for (let x = Math.max(clip.x, place.x); x < Math.min(clip.x + clip.width, place.x + place.columns); x += 1) this.mark(place, x, y);
   }
 
   restyle({ x, y, width, height }: Rect, change: (style: number) => number): void {
@@ -88,7 +103,8 @@ export function drawChanges(before: Grid | null, now: Grid, depth: Depth): strin
   for (let y = 0; y < rows; y += 1) {
     const start = y * cols;
     let blankFrom = cols;
-    while (blankFrom > 0 && now.text[start + blankFrom - 1] === " " && now.styles[start + blankFrom - 1] === 0) blankFrom -= 1;
+    const covered = now.marks?.subarray(start, start + cols).some((mark) => mark > 0);
+    while (!covered && blankFrom > 0 && now.text[start + blankFrom - 1] === " " && now.styles[start + blankFrom - 1] === 0) blankFrom -= 1;
     const changed = (x: number) => (fresh ? now.text[start + x] !== " " || now.styles[start + x] !== 0 : now.text[start + x] !== before.text[start + x] || now.styles[start + x] !== before.styles[start + x]);
     for (let x = 0; x < cols; x += 1) {
       if (!changed(x)) continue;

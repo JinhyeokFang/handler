@@ -9,7 +9,7 @@
   background: var(--hd-bg);
   color: var(--hd-text);
   font-family: var(--hd-font);
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   line-height: 1.45;
   outline: none;
   -webkit-font-smoothing: antialiased;
@@ -19,10 +19,10 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 4px 10px;
-  border-bottom: 0.5px solid var(--hd-separator);
+  gap: var(--hd-space-8);
+  min-height: var(--hd-height-38);
+  padding: var(--hd-space-4) var(--hd-space-10);
+  border-bottom: var(--hd-line-hair) solid var(--hd-separator);
 }
 
 .pl-subtitle {
@@ -37,23 +37,23 @@
 .pl-buttons {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--hd-space-4);
 }
 
 .pl-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 12px;
+  gap: var(--hd-space-4);
+  height: var(--hd-height-28);
+  padding: 0 var(--hd-space-12);
   border: none;
   border-radius: var(--hd-radius);
   background: var(--hd-bg-control);
   color: var(--hd-text);
-  font: 500 13px var(--hd-font);
+  font: var(--hd-weight-medium) var(--hd-text-13) var(--hd-font);
   white-space: nowrap;
-  cursor: default;
+  cursor: var(--hd-cursor-default);
 }
 
 .pl-button:hover:not(:disabled) {
@@ -80,11 +80,11 @@
 
 .pl-notice {
   flex: none;
-  padding: 4px 12px;
-  border-bottom: 0.5px solid var(--hd-separator);
+  padding: var(--hd-space-4) var(--hd-space-12);
+  border-bottom: var(--hd-line-hair) solid var(--hd-separator);
   background: color-mix(in srgb, var(--hd-yellow) 14%, var(--hd-bg));
   color: var(--hd-text);
-  font-size: 12px;
+  font-size: var(--hd-text-12);
 }
 
 .pl-notice:empty {
@@ -101,11 +101,11 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-top: 0.5px solid var(--hd-separator);
+  gap: var(--hd-space-8);
+  padding: var(--hd-space-6) var(--hd-space-12);
+  border-top: var(--hd-line-hair) solid var(--hd-separator);
   color: var(--hd-text-secondary);
-  font-size: 12px;
+  font-size: var(--hd-text-12);
 }
 
 .pl-toolbar[hidden],
@@ -116,10 +116,10 @@
 
 .pl-pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--hd-space-10) var(--hd-space-12);
   white-space: pre-wrap;
   word-break: break-all;
-  font: 12px/1.5 var(--hd-font-mono);
+  font: var(--hd-text-12)/1.5 var(--hd-font-mono);
 }
 
 .pl-image {
@@ -134,17 +134,17 @@
 }
 
 .pl-body > .pl-image {
-  cursor: zoom-in;
+  cursor: var(--hd-cursor-zoom-in);
 }
 
 .pl-body > .pl-image.actual {
   max-width: none;
   max-height: none;
-  cursor: zoom-out;
+  cursor: var(--hd-cursor-zoom-out);
 }
 
 .pl-empty {
-  padding: 40px 20px;
+  padding: var(--hd-space-40) var(--hd-space-20);
   color: var(--hd-text-secondary);
   text-align: center;
 }
@@ -152,12 +152,12 @@
 .pl-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  margin: 0 6px;
-  padding: 3px 8px;
+  gap: var(--hd-space-8);
+  min-height: var(--hd-height-28);
+  margin: 0 var(--hd-space-6);
+  padding: var(--hd-space-3) var(--hd-space-8);
   border-radius: var(--hd-radius);
-  cursor: default;
+  cursor: var(--hd-cursor-default);
 }
 
 .pl-row.selected {
@@ -167,7 +167,7 @@
 .pl-row .pl-main {
   flex: none;
   max-width: 45%;
-  font-weight: 500;
+  font-weight: var(--hd-weight-medium);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -185,5 +185,5 @@
 .pl-row .pl-tag {
   flex: none;
   color: var(--hd-text-secondary);
-  font-size: 12px;
+  font-size: var(--hd-text-12);
 }

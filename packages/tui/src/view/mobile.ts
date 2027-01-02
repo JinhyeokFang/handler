@@ -1,8 +1,10 @@
+import type { MachineState } from "@handler/shared";
 import { tr } from "@handler/shared/i18n";
 import type { Grid, Rect } from "../grid.js";
 import { panesOf, type Store } from "../store.js";
 import type { Theme } from "../theme.js";
 import { cut, textWidth } from "../width.js";
+import { machineNote } from "./sidebar.js";
 import { paneGist, statusColor, statusMark, statusText } from "./marks.js";
 
 export interface MobileRow {
@@ -19,9 +21,10 @@ export interface MobileActions {
   newTab(): void;
   newWorkspace(): void;
   menu(): void;
+  reach(place: string): void;
 }
 
-export function mobileRows(store: Store, actions: MobileActions): MobileRow[] {
+export function mobileRows(store: Store, actions: MobileActions, machines: MachineState[] = []): MobileRow[] {
   const symbols = store.config.ui.status_indicators === "symbols";
   const heading = (label: string): MobileRow => ({ kind: "heading", label, detail: "", mark: null, current: false, run: () => undefined });
   const focused = store.focusedPaneId();
@@ -30,7 +33,7 @@ export function mobileRows(store: Store, actions: MobileActions): MobileRow[] {
     return {
       kind: "row",
       label: `${store.tabName(tab)} · ${workspace.label}`,
-      detail: [statusText(status), paneGist(pane, store.tabName(tab))].filter(Boolean).join(" · "),
+      detail: [workspace.machine?.label, statusText(status), paneGist(pane, store.tabName(tab))].filter(Boolean).join(" · "),
       mark: { text: statusMark(status, symbols), color: statusColor(status) },
       current: pane.pane_id === focused,
       run: () => actions.open(pane.pane_id),
@@ -47,9 +50,18 @@ export function mobileRows(store: Store, actions: MobileActions): MobileRow[] {
     if (panes.length < 2) return [row];
     return [row, ...panes.map((paneId): MobileRow => ({ kind: "row", label: `  └ ${store.pane(paneId)?.label ?? paneGist(store.pane(paneId)!)}`, detail: "", mark: null, current: paneId === focused, run: open(paneId) }))];
   });
-  const spaces = store.workspaces().map((space): MobileRow => {
+  const waiting = new Map(machines.map((machine) => [machine.place, machine]));
+  const machineRow = (machine: MachineState): MobileRow => {
+    const state = machineNote(machine);
+    if (!state) return heading(machine.label);
+    return { kind: "row", label: machine.label, detail: state, mark: { text: "!", color: machine.status === "checking" || machine.status === "reconnecting" ? "yellow" : "red" }, current: false, run: () => actions.reach(machine.place) };
+  };
+  const spaces = store.workspaces().flatMap((space): MobileRow[] => {
+    const machine = waiting.get(space.machine?.id ?? "");
+    waiting.delete(space.machine?.id ?? "");
     const status = space.agent_limit ? "limit" : space.agent_status;
-    return { kind: "row", label: space.label, detail: space.work_line ?? "", mark: { text: statusMark(status, symbols), color: statusColor(status) }, current: space.workspace_id === workspace?.workspace_id, run: open(store.paneOfWorkspace(space.workspace_id)) };
+    const row: MobileRow = { kind: "row", label: space.label, detail: space.work_line ?? "", mark: { text: statusMark(status, symbols), color: space.machine?.online === false ? "overlay0" : statusColor(status) }, current: space.workspace_id === workspace?.workspace_id, run: open(store.paneOfWorkspace(space.workspace_id)) };
+    return machine ? [machineRow(machine), row] : [row];
   });
   const action = (label: string, run: () => void): MobileRow => ({ kind: "row", label, detail: "", mark: { text: "+", color: "accent" }, current: false, run });
   return [
@@ -58,6 +70,7 @@ export function mobileRows(store: Store, actions: MobileActions): MobileRow[] {
     ...(workspace ? [heading(`${tr("tui.tabs")} · ${workspace.label}`), ...tabs, action(tr("window.new_tab"), actions.newTab)] : []),
     heading(tr("window.teams")),
     ...spaces,
+    ...[...waiting.values()].map(machineRow),
     action(tr("window.new_workspace"), actions.newWorkspace),
     { ...action(tr("window.menu"), actions.menu), mark: { text: "≡", color: "accent" } },
   ];
@@ -149,7 +162,7 @@ export function drawMobileHeader(grid: Grid, area: Rect, store: Store, theme: Th
   if (listed) grid.put(area.x + 1, area.y, "Handler", theme.on("text", bg, 1), room);
   else {
     grid.put(area.x, area.y, statusMark(status, symbols), theme.on(statusColor(status), bg));
-    grid.put(area.x + 2, area.y, `${store.tabName(tab)} · ${workspace?.label ?? ""}`, theme.on("text", bg, 1), room - 1);
+    grid.put(area.x + 2, area.y, [store.tabName(tab), workspace?.label ?? "", workspace?.machine?.label].filter((each) => each !== undefined).join(" · "), theme.on("text", bg, 1), room - 1);
   }
   if (area.height > 1) {
     const parts = (["blocked", "done", "working"] as const).filter((each) => counts[each] > 0).map((each) => `${statusText(each)} ${counts[each]}`);

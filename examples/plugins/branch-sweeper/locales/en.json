@@ -1,0 +1,14 @@
+{
+  "title": "Clean up git branches",
+  "menu": "Clean up git branches…",
+  "merged": "Merged",
+  "gone": "Remote gone",
+  "unmerged": "Not merged",
+  "none": "There’s nothing to clean up.",
+  "no_repository": "This folder isn’t in a git repository.",
+  "close": "Close",
+  "delete": "Delete {count} {count#branch|branches}",
+  "undo": "Bring back {count} deleted {count#branch|branches}",
+  "confirm": "{count} {count#branch isn’t|branches aren’t} merged into {base}. Delete anyway?",
+  "delete_anyway": "Delete"
+}

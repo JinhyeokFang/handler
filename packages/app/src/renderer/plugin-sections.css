@@ -1,7 +1,7 @@
 .plugin-sections {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--hd-space-20);
 }
 
 .plugin-sections[hidden] {
@@ -12,8 +12,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--hd-space-8);
+  margin-bottom: var(--hd-space-8);
 }
 
 .plugin-section-head[hidden] {
@@ -22,8 +22,8 @@
 
 .plugin-section-head h2 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--hd-text-15);
+  font-weight: var(--hd-weight-semibold);
 }
 
 .dash-plugin-page:not(.hidden) {
@@ -38,7 +38,7 @@
 
 #status-bar {
   flex: none;
-  padding: 0 10px 6px;
+  padding: 0 var(--hd-space-10) var(--hd-space-6);
 }
 
 #status-bar.hidden {

@@ -25,8 +25,10 @@ import { skillsPage } from "./page-skills.js";
 import { snippetsPage } from "./page-snippets.js";
 import { storagePage } from "./page-storage.js";
 import { teamPage } from "./page-team.js";
+import { themesPage } from "./page-themes.js";
 import { usagePage } from "./page-usage.js";
 import type { PluginSettingsPage } from "@handler/shared/plugin-api";
+import { steadyPart } from "../parts.js";
 import { onSettingsPagesChanged, pluginSettingsPages } from "../plugin-host.js";
 import type { Page, PageContext, PageFactory, PageId } from "./page.js";
 import "./settings.css";
@@ -103,6 +105,7 @@ const NAV: { title: string; pages: PageInfo[] }[] = [
     title: "Handler",
     pages: [
       { id: "team", title: tr("settings.workspaces"), factory: teamPage, needsFolder: false },
+      { id: "themes", title: tr("themes.themes"), factory: themesPage, needsFolder: false, words: tr("themes.words") },
       { id: "handler", title: tr("settings.appearance_and_behavior"), factory: handlerPage, needsFolder: false },
       { id: "keys", title: tr("settings.keyboard_shortcuts_2"), factory: keysPage, needsFolder: false },
       { id: "records", title: tr("settings.notification_and_error_log"), factory: recordsPage, needsFolder: false },
@@ -197,13 +200,17 @@ export function initSettings(element: HTMLElement, value: Hooks): void {
     key: (event) => panel?.key(event) ?? false,
   });
   view.append(
-    h("header", { class: "dash-header" }, h("h1", {}, tr("settings.settings")), h("span", { class: "st-grow" }), h("button", { type: "button", class: "icon-button", title: tr("settings.close_esc"), "aria-label": tr("settings.close"), onclick: () => dismissScreen() }, iconElement(ICONS.close))),
+    h("header", { class: "dash-header" }, h("h1", { dataset: { word: "settings.settings" } }, tr("settings.settings")), h("span", { class: "st-grow" }), h("button", { type: "button", class: "icon-button", title: tr("settings.close_esc"), "aria-label": tr("settings.close"), onclick: () => dismissScreen() }, iconElement(ICONS.close))),
   );
   view.addEventListener("keydown", (event) => {
     if (!isTextField(event.target) || !panel?.key(event)) return;
     event.preventDefault();
     event.stopPropagation();
   });
+}
+
+export function showSettingsPart(): void {
+  steadyPart("settings", "", view, () => ({}), true);
 }
 
 export function openSettings(): void {

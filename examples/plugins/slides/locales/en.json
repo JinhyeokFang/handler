@@ -1,0 +1,9 @@
+{
+  "title": "Slides",
+  "detail": "Present a Markdown file",
+  "how": "Choose a Markdown file. A line with three dashes starts a new slide.",
+  "choose": "Choose a file…",
+  "see_sample": "See a sample",
+  "keys": "← → to move, O for all slides, R to reload",
+  "sample": "# Slides from Markdown\n\nOne file, one deck. No export, no upload.\n\n---\n\n## Three dashes start a new slide\n\n- Write the deck in any editor\n- Press `R` to read the file again\n- Press `O` to see every slide at once\n\n---\n\n## Code looks like code\n\n```js\napi.registerView(\"deck\", createDeck, {\n  tab: { title: \"Slides\", icon: \"file\" },\n});\n```\n\n---\n\n## It takes its colors from your theme\n\nChange the theme and the slides change with it.\n\n---\n\n# Thank you\n"
+}

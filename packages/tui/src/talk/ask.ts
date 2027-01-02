@@ -224,6 +224,7 @@ export class Ask {
 }
 
 export interface AskHooks {
+  agent?: string;
   cwd: string | null;
   respond(result: unknown): void;
   startPlan(plan: string): void;
@@ -269,7 +270,7 @@ function callBody(request: AgentUiRequest, cwd: string | null): AskSpec["body"] 
   };
 }
 
-function questionFor(request: AgentUiRequest, cwd: string | null): string {
+function questionFor(request: AgentUiRequest, { cwd, agent = "Claude" }: Pick<AskHooks, "cwd" | "agent">): string {
   const file = changedFiles(requestShape(request).changes, cwd) || relativePath(String(request.input.file_path ?? ""), cwd);
   switch (request.tool_name) {
     case "Edit":
@@ -278,9 +279,9 @@ function questionFor(request: AgentUiRequest, cwd: string | null): string {
     case "Write":
       return tr("chat.create", { file });
     case "Read":
-      return tr("chat.let_claude_read", { file });
+      return tr("chat.let_claude_read", { agent, file });
     case "WebFetch":
-      return tr("chat.let_claude_read_this_url");
+      return tr("chat.let_claude_read_this_url", { agent });
     default:
       return tr("chat.run_this");
   }
@@ -296,18 +297,18 @@ function permissionAsk(request: AgentUiRequest, hooks: AskHooks): Ask {
     { label: tr("tui.deny"), run: () => deny() },
     { label: tr("tui.deny_and_tell"), type: { start: "", done: (text: string) => deny(text) } },
   ];
-  return new Ask({ title: request.title ?? request.display_name ?? toolDisplayName(request.tool_name), body: callBody(request, hooks.cwd), question: questionFor(request, hooks.cwd), choices, start: request.default_to_no ? choices.length - 2 : 0, careful: request.default_to_no, cancel: () => deny() });
+  return new Ask({ title: request.title ?? request.display_name ?? toolDisplayName(request.tool_name), body: callBody(request, hooks.cwd), question: questionFor(request, hooks), choices, start: request.default_to_no ? choices.length - 2 : 0, careful: request.default_to_no, cancel: () => deny() });
 }
 
 function choiceAsk(request: AgentUiRequest, hooks: AskHooks): Ask {
   const options = request.choices ?? [];
-  const answer = ({ id, kind }: (typeof options)[number]) => hooks.respond({ behavior: kind === "deny" || kind === "stop" ? "deny" : "allow", choice: id });
+  const answer = ({ id, kind }: (typeof options)[number], message = "") => hooks.respond({ behavior: kind === "deny" || kind === "stop" ? "deny" : "allow", choice: id, ...(message ? { message } : {}) });
   const refusal = options.find(({ kind }) => kind === "deny");
   return new Ask({
     title: request.title ?? toolDisplayName(request.tool_name),
     body: Object.keys(request.input).length > 0 || request.description ? callBody(request, hooks.cwd) : () => [],
-    ...(Object.keys(request.input).length > 0 ? { question: questionFor(request, hooks.cwd) } : {}),
-    choices: options.map((option) => ({ label: option.name, run: () => answer(option) })),
+    ...(Object.keys(request.input).length > 0 ? { question: questionFor(request, hooks) } : {}),
+    choices: [...options.map((option) => ({ label: option.name, run: () => answer(option) })), ...(refusal ? [{ label: tr("tui.deny_and_tell"), type: { start: "", done: (text: string) => answer(refusal, text) } }] : [])],
     cancel: () => (refusal ? answer(refusal) : hooks.respond({ behavior: "deny" })),
   });
 }
@@ -368,6 +369,17 @@ function questionAsk(request: AgentUiRequest, hooks: AskHooks): Ask {
 
 function planAsk(request: AgentUiRequest, hooks: AskHooks): Ask {
   const plan = String(request.input.plan ?? "");
+  if (request.choices) {
+    const refuses = (kind: string) => kind === "deny" || kind === "stop";
+    const answer = (id: string, no: boolean, message = "") => hooks.respond({ behavior: no ? "deny" : "allow", choice: id, ...(message ? { message } : {}) });
+    const refusal = request.choices.find(({ kind }) => refuses(kind));
+    return new Ask({
+      title: tr("chat.start_with_this_plan"),
+      body: (width, theme) => markdownLines(plan, width, theme),
+      choices: request.choices.map(({ id, name, kind }) => (refuses(kind) ? { label: name, type: { start: "", done: (text: string) => answer(id, true, text) } } : { label: name, run: () => answer(id, false) })),
+      cancel: () => (refusal ? answer(refusal.id, true) : hooks.respond({ behavior: "deny" })),
+    });
+  }
   const start = (mode: string) => hooks.respond({ behavior: "allow", updatedInput: request.input, updatedPermissions: [{ type: "setMode", mode, destination: "session" }] });
   const keep = (text = "") => hooks.respond({ behavior: "deny", message: text ? `The user doesn't want to proceed with this tool use. The user said: ${text}` : "The user wants to keep planning. Wait for the user's feedback.", interrupt: !text });
   return new Ask({

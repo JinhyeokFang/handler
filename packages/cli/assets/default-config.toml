@@ -17,6 +17,15 @@
 # dark_name = "catppuccin"
 # light_name = "catppuccin-latte"
 
+# Themes that change the whole window: colors, fonts, pictures, icons and sounds.
+# Each one is a folder name in themes/ next to this file, or a plugin ID.
+# Later themes lie on top of earlier ones.
+# use = []
+# Themes to use at night instead. Leave it out to keep the same look all day.
+# night = []
+# night_from = "19:00"
+# night_until = "07:00"
+
 # Override individual color tokens on top of the base theme.
 # Accepts: hex (#rrggbb), named colors, rgb(r,g,b), or panel_bg = "reset"
 # [theme.custom]
@@ -108,7 +117,7 @@
 # next_agent = ""         # optional, unset by default
 # next_waiting = "cmd+shift+j" # next pane waiting for an answer; "ctrl+shift+j" on Windows and Linux
 # focus_agent = ""        # optional indexed binding, e.g. "prefix+alt+1..9"
-# remote_image_paste = "ctrl+v" # only active in handler --remote; empty disables raw-key image paste
+# remote_image_paste = "ctrl+v" # in panes of another computer, and in conversations of handler --tui; empty disables raw-key image paste
 # new_tab = "prefix+c"
 # rename_tab = "prefix+shift+t"
 # previous_tab = "prefix+p"
@@ -216,6 +225,8 @@
 [folders]
 # Folder with screenshots and recordings shown in the dashboard library.
 # screenshots = ""
+# Folders with your own rules as Markdown files. Settings shows and edits the files in them.
+# rules = []
 
 [ui]
 # Language of the app, the daemon, and command output.
@@ -231,7 +242,8 @@
 # letter_spacing = 0         # pixels, -5 to 20
 # font_ligatures = true
 
-# What a new tab, split pane, workspace, or window opens: "ask", "terminal", or "claude".
+# What a new tab, split pane, workspace, or window opens: "ask", "terminal",
+# "agent" (the default agent), or "claude".
 # new_pane_kind = "ask"
 # Dim the panes that aren't selected.
 # dim_inactive_panes = true
@@ -399,6 +411,11 @@
 # By default, droid is muted.
 # [ui.sound.agents]
 # droid = "off"
+
+[agents]
+# The agent that new panes and tasks open with, such as "claude", "codex", or
+# "gemini". A workspace can set its own.
+# default = "claude"
 
 [session]
 # Resume supported AI-agent panes into their native conversation sessions after

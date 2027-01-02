@@ -1,6 +1,6 @@
 import type { SettingsState } from "./state.js";
 
-export type PageId = "claude" | "permissions" | "hooks" | "skills" | "mcp" | "plugins" | "docs" | "snippets" | "usage" | "team" | "handler" | "keys" | "records" | "storage" | "config" | (string & {});
+export type PageId = "claude" | "permissions" | "hooks" | "skills" | "mcp" | "plugins" | "docs" | "snippets" | "usage" | "team" | "themes" | "handler" | "keys" | "records" | "storage" | "config" | (string & {});
 
 export interface PageContext {
   readonly state: SettingsState;

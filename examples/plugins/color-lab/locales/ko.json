@@ -1,0 +1,20 @@
+{
+  "manifest.name": "색 실험실",
+  "manifest.description": "색 하나로 열 단계 팔레트를 만들고 명암비를 확인합니다",
+  "manifest.actions.open.title": "색 실험실 열기",
+  "title": "색 실험실",
+  "color": "바탕이 될 색",
+  "random": "아무 색이나",
+  "copy_css": "CSS로 복사",
+  "copy_one": "누르면 복사",
+  "copied": "복사했습니다",
+  "note": "흰 글자, 검은 글자와의 명암비입니다. AA는 4.5, AAA는 7부터입니다. 3이 넘으면 큰 글자에만 쓸 수 있습니다.",
+  "grade.AAA": "AAA",
+  "grade.AA": "AA",
+  "grade.large": "큰 글자만",
+  "grade.low": "낮음",
+  "open_color": "색 실험실에서 {color} 열기",
+  "sample_title": "팔레트를 입힌 모습",
+  "sample_text": "배경, 테두리, 글자, 단추를 모두 위의 열 단계로 칠했습니다.",
+  "sample_button": "바뀐 것 저장"
+}

@@ -1,0 +1,54 @@
+@import "./tokens.css";
+@import "./style.css";
+@import "./panes/agent/agent.css";
+
+.ag-safe {
+  --hd-font: system-ui, sans-serif;
+  --hd-font-mono: approval-mono, monospace;
+  --hd-font-mono-chat: approval-mono, monospace;
+  position: static;
+  display: flex;
+  overflow: visible;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ag-fg);
+  font: var(--hd-text-15)/1.5 var(--ag-font);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ag-safe.up {
+  position: fixed;
+  overflow: clip;
+  right: auto;
+  bottom: auto;
+}
+
+.ag-safe.floating {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+}
+
+.ag-safe.floating > .ag-select-menu {
+  width: max-content;
+  white-space: nowrap;
+}
+
+.ag-safe > .ag-trust {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ag-safe ::selection {
+  background: var(--hd-selection);
+  color: currentcolor;
+}

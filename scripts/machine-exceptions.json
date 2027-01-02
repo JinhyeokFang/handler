@@ -5,6 +5,7 @@
   "renderer/panes/terminal.ts commands": "Keyed by pane ID, and pane IDs of another computer carry its label",
   "renderer/panes/terminal.ts openedTerms": "Holds the terminal objects drawn on screen, not values read through a bridge",
   "renderer/plugin-host.ts hostApi": "Set once for this computer when the window opens. Panes of another computer get their own host.bridge",
+  "renderer/plugin-host.ts hosts": "One per plugin that is on in this window. Plugin code runs only on this computer, and panes of another computer get their own host.bridge",
   "renderer/side/side.ts screens": "Keyed by tab ID, and tab IDs of another computer carry its label",
   "renderer/side/tab.ts asked": "Keyed by pane ID, and pane IDs of another computer carry its label",
   "renderer/side/tab.ts openTabs": "Keyed by pane ID, and pane IDs of another computer carry its label",

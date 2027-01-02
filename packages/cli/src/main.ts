@@ -16,6 +16,7 @@ import { loadCatalog, parseMachinePrefix, resolveMachine, runMachineCommand, run
 import { rejectNestedLaunch } from "./nested.js";
 import { runNotificationCommand } from "./notification.js";
 import { runPaneCommand } from "./pane.js";
+import { runPhoneCommand } from "./phone.js";
 import { runPluginCommand } from "./plugin.js";
 import { pluginCommands, runCommandOfPlugin } from "./plugin-command.js";
 import { runServerCommand, runServerForeground } from "./server.js";
@@ -110,6 +111,7 @@ async function printRootHelp(): Promise<void> {
   out("       handler session <subcommand> ...");
   out("       handler integration <subcommand> ...");
   out("       handler import herdr [options]");
+  out("       handler phone <on|off|status>");
   for (const { name } of added) out(`       handler ${name} ...`);
   out("");
   out("Common commands:");
@@ -136,6 +138,7 @@ async function printRootHelp(): Promise<void> {
     ["handler integration <subcommand>", "Manage built-in agent integrations"],
     ["handler claude-sdk <status|install>", "Download the Agent SDK that Claude conversations need"],
     ["handler import herdr", "Choose what to bring over from herdr"],
+    ["handler phone <on|off|status>", "Let the herdr phone app use Handler over ssh"],
     ...added.map(({ name, help }) => [`handler ${name}`, help]),
   ])
     out(`  ${command!.padEnd(33)} ${description}`);
@@ -180,6 +183,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number> | number> = {
   agent: runAgentCommand,
   terminal: runTerminalCommand,
   pane: runPaneCommand,
+  phone: runPhoneCommand,
   plugin: runPluginCommand,
   import: runImportCommand,
   integration: runIntegrationCommand,

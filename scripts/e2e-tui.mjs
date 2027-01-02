@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { reachAny, secondMachine } from "./second-machine.mjs";
+import { quarters } from "./test-picture.mjs";
 import { tuiEnv } from "./tui-env.mjs";
 
 const PREFIX = "\x02";
@@ -21,7 +25,271 @@ async function talkPane({ t, cwd, team }) {
 
 const counted = (text) => Number(/(?:\b\d+ +|\b\d+\n){3,}/.exec(text.replace(/오[전후] \d+:\d+/g, ""))?.[0].trim().split(/\s+/).at(-1) ?? -1);
 
+const AWAY = /연결되어 있지 않습니다/;
+const widest = (lines) => Math.max(...lines.map((line) => [...line].reduce((sum, char) => sum + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uff00-\uff60]/.test(char) ? 2 : 1), 0)));
+
+async function withMachines(env, names, run) {
+  const { t } = env;
+  const talk = { ANTHROPIC_BASE_URL: t.mock.url, ANTHROPIC_API_KEY: "sk-mock", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+  const machines = names.map(({ target }) => secondMachine(target, { env: talk, tools: { claude: t.shared.os.findProgram("claude") } }));
+  for (const { home } of machines) writeFileSync(join(home, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true }));
+  try {
+    for (const [index, far] of machines.entries()) {
+      await far.serve();
+      far.run(["workspace", "create", "--label", names[index].team]);
+    }
+    writeFileSync(join(t.configDir, "endpoints.json"), JSON.stringify({ version: 1, ssh: names.map(({ target, label }, index) => ({ id: `${index + 1}123abcd`.repeat(4), label, target, session: "default", enabled: true })), selected_profile: null }));
+    await run(machines, { SSH_CONNECTION: "", HANDLER_SSH_PROGRAM: reachAny(machines) });
+  } finally {
+    for (const far of machines) {
+      const { left, folder } = await far.stop();
+      if (left.length > 0 || folder) throw new Error(`${far.name} is left: ${left.join(" ")}`);
+    }
+  }
+}
+
+async function picturePane(env) {
+  const { t, cwd, shell } = env;
+  const file = join(cwd, "quarters.png");
+  writeFileSync(file, quarters(200, 132));
+  writeFileSync(join(cwd, "draw.mjs"), `import { readFileSync } from "node:fs";\nconst data = readFileSync(${JSON.stringify(file)}).toString("base64");\nconst pieces = data.match(/.{1,4096}/g);\npieces.forEach((piece, at) => process.stdout.write(\`\\x1b_G\${at === 0 ? "a=T,f=100," : ""}m=\${at < pieces.length - 1 ? 1 : 0};\${piece}\\x1b\\\\\`));\nconsole.log("\\nunder the picture");\n`);
+  const talk = await talkPane(env);
+  await t.call("agent.ui.attach_image", { pane_id: talk, path: file });
+  return { file, talk, draw: () => t.call("pane.send_text", { pane_id: shell, text: `clear; node ${join(cwd, "draw.mjs")}\r` }) };
+}
+
 const scenarios = {
+  async machines(check) {
+    const env = await start("machines");
+    const { t } = env;
+    const names = [{ target: "homebox", label: "집 서버", team: "먼 팀" }, { target: "workbox", label: "일 서버", team: "둘째 팀" }];
+    await withMachines(env, names, async ([home, work], extra) => {
+      const tui = t.open(120, 32, extra, 0, ["--tui"]);
+      const all = await tui.wait(/시험 팀[\s\S]*집 서버[\s\S]*먼 팀[\s\S]*일 서버[\s\S]*둘째 팀/, 30_000);
+      check("teams of both computers are in one list with this one's", true, all);
+      await tui.tapText("먼 팀", 600);
+      await tui.wait(/\$ *(?:▕|▐|│|\n)/);
+      await tui.type("echo far-$((40+2)) $HOME\r");
+      const ran = await tui.wait(/far-42 /);
+      check("a command typed in a pane of the other computer runs there", ran.replace(/\n/g, "").includes("/h") && !ran.includes(`far-42 ${t.home}`), ran);
+      await t.shot(tui, "S1-machines.png", "120×32: three computers in one list, a command run on another one");
+      home.cut();
+      await tui.wait(AWAY, 30_000);
+      await tui.type("echo lost\r");
+      const away = await tui.text();
+      check("a computer that is cut off says so once, covers nothing, and takes no keys", !/echo lost/.test(away) && /echo far-/.test(away) && away.split("연결되어 있지 않습니다").length === 2, away);
+      await t.shot(tui, "S2-cut.png", "120×32: the other computer is cut off");
+      await tui.tapText("시험 팀", 500);
+      await tui.type("echo here-$((1+1))\r");
+      await tui.wait(/here-2/);
+      check("this computer goes on meanwhile", true);
+      await tui.tapText("둘째 팀", 600);
+      await tui.type("echo second-$((2+2))\r");
+      await tui.wait(/second-4/);
+      check("so does the second computer", true);
+      home.mend();
+      await tui.wait((text) => !/끊김/.test(text), 40_000);
+      await tui.tapText("먼 팀", 800);
+      await tui.wait((text) => !AWAY.test(text) && /far-42/.test(text), 20_000);
+      await tui.type("echo back-$((5+5))\r");
+      await tui.wait(/back-10/);
+      check("it comes back with what was on its screen", true);
+      await t.shot(tui, "S2-back.png", "120×32: connected again");
+      await tui.tapText("▾ 일 서버", 300);
+      check("a computer's teams fold", /▸ 일 서버/.test(await tui.text()) && !/둘째 팀/.test(await tui.text()));
+      const narrow = t.open(45, 24, extra, 0, ["--tui"]);
+      await narrow.wait(/집 서버[\s\S]*먼 팀/, 30_000);
+      check("45 columns: nothing is wider than the screen", widest(await narrow.lines()) <= 45);
+      await t.shot(narrow, "S6-45-machines.png", "45×24: teams of several computers");
+      await tui.key(PREFIX, 40);
+      await tui.key("q", 800);
+      check("leaving ends the connections", tui.exit === 0);
+      void work;
+    });
+    return t;
+  },
+
+  async pictures(check) {
+    const env = await start("pictures");
+    const { t, shell } = env;
+    const { draw, talk } = await picturePane(env);
+    const tui = t.open(100, 32, { SSH_CONNECTION: "" }, 0, ["--tui"], { pictures: true });
+    await tui.wait(/시험 팀/);
+    await draw();
+    await tui.wait(/under the picture/);
+    await sleep(400);
+    const [one] = await tui.pictures();
+    const line = (await tui.lines()).findIndex((each) => each.includes("under the picture"));
+    check("a program's picture stands above the text it wrote after it", one && one.columns === 20 && one.rows === 6 && one.y + one.rows <= line, JSON.stringify({ one, line }));
+    await t.shot(tui, "S3-terminal.png", "100×32: a picture in a terminal pane");
+    await t.call("pane.send_text", { pane_id: shell, text: "seq 1 25\r" });
+    await sleep(600);
+    const cut = await tui.pictures();
+    check("it is cut at the edge of the pane while it scrolls out", cut.length === 1 && cut[0].y === 1 && cut[0].rows > 0 && cut[0].rows < 6, JSON.stringify(cut));
+    await t.shot(tui, "S3-terminal-cut.png", "100×32: the picture half scrolled out");
+    await t.call("pane.send_text", { pane_id: shell, text: "seq 1 60\r" });
+    await sleep(600);
+    check("nothing is left when it has scrolled out", (await tui.pictures()).length === 0, JSON.stringify(await tui.pictures()));
+    const at = { x: 60, y: 10 };
+    for (let turn = 0; turn < 24; turn += 1) await tui.key(`\x1b[<64;${at.x};${at.y}M`, 20);
+    await sleep(400);
+    check("it is there again when scrolled back", (await tui.pictures()).length > 0);
+    await t.shot(tui, "S3-terminal-back.png", "100×32: scrolled back to the picture, with the scroll bar");
+    await tui.key(PREFIX, 40);
+    await tui.key("?", 400);
+    const over = await tui.pictures();
+    await t.shot(tui, "S3-covered.png", "100×32: a list over the picture");
+    await tui.key("\x1b", 400);
+    check("a list over it covers it", over.length !== 1 || over[0].rows < 6, JSON.stringify(over));
+    await tui.key(PREFIX, 40);
+    await tui.key("2", 700);
+    await tui.wait(/quarters\.png/);
+    await sleep(600);
+    const shown = await tui.pictures();
+    const name = (await tui.lines()).findIndex((each) => each.includes("quarters.png"));
+    check("going to the conversation leaves only its own picture, under its name", shown.length === 1 && shown[0].y === name + 1, JSON.stringify({ shown, name }));
+    await t.shot(tui, "S3-conversation.png", "100×32: a picture in a conversation");
+    for (let count = 0; count < 3; count += 1) {
+      await tui.type(`line ${count}`);
+      await tui.key("\r", 900);
+    }
+    for (let turn = 0; turn < 6; turn += 1) await tui.key(`\x1b[<64;${at.x};${at.y}M`, 40);
+    await sleep(300);
+    await t.shot(tui, "S3-conversation-scrolled.png", "100×32: the conversation scrolled");
+    await tui.key(PREFIX, 40);
+    await tui.key("1", 600);
+    await tui.key(PREFIX, 40);
+    await tui.key("q", 800);
+    check("leaving takes every picture out of the terminal", tui.images.size === 0 && tui.placed.size === 0, `${tui.images.size} ${tui.placed.size}`);
+    check("the terminal never got a command it must refuse", tui.refused.length === 0, tui.refused.join("\n"));
+    const phone = t.open(45, 24, { SSH_CONNECTION: "1" }, 0, ["--tui"], { pictures: true });
+    await phone.wait(/Claude Code · 시험 팀/);
+    await phone.tapText("Claude Code · 시험 팀", 600);
+    await phone.wait(/quarters\.png|line 2/);
+    for (let turn = 0; turn < 8; turn += 1) await phone.key("\x1b[<64;20;8M", 40);
+    await sleep(800);
+    const small = await phone.pictures();
+    check("45 columns: the picture fits and no line is wider than the screen", small.length === 1 && small[0].x + small[0].columns <= 45 && widest(await phone.lines()) <= 45, JSON.stringify(small));
+    await t.shot(phone, "S6-45-picture.png", "45×24: a picture in a conversation on a phone-sized screen");
+    await phone.kill();
+    await t.call("pane.focus", { pane_id: shell });
+    const plain = t.open(100, 32, { SSH_CONNECTION: "" }, 0, ["--tui"]);
+    await plain.wait(/시험 팀/);
+    await draw();
+    await plain.wait(/under the picture/);
+    check("a terminal without pictures gets none of their letters", !/_G|a=T|iVBOR/.test(await plain.text()) && !/a=t,i/.test(plain.raw));
+    await t.shot(plain, "S4-terminal.png", "100×32: the same terminal pane where no picture can be drawn");
+    await t.call("pane.focus", { pane_id: talk });
+    await plain.key(PREFIX, 40);
+    await plain.key("2", 600);
+    await plain.wait(/▣ quarters\.png/);
+    check("the conversation shows the file name instead", true);
+    await t.shot(plain, "S4-conversation.png", "100×32: the same conversation where no picture can be drawn");
+    return t;
+  },
+
+  async paste(check) {
+    const env = await start("paste");
+    const { t, cwd } = env;
+    const file = join(cwd, "pasted.png");
+    writeFileSync(file, quarters(120, 88));
+    await withMachines(env, [{ target: "homebox", label: "집 서버", team: "먼 팀" }], async ([home], extra) => {
+      const folder = join(home.work, "project");
+      mkdirSync(folder, { recursive: true });
+      const { workspaces } = await home.call("workspace.list");
+      const { pane } = await home.call("agent.ui.open", { placement: "tab", workspace_id: workspaces.at(-1).workspace_id, cwd: folder, focus: true });
+      await sleep(500);
+      await home.call("agent.ui.trust", { pane_id: pane.pane_id, accept: true }).catch(() => undefined);
+      const tui = t.open(110, 30, { ...extra, TEST_PASTED: file }, 0, [fileURLToPath(new URL("./tui-pasting.mjs", import.meta.url))], { command: process.execPath, pictures: true });
+      await tui.wait(/먼 팀/, 30_000);
+      await tui.tapText("· 먼 팀", 800);
+      await tui.wait(/할 일을 입력/);
+      await tui.key("\x16", 400);
+      await tui.wait(/▣ 그림 1/);
+      check("the paste key attaches the picture of this computer", true);
+      await tui.key(`\x1b[200~${file}\x1b[201~`, 400);
+      await tui.wait(/▣ 그림 2/);
+      check("a dropped picture file is attached too", true);
+      await t.shot(tui, "S5-attached.png", "110×30: pictures attached to a conversation of the other computer");
+      await tui.type("이 그림 봐 줘");
+      await tui.key("\r");
+      await tui.wait(/이 그림 봐 줘[\s\S]*그림 2개[\s\S]*답: /);
+      const { messages } = await home.call("agent.ui.history", { pane_id: pane.pane_id });
+      const sent = messages.flatMap(({ message }) => (message.type === "user" && Array.isArray(message.message?.content) ? message.message.content.filter((each) => each.type === "image") : []));
+      check("the other computer's conversation has both", sent.length === 2, String(sent.length));
+      await sleep(500);
+      await t.shot(tui, "S5-sent.png", "110×30: the message with its pictures");
+      await tui.key("\x16", 50);
+      await tui.type("바로 보내기", 5);
+      await tui.key("\r", 1_500);
+      await tui.wait(/바로 보내기[\s\S]*그림 1개/);
+      const later = (await home.call("agent.ui.history", { pane_id: pane.pane_id })).messages.findLast(({ message }) => message.type === "user" && JSON.stringify(message).includes("바로 보내기"));
+      check("Enter while the picture is still being read sends them together", later?.message.message.content.filter((each) => each.type === "image").length === 1 && !/▣ 그림 1 ✕/.test(await tui.text()));
+      await tui.key(PREFIX, 40);
+      await tui.key("1", 700);
+      await tui.wait((text) => !/할 일을 입력/.test(text));
+      await tui.key("\x16", 50);
+      await tui.type("AFTER");
+      const typed = (await tui.wait(/AFTER/)).replace(/\n[^│]*│/g, "");
+      check("in a terminal pane of the other computer the path of the picture is typed, before what was typed after it", /-clipboard-\d+-\d+\.png\s*AFTER/.test(typed), typed);
+    });
+    return t;
+  },
+
+  async edges(check) {
+    const env = await start("edges");
+    const { t, shell } = env;
+    await t.call("pane.split", { target_pane_id: shell, direction: "right", focus: false });
+    const config = join(t.configDir, "config.toml");
+    const look = async (ui) => {
+      writeFileSync(config, `onboarding = false\n[ui]\n${ui}\n`);
+      await t.call("server.reload_config");
+      await sleep(500);
+      return tui.lines();
+    };
+    const tui = t.open(200, 40, { SSH_CONNECTION: "" }, 0, ["--tui"]);
+    await tui.wait(/┐┌/);
+    check("200 columns: nothing is wider than the screen", widest(await tui.lines()) <= 200);
+    await t.shot(tui, "S6-200.png", "200×40: two panes with gaps");
+    const shared = await look("pane_gaps = false");
+    check("without gaps panes share a line", shared.some((line) => line.includes("┬")) && !shared.some((line) => line.includes("┐┌")), shared[1]);
+    await t.shot(tui, "edges-shared.png", "200×40: pane_gaps = false");
+    const inner = await look("pane_gaps = false\npane_outer_borders = false");
+    check("without the outside frame only the line between them stays", !inner.some((line) => /[┌┐└┘]/.test(line)), inner[1]);
+    await t.shot(tui, "edges-inner.png", "200×40: pane_gaps = false, pane_outer_borders = false");
+    await look("");
+    await t.call("pane.send_text", { pane_id: shell, text: "clear; seq 1 300\r" });
+    await tui.wait(/300/);
+    await sleep(300);
+    const bar = (await tui.lines()).findLastIndex((line) => /[▐▕]/.test(line));
+    const x = (await tui.lines())[bar].search(/[▐▕]/);
+    check("a pane with a past has a scroll bar", bar > 0 && x > 0);
+    await t.shot(tui, "edges-bar.png", "200×40: the scroll bar");
+    await tui.tap(x, 3, 300);
+    check("a click on it goes to that place", !/300/.test(await tui.text()), await tui.text());
+    await look("pane_scrollbars = false");
+    check("the scroll bar can be turned off", !/[▐▕]/.test(await tui.text()));
+    await look("");
+    const edge = async () => (await tui.lines())[5].indexOf("│");
+    const before = await edge();
+    await tui.key(`\x1b[<0;${before + 1};10M`, 50);
+    await tui.key(`\x1b[<32;${before + 7};10M`, 50);
+    await tui.key(`\x1b[<0;${before + 7};10m`, 300);
+    check("dragging the edge of the sidebar makes it wider", (await edge()) === before + 6, `${before} → ${await edge()}`);
+    await tui.key(PREFIX, 40);
+    await tui.key("q", 800);
+    const again = t.open(200, 40, { SSH_CONNECTION: "" }, 0, ["--tui"]);
+    await again.wait(/┐┌/);
+    check("the width is kept", (await again.lines())[5].indexOf("│") === before + 6);
+    for (const turn of [0, 1]) {
+      await again.key(`\x1b[<0;${before + 7};${10 + turn}M`, 30);
+      await again.key(`\x1b[<0;${before + 7};${10 + turn}m`, 60);
+    }
+    await sleep(300);
+    check("two clicks put it back", (await again.lines())[5].indexOf("│") === before);
+    return t;
+  },
+
   async wide(check) {
     const env = await start("wide");
     const { t, shell } = env;
@@ -111,7 +379,7 @@ const scenarios = {
     const paneId = await talkPane(env);
     const tui = t.open(40, 20);
     const first = await tui.wait(/Claude Code · 시험 팀/);
-    check("the agent list comes first", /─ Agents/.test(first) && first.indexOf("Agents") < first.indexOf("워크스페이스"));
+    check("the agent list comes first", /─ 에이전트/.test(first) && first.indexOf("에이전트") < first.indexOf("워크스페이스"));
     await t.shot(tui, "S2-40x20-list.png", "40×20: agent list");
     await tui.tapText("Claude Code · 시험 팀", 400);
     await tui.wait(/할 일을 입력/);
@@ -145,11 +413,11 @@ const scenarios = {
     check("list of models", /모델/.test(await tui.text()), await tui.text());
     await tui.key("\x1b", 200);
     await tui.key("\x7f", 400);
-    check("backspace in an empty input box goes to the list", /─ Agents/.test(await tui.text()));
+    check("backspace in an empty input box goes to the list", /─ 에이전트/.test(await tui.text()));
     await tui.key("1", 400);
     check("a number opens it again", /답: 안녕하세요/.test(await tui.text()) || /SLOW/.test(await tui.text()));
     await tui.tapText("목록", 300);
-    check("the list button goes back", /─ Agents/.test(await tui.text()));
+    check("the list button goes back", /─ 에이전트/.test(await tui.text()));
     await tui.tapText("· 1", 100).catch(() => undefined);
     await tui.key("2", 500);
     await tui.type("echo shell-$((3*3))");
@@ -237,6 +505,67 @@ const scenarios = {
     await tui.key("\r", 300);
     check("unfolds a tool", (await tui.text()).length > 0);
     await t.shot(tui, "phone-tool-open.png", "40×20: an unfolded tool");
+    return t;
+  },
+
+  async agents(check) {
+    const { dirname } = await import("node:path");
+    const { existsSync, readFileSync } = await import("node:fs");
+    const kinds = [["codex", "Codex", "codex.mjs"], ["gemini", "Gemini", "acp.mjs"], ["opencode", "OpenCode", "acp.mjs"]];
+    const env = await start("agents", (t) => {
+      const bin = t.work("agents");
+      for (const [agent, , file] of kinds) writeFileSync(join(bin, agent), `#!/bin/sh\nexec env FAKE_AGENT=${agent} FAKE_AGENT_HOME='${t.home}' '${process.execPath}' '${fileURLToPath(new URL(`./fixtures/agents/${file}`, import.meta.url))}' "$@"\n`, { mode: 0o755 });
+      return { PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}` };
+    });
+    const { t, cwd, team } = env;
+    const note = join(cwd, "note.txt");
+    const places = (lines) => {
+      const first = lines.findIndex((line) => /\b1 (허용|Allow)/.test(line));
+      return { column: lines[first]?.split("│")[1]?.search(/1 (허용|Allow)/), fromEnd: lines.length - lines.findLastIndex((line) => /할 말/.test(line)) };
+    };
+    await talkPane(env);
+    const claude = t.open(100, 34);
+    await claude.wait(/시험 팀 · Claude Code/);
+    await claude.tapText("시험 팀 · Claude Code", 400);
+    await claude.wait(/할 일을 입력/);
+    await claude.type("ASK 해 줘");
+    await claude.key("\r");
+    await claude.wait(/1 허용/);
+    await sleep(900);
+    const wanted = places(await claude.lines());
+    await t.shot(claude, "agents-claude.png", "100×34: what Claude asks");
+    await claude.key("\x1b", 300);
+    for (const [agent, name] of kinds) {
+      writeFileSync(note, "first\nsecond\n");
+      const { pane } = await t.call("agent.ui.open", { agent, placement: "tab", workspace_id: team, cwd, focus: true });
+      const pane_id = pane.pane_id;
+      for (let tries = 0; tries < 100 && (await t.call("agent.ui.history", { pane_id })).state.status !== "idle"; tries += 1) await sleep(100);
+      const tui = t.open(100, 34);
+      await tui.wait(/할 일을 입력/);
+      await tui.type("edit it");
+      await tui.key("\r");
+      const asked = await tui.wait(/1 (허용|Allow)/);
+      await sleep(900);
+      await t.shot(tui, `agents-${agent}.png`, `100×34: what ${name} asks`);
+      check(`${name}: the request shows the file, the change, and the choices`, /note\.txt/.test(asked) && /changed/.test(asked) && /거절하고 할 말/.test(asked), asked);
+      const got = places(await tui.lines());
+      check(`${name}: the choices are where Claude's are`, got.column === wanted.column && got.fromEnd === wanted.fromEnd, `${JSON.stringify(got)} / ${JSON.stringify(wanted)}`);
+      await tui.tapText("거절하고 할 말", 200);
+      await tui.type("other file");
+      await tui.key("\r");
+      await tui.wait((text) => !/1 (허용|Allow)/.test(text));
+      await tui.wait(/(Echo|also)[^]*other file/);
+      check(`${name}: refusing with words leaves the file alone and passes the words on`, readFileSync(note, "utf8") === "first\nsecond\n");
+      for (let tries = 0; tries < 100 && (await t.call("agent.ui.history", { pane_id })).state.status !== "idle"; tries += 1) await sleep(100);
+      await tui.type("edit again");
+      await tui.key("\r");
+      await tui.wait(/1 (허용|Allow)/);
+      await sleep(900);
+      await tui.key("1", 300);
+      for (let tries = 0; tries < 60 && readFileSync(note, "utf8") !== "first\nchanged\n"; tries += 1) await sleep(100);
+      check(`${name}: allowing changes the file`, existsSync(note) && readFileSync(note, "utf8") === "first\nchanged\n");
+      await tui.kill();
+    }
     return t;
   },
 
@@ -374,7 +703,7 @@ const scenarios = {
     await sleep(800);
     const wide = await cols();
     const tui = t.open(40, 20);
-    await tui.wait(/─ Agents/);
+    await tui.wait(/─ 에이전트/);
     check("pane width of the window while the phone shows the list", wide > 80 && (await cols()) === wide, String(wide));
     await tui.key("2", 700);
     check("opening the pane on the phone gives the phone's width", (await cols()) === 40);
@@ -554,7 +883,7 @@ const scenarios = {
     await tui.wait(/again-kept/);
     check("the shell continues in the same place", pids.length > 0);
     const slow = t.open(40, 20, {}, 150);
-    await slow.wait(/─ Agents/);
+    await slow.wait(/─ 에이전트/);
     await slow.key("2", 1000);
     const before = slow.bytes;
     await t.call("pane.send_text", { pane_id: shell, text: "for i in $(seq 1 60000); do echo line-$i; done\r" });
@@ -588,7 +917,7 @@ const scenarios = {
     };
     check("width with only the window", (await cols()) === 150);
     const tui = t.open(40, 20);
-    await tui.wait(/─ (?:Agents|열린)/);
+    await tui.wait(/─ (?:에이전트|열린)/);
     check("the window's pane stays while only the list is viewed", (await cols()) === 150);
     await tui.key("1", 600);
     check("opening the pane on the phone gives it the phone's width", (await cols()) === 40, JSON.stringify(limits));
@@ -745,7 +1074,7 @@ const scenarios = {
     const enter = () => new FakeTerminal(far.client, ["-tt", "tui-box", ". ~/.profile; TERM=xterm-256color SSH_CONNECTION=1 handler"], { cols: 40, rows: 20, cwd: t.home, env: { ...process.env, TERM: "xterm-256color" } });
     try {
       let phone = enter();
-      await phone.wait(/─ (?:Agents|열린)/, 20_000);
+      await phone.wait(/─ (?:에이전트|열린)/, 20_000);
       check("over ssh the daemon starts if needed and connects", true);
       await phone.tapText("2 · 1", 100).catch(() => undefined);
       await phone.key("1", 800);
@@ -757,7 +1086,7 @@ const scenarios = {
       check("cutting the connection ends the screen", phone.exit !== null);
       far.mend();
       phone = enter();
-      await phone.wait(/─ (?:Agents|열린)/, 20_000);
+      await phone.wait(/─ (?:에이전트|열린)/, 20_000);
       await phone.key("1", 800);
       await phone.type("echo $SSHTEST-again\r");
       await phone.wait(/남음-again/);

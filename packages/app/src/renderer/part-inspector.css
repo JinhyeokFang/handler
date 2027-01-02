@@ -1,0 +1,44 @@
+.part-inspect {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  cursor: crosshair;
+  -webkit-app-region: no-drag;
+}
+
+.part-inspect-frame {
+  position: fixed;
+  border: 2px solid var(--hd-accent);
+  border-radius: var(--hd-round-4);
+  box-sizing: border-box;
+}
+
+.part-inspect-card {
+  position: fixed;
+  display: flex;
+  max-width: 520px;
+  flex-direction: column;
+  gap: var(--hd-space-6);
+  padding: var(--hd-space-10) var(--hd-space-12);
+  border: var(--hd-line-hair) solid var(--hd-separator);
+  border-radius: var(--hd-round-8);
+  background: var(--hd-bg-elevated);
+  color: var(--hd-text);
+  font-size: var(--hd-text-13);
+}
+
+.part-inspect-frame[hidden],
+.part-inspect-card[hidden] {
+  display: none;
+}
+
+.part-inspect-card .part-inspect-props {
+  color: var(--hd-text);
+}
+
+.part-inspect-card pre {
+  margin: 0;
+  overflow: auto;
+  color: var(--hd-text-secondary);
+  font-size: var(--hd-text-12);
+}

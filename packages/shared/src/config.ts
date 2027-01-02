@@ -91,6 +91,10 @@ export interface HandlerConfig {
     dark_name: string | null;
     light_name: string | null;
     custom: (ThemeColors & { light?: ThemeColors; dark?: ThemeColors }) | null;
+    use: string[];
+    night: string[] | null;
+    night_from: string;
+    night_until: string;
   };
   terminal: {
     default_shell: string;
@@ -100,6 +104,7 @@ export interface HandlerConfig {
     shared_memory_images: boolean;
     option_as_alt: OptionAsAlt;
   };
+  agents: { default: string };
   session: { resume_agents_on_restore: boolean; continue_interrupted_on_restore: boolean; continue_team_after_limit: boolean; limit_continue_gap_seconds: number; keep_agents_alive: boolean; startup_per_agent_delay_ms: number; new_agent_permission_mode: NewAgentPermissionMode; todo_tools: boolean; remote_control: boolean; summarize_workspaces: boolean };
   server: { allow_unelevated_clients: boolean; headless_cols: number; headless_rows: number };
   update: { channel: "stable" | "preview"; version_check: boolean; manifest_check: boolean; manifest_catalog: string; releases: string };
@@ -142,7 +147,7 @@ export interface HandlerConfig {
     letter_spacing: number;
     font_ligatures: boolean;
     dim_inactive_panes: boolean;
-    new_pane_kind: "ask" | "terminal" | "claude";
+    new_pane_kind: "ask" | "terminal" | "agent" | "claude";
     sidebar: {
       agents: { show: boolean; row_gap: number; rows: SidebarToken[][]; rows_by_agent: Record<string, SidebarToken[][]> };
       spaces: { row_gap: number; rows: SidebarToken[][] };
@@ -177,7 +182,7 @@ export interface HandlerConfig {
   remote: { manage_ssh_config: boolean };
   user: { name: string };
   links: { ticket_pattern: string; ticket_url: string; pull_url: string };
-  folders: { screenshots: string };
+  folders: { screenshots: string; rules: string[] };
   plugins: Record<string, Record<string, unknown>>;
 }
 
@@ -272,8 +277,9 @@ export const DEFAULT_KEYS: Record<string, BindingValue> = {
 export function defaultConfig(): HandlerConfig {
   return {
     onboarding: null,
-    theme: { name: null, auto_switch: false, dark_name: null, light_name: null, custom: null },
+    theme: { name: null, auto_switch: false, dark_name: null, light_name: null, custom: null, use: [], night: null, night_from: "19:00", night_until: "07:00" },
     terminal: { default_shell: "", shell_mode: "auto", new_cwd: "follow", kitty_graphics: null, shared_memory_images: false, option_as_alt: "off" },
+    agents: { default: "claude" },
     session: { resume_agents_on_restore: true, continue_interrupted_on_restore: true, continue_team_after_limit: false, limit_continue_gap_seconds: 60, keep_agents_alive: false, startup_per_agent_delay_ms: 100, new_agent_permission_mode: "inherit", todo_tools: true, remote_control: false, summarize_workspaces: false },
     server: { allow_unelevated_clients: false, headless_cols: 120, headless_rows: 40 },
     update: { channel: "stable", version_check: true, manifest_check: true, manifest_catalog: "", releases: "" },
@@ -351,7 +357,7 @@ export function defaultConfig(): HandlerConfig {
     remote: { manage_ssh_config: true },
     user: { name: "" },
     links: { ticket_pattern: "", ticket_url: "", pull_url: "" },
-    folders: { screenshots: "" },
+    folders: { screenshots: "", rules: [] },
     plugins: {},
   };
 }
@@ -388,7 +394,7 @@ type Table = Record<string, unknown>;
 
 class SectionError extends Error {}
 
-const KNOWN_SECTIONS = ["onboarding", "theme", "terminal", "session", "server", "update", "keys", "ui", "worktrees", "advanced", "experimental", "remote", "user", "links", "folders"];
+const KNOWN_SECTIONS = ["onboarding", "theme", "terminal", "session", "agents", "server", "update", "keys", "ui", "worktrees", "advanced", "experimental", "remote", "user", "links", "folders"];
 
 function isTable(value: unknown): value is Table {
   return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
@@ -516,6 +522,18 @@ function themeColors(path: string, value: unknown, allowModes: boolean): ThemeCo
   return out;
 }
 
+function themeIds(path: string, value: unknown): string[] {
+  const ids = typeof value === "string" ? [value] : value;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || id === "")) throw new SectionError(`${path}: invalid type: expected a list of theme names`);
+  return ids as string[];
+}
+
+function clockTime(path: string, value: unknown): string {
+  const text = expectString(path, value);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) throw new SectionError(`${path}: expected a time such as 19:00`);
+  return text;
+}
+
 function readTheme(table: Table, current: HandlerConfig["theme"], unknown: string[]): HandlerConfig["theme"] {
   const out = { ...current, custom: current.custom };
   assign(out as unknown as Table, table, "theme", {
@@ -524,6 +542,10 @@ function readTheme(table: Table, current: HandlerConfig["theme"], unknown: strin
     dark_name: expectString,
     light_name: expectString,
     custom: (p: string, v: unknown) => themeColors(p, v, true),
+    use: themeIds,
+    night: themeIds,
+    night_from: clockTime,
+    night_until: clockTime,
   }, unknown);
   return out;
 }
@@ -538,6 +560,12 @@ function readTerminal(table: Table, current: HandlerConfig["terminal"], unknown:
     shared_memory_images: expectBool,
     option_as_alt: (p: string, v: unknown) => expectEnum(p, v, ["off", "on", "left", "right"] as const),
   }, unknown);
+  return out;
+}
+
+function readAgents(table: Table, current: HandlerConfig["agents"], unknown: string[]): HandlerConfig["agents"] {
+  const out = { ...current };
+  assign(out as unknown as Table, table, "agents", { default: (p: string, v: unknown) => expectString(p, v).trim() || current.default }, unknown);
   return out;
 }
 
@@ -784,7 +812,7 @@ function readUi(table: Table, current: HandlerConfig["ui"], unknown: string[]): 
         break;
       }
       case "new_pane_kind":
-        out.new_pane_kind = expectEnum(p, value, ["ask", "terminal", "claude"] as const);
+        out.new_pane_kind = expectEnum(p, value, ["ask", "terminal", "agent", "claude"] as const);
         break;
       case "font_ligatures":
         if (typeof value !== "boolean") throw new SectionError(`${p}: invalid type: expected a boolean`);
@@ -1007,6 +1035,7 @@ export function parseConfigText(content: string, current: HandlerConfig | null, 
     ["theme", (t) => readTheme(t, base.theme, unknown)],
     ["keys", (t) => readKeys(t, base.keys, unknown)],
     ["terminal", (t) => readTerminal(t, base.terminal, unknown)],
+    ["agents", (t) => readAgents(t, base.agents, unknown)],
     ["session", (t) => readSession(t, base.session, unknown)],
     ["server", (t) => readServer(t, base.server, unknown)],
     ["update", (t) => readUpdate(t, base.update, unknown)],
@@ -1029,7 +1058,7 @@ export function parseConfigText(content: string, current: HandlerConfig | null, 
     ["remote", (t) => readSimple("remote", t, base.remote, { manage_ssh_config: expectBool }, unknown)],
     ["user", (t) => readSimple("user", t, base.user, { name: expectString }, unknown)],
     ["links", (t) => readSimple("links", t, base.links, { ticket_pattern: expectPattern, ticket_url: expectString, pull_url: expectString }, unknown)],
-    ["folders", (t) => readSimple("folders", t, base.folders, { screenshots: expectString }, unknown)],
+    ["folders", (t) => readSimple("folders", t, base.folders, { screenshots: expectString, rules: expectStrings }, unknown)],
   ];
   for (const [name, read] of sections) {
     const value = table[name];

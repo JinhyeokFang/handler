@@ -62,6 +62,7 @@ export const DAEMON_ENTRIES = {
   holder: "daemon/src/holder/main.ts",
   "search-indexer": "daemon/src/search/indexer-main.ts",
   "search-searcher": "daemon/src/search/searcher-main.ts",
+  "search-stores": "daemon/src/search/stores-main.ts",
   "plugin-watch": "daemon/src/plugins/watch-main.ts",
   cli: "cli/src/main.ts",
 };

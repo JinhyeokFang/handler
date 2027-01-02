@@ -1,19 +1,20 @@
 import { isAbsolutePath, lastPart, pathIn } from "@handler/shared/talk/home";
 import { keySigns } from "@handler/shared/os-text";
-import { AGENT_NAMES } from "@handler/shared/agent-names";
+import { agentChoices, agentDisplayName } from "@handler/shared/agent-names";
 import { openAgentTab } from "./actions.js";
+import { defaultAgent } from "./agents.js";
 import { formatDate, formatNumber, formatTime, tr } from "@handler/shared/i18n";
-import type { SessionSnapshot } from "@handler/shared";
+import type { PaneInfo, SessionSnapshot } from "@handler/shared";
 import { fileName, matchFiles, type FileName } from "@handler/shared/file-names";
 import type { PluginSearch, PluginSearchAnswer, PluginSearchItem } from "@handler/shared/plugin-api";
 import { errorText } from "./kit/call.js";
-import { escapeHtml, highlightLines } from "./kit/render.js";
+import { escapeHtml, highlightLines, renderMarkdown } from "./kit/render.js";
 import { splitQuery } from "./fuzzy.js";
 import { findItems, marksOf, placeItems, recentItems, remember, SIGILS, type Item, type PlaceScope } from "./search-items.js";
 import { recentFiles } from "./side/recent.js";
 import { workFolder } from "./side/follow.js";
 import { openFile } from "./side/side.js";
-import { chooseAction, focusPane, renameTab } from "./actions.js";
+import { chooseAction, focusPane, renameTab, runAction } from "./actions.js";
 import { computerOf, placeFor, type PlacedChat } from "./chat-place.js";
 import { bridge } from "./bridge.js";
 import { STATUS_LABEL, type ShownStatus } from "./dashboard-model.js";
@@ -21,8 +22,8 @@ import { shortenHome } from "./home.js";
 import { ICONS, iconElement, statusElement } from "./icons.js";
 import { keyMatches, keyText, workingLabels, type Binding } from "./keys.js";
 import { confirmDialog, h, pushLayer, showToast, textField, type Layer } from "./layers.js";
-import { peekPane } from "./overlays.js";
 import { rendererFor } from "./panes-view.js";
+import { endPart, focusPart, onPartsChanged, steadyPart } from "./parts.js";
 import { on, patch } from "./patch.js";
 import { prefs } from "./prefs.js";
 import { host, isEarly, isListedAction, namedActions, pluginSearches, reportPluginError, resolveActionId } from "./plugin-host.js";
@@ -78,6 +79,9 @@ interface Hit {
 }
 
 interface Chat extends PlacedChat {
+  agent?: string;
+  opens?: boolean;
+  path?: string;
   session_id: string;
   project: string;
   cwd: string | null;
@@ -86,6 +90,11 @@ interface Chat extends PlacedChat {
   last_at: string;
   count: number | null;
   hits: Hit[];
+}
+
+interface PaneTalk {
+  lines: { who: Hit["who"]; text: string }[];
+  waiting: string | null;
 }
 
 interface Indexed {
@@ -134,7 +143,7 @@ const PLACE_SCOPES: [PlaceScope, string][] = [
   ["blocked", tr("search.needs_approval")],
 ];
 const TITLES: Record<OwnGroup, string> = { place: tr("search.workspaces_tabs_panes"), query: tr("search.recent_searches"), chat: tr("search.conversations"), file: tr("search.files"), text: tr("search.file_contents"), command: tr("search.settings_and_commands") };
-const WHO: Record<Hit["who"], string> = { user: tr("search.me"), claude: "Claude", tool: tr("search.tool"), notice: tr("search.notifications") };
+const WHO: Record<Exclude<Hit["who"], "claude">, string> = { user: tr("search.me"), tool: tr("search.tool"), notice: tr("search.notifications") };
 const FEW: Record<OwnGroup, number> = { place: 5, query: 3, chat: 4, file: 4, text: 4, command: 4 };
 const FEW_PLUGIN = 4;
 const MORE = 20;
@@ -148,12 +157,17 @@ const SLOW_LETTERS = 2;
 const FILE_LISTS = 8;
 const TEXT_MS = 150;
 const TEXT_LIMIT = 200;
+const CHATS = 40;
 const REST_MS = 300;
 const PREVIEW_MS = 80;
 const PREVIEW_BYTES = 400_000;
 const PREVIEW_COLORED = 200_000;
 const PREVIEW_LINES = 120;
 const PREVIEWS = 30;
+const TALK_LINES = 30;
+const SCREEN_MS = 1500;
+const SCREENS = 30;
+const PREVIEW_KEY = "handler.search.preview";
 const QUERIES_KEY = "handler.searches";
 const QUERIES = 12;
 const CORE_ACTIONS = ["handler.side.", "handler.clone."];
@@ -161,6 +175,7 @@ const SEARCH_COMMAND = "handler.search.open";
 
 const delays = { chat: 0 };
 const previews = new Map<string, Promise<string[]>>();
+const screens = new Map<string, string>();
 const fileLists = new Map<string, { files: FileName[]; digest: string | undefined; partial: boolean }>();
 const readingFiles = new Map<string, Promise<FileName[]>>();
 let hooks: Hooks;
@@ -332,12 +347,43 @@ async function paneShown(paneId: string): Promise<boolean> {
   return !!store.pane(paneId);
 }
 
-async function openChat(chat: Pick<Chat, "session_id" | "cwd" | "pane_id" | "machine">, hit?: Hit): Promise<void> {
+const isOther = (chat: Pick<Chat, "agent">) => chat.agent !== undefined && chat.agent !== "claude";
+
+async function readChat(chat: Chat, hit?: Hit): Promise<void> {
+  const name = agentDisplayName(chat.agent);
+  const close = h("button", { class: "icon-button", title: tr("keys.close_esc") }, iconElement(ICONS.close));
+  const body = h("div", { class: "peek-body chat-read" });
+  const frame = h("div", { class: "peek-frame", role: "dialog", "aria-label": chat.title }, h("div", { class: "peek-header" }, h("span", { class: "peek-title" }, chat.title), h("span", { class: "search-badge agent" }, name), close), body);
+  const layer = pushLayer({ element: frame, kind: "chat-read", handleKey: (event) => event.key === "Escape" && (layer.close(), true) });
+  layer.element.classList.add("peek-backdrop");
+  close.addEventListener("click", () => layer.close());
+  const found = (await bridge.request("ext.conversation.read", { path: chat.path, session_id: chat.session_id, ...(hit ? { at: hit.at, near: hit.text } : {}), ...(chat.machine ? { for_pane_id: `${chat.machine.id}~chat` } : {}) }).catch((error: unknown) => {
+    layer.close();
+    fail(tr("search.couldnt_open_the_conversation"), error);
+    return null;
+  })) as unknown as { messages: Hit[]; total: number; from: number; hit: number | null } | null;
+  if (!found) return;
+  const messages = found.messages.map((message, at) => {
+    const text = h("div", { class: `chat-read-text${message.who === "claude" ? "" : " plain"}` });
+    if (message.who === "claude") text.innerHTML = renderMarkdown(message.text);
+    else text.textContent = message.text;
+    return h("div", { class: `chat-read-message ${message.who}${at === found.hit ? " now" : ""}` }, h("div", { class: "chat-read-who" }, whoOf(message, chat), h("span", {}, when(message.at))), text);
+  });
+  body.replaceChildren(
+    h("div", { class: "search-status" }, tr("search.only_reading", { agent: name })),
+    found.total > found.messages.length ? h("div", { class: "search-status" }, tr("search.some_messages", { from: found.from + 1, to: found.from + found.messages.length, total: found.total })) : "",
+    ...messages,
+  );
+  if (found.hit === null) body.scrollTop = body.scrollHeight;
+  else messages[found.hit]!.scrollIntoView({ block: "center" });
+}
+
+async function openChat(chat: Pick<Chat, "session_id" | "cwd" | "pane_id" | "machine" | "agent">, hit?: Hit): Promise<void> {
   try {
     let paneId = store.pane(chat.pane_id)?.pane_id;
     if (paneId) await focusPane(paneId);
     else {
-      const found = await bridge.request("agent.ui.open", { placement: "tab", ...placeFor(chat, store.focusedWorkspace()), cwd: chat.cwd, resume: chat.session_id, focus: true });
+      const found = await bridge.request("agent.ui.open", { placement: "tab", ...placeFor(chat, store.focusedWorkspace()), cwd: chat.cwd, resume: chat.session_id, ...(isOther(chat) ? { agent: chat.agent } : {}), focus: true });
       paneId = (found as unknown as { pane: { pane_id: string } }).pane.pane_id;
     }
     if (hit?.uuid && (await paneShown(paneId))) rendererFor(paneId).show?.(hit.uuid, hit.tool);
@@ -350,21 +396,26 @@ export function openConversation(sessionId: string, cwd: string | null): void {
   void openChat({ session_id: sessionId, cwd, pane_id: paneOfSession(sessionId) });
 }
 
+const whoOf = (hit: Pick<Hit, "who">, chat: Pick<Chat, "agent">) => (hit.who === "claude" ? agentDisplayName(chat.agent) : WHO[hit.who]);
+
+const chatKey = (chat: Chat) => `chat ${chat.machine?.id ?? ""} ${chat.agent ?? "claude"} ${chat.session_id}`;
+
 export function chatRow(chat: Chat, query: string, hits: number): Row {
   const place = computerOf(chat);
   const words = query ? [query] : [];
   return {
-    key: `chat ${chat.session_id}`,
+    key: chatKey(chat),
     icon: () => iconElement(ICONS.sparkle),
     title: marked("search-title", chat.title, words),
     meta: [
       store.pane(chat.pane_id) ? h("span", { class: "search-badge" }, tr("search.open")) : null,
+      isOther(chat) ? h("span", { class: "search-badge agent" }, agentDisplayName(chat.agent)) : null,
       place ? h("span", { class: "search-badge" }, place.name) : null,
       h("span", { class: "search-folder" }, h("bdi", {}, place ? (place.folder ?? chat.project) : chat.cwd ? shortenHome(chat.cwd) : chat.project)),
       `${when(chat.last_at)}${chat.count === null ? "" : ` · ${tr("search.places", { count: chat.count })}`}`,
     ],
-    hits: chat.hits.slice(0, hits).map((hit) => h("div", { class: "search-hit" }, h("span", { class: "search-who" }, WHO[hit.who]), marked("search-hit-text", hit.text, words))),
-    open: (hit = 0) => void openChat(chat, chat.hits[hit]),
+    hits: chat.hits.slice(0, hits).map((hit) => h("div", { class: "search-hit" }, h("span", { class: "search-who" }, whoOf(hit, chat)), marked("search-hit-text", hit.text, words))),
+    open: (hit = 0) => void (isOther(chat) && chat.opens === false && !store.pane(chat.pane_id) ? readChat(chat, chat.hits[hit]) : openChat(chat, chat.hits[hit])),
   };
 }
 
@@ -481,12 +532,13 @@ function commandList(): Command[] {
   const km = store.keymap!;
   const labels = (list: Binding[]) => workingLabels(km, list).join(" / ");
   const own = new Map<string, Command & { bindings: Binding[] }>();
+  const wordsOf = new Map(namedActions().map(({ id, words }) => [id, words]));
   km.commands.forEach(({ command, bindings }, index) => {
     if (isSearchCommand(command.command) || !isListedAction(command.command)) return;
     const id = resolveActionId(command.command);
     const known = own.get(id);
     if (known) known.bindings.push(...bindings);
-    else own.set(id, { key: `command ${command.command}`, title: command.description || command.command, where: "", words: command.command, icon: ICONS.bolt, bindings: [...bindings], open: () => hooks.runCommand(index) });
+    else own.set(id, { key: `command ${command.command}`, title: command.description || command.command, where: "", words: `${command.command} ${wordsOf.get(id) ?? ""}`, icon: ICONS.bolt, bindings: [...bindings], open: () => hooks.runCommand(index) });
   });
   const pages = settingsPages();
   const titleOfPage = (id: PageId) => tr("search.settings", { title: pages.find((page) => page.id === id)!.title });
@@ -494,7 +546,7 @@ function commandList(): Command[] {
     ...[...km.actions].flatMap(([action, bindings]) => (KEY_LABELS[action] && action !== "remote_image_paste" ? [{ key: `action ${action}`, title: KEY_LABELS[action], where: keyText(labels(bindings)), keys: labels(bindings), words: action, icon: ICONS.bolt, open: () => chooseAction(action) }] : [])),
     { key: "menu schedules", title: tr("search.schedules"), where: "", words: "schedules", icon: ICONS.bolt, open: () => hooks.menu("schedules") },
     { key: "menu claude-usage", title: tr("search.claude_usage"), where: "", words: "claude-usage", icon: ICONS.bolt, open: () => hooks.menu("claude-usage") },
-    ...Object.entries(AGENT_NAMES).flatMap(([agent, name]) => (agent === "claude" ? [] : [{ key: `agent ${agent}`, title: tr("window.new_tab_with", { agent: name }), where: "", words: agent, icon: ICONS.sparkle, open: () => openAgentTab(agent) }])),
+    ...agentChoices().flatMap(([agent, name]) => (agent === defaultAgent() ? [] : [{ key: `agent ${agent}`, title: tr("window.new_tab_with", { agent: name }), where: "", words: agent, icon: ICONS.sparkle, open: () => openAgentTab(agent) }])),
     ...[...own.values()].map((command) => ({ ...command, where: keyText(labels(command.bindings)), keys: labels(command.bindings) })),
     ...namedActions().flatMap(({ id, title, words }) => (own.has(id) || isSearchCommand(id) || !isListedAction(id) || CORE_ACTIONS.some((prefix) => id.startsWith(prefix)) ? [] : [{ key: `command ${id}`, title, where: "", words: `${id} ${words}`, icon: ICONS.bolt, open: () => hooks.pluginAction(id) }])),
     ...pages.map((page) => settingCommand(page.id, tr("search.settings_2", { group: page.group }), page.title, page.words, "")),
@@ -529,6 +581,11 @@ function commandRow(command: Command, words: string[]): Row {
 }
 
 export function openSearch(first: Scope = "all"): void {
+  runAction(first === "all" ? "search" : `search:${first}`);
+}
+
+export function showSearch(asked = "all"): void {
+  const first = [...scopes(), ...PLACE_SCOPES].find(([scope]) => scope === asked)?.[0] ?? "all";
   if (opened) {
     opened.choose(first);
     return;
@@ -559,8 +616,11 @@ export function openSearch(first: Scope = "all"): void {
   let seq = 0;
   let asking = new AbortController();
   let pointer = "";
-  let previewing = false;
+  let previewOn = prefs.getItem(PREVIEW_KEY) !== "off";
   let previewed = "";
+  let screenTimer: ReturnType<typeof setTimeout> | undefined;
+  let textSearch: string | null = null;
+  let putBack = () => undefined as void;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
 
   const wants = (group: Group) => scope === "all" || groupOf(scope) === group;
@@ -575,7 +635,6 @@ export function openSearch(first: Scope = "all"): void {
     sections = [...sections.filter((section) => section !== before), { group, title, rows, total, limit, problem, old: false }].sort((a, b) => rankOf(a.group) - rankOf(b.group));
     if (moved && keys().includes(selected ?? "")) return;
     selected = keys()[0] ?? null;
-    previewing = !!rowOf(selected)?.file;
   };
 
   const after = (delay: number, work: () => void) => {
@@ -611,11 +670,22 @@ export function openSearch(first: Scope = "all"): void {
 
   const findChats = async (mine: number) => {
     const hits = scope === "chat" ? 3 : 1;
-    const found = (await bridge.request("ext.conversation.search", { query: typed, limit: 40, hits })) as unknown as Indexed & { results: Chat[]; total: number; cancelled: boolean };
+    const ask = async (kept: "files" | "databases") => (await bridge.request("ext.conversation.search", { query: typed, limit: CHATS, hits, kept })) as unknown as Indexed & { results: Chat[]; total: number; cancelled: boolean };
+    const databases = ask("databases").catch(() => null);
+    const found = await ask("files");
     if (mine !== seq) return;
     noteIndex("chat", found, () => findChats(mine));
-    if (found.cancelled) put("chat", [], 0, TITLES.chat, tr("search.stopped_because_another_window_started_searching"));
-    else put("chat", found.results.map((chat) => chatRow(chat, typed, hits)), found.total);
+    if (found.cancelled) return put("chat", [], 0, TITLES.chat, tr("search.stopped_because_another_window_started_searching"));
+    const show = (chats: Chat[], total: number) => put("chat", chats.map((chat) => chatRow(chat, typed, hits)), total);
+    show(found.results, found.total);
+    paint();
+    const more = await databases;
+    if (mine !== seq || !more) return;
+    const known = new Set(found.results.map(chatKey));
+    const others = more.results.filter((chat) => !known.has(chatKey(chat)));
+    if (others.length === 0) return;
+    const all = [...found.results, ...others].sort((a, b) => b.last_at.localeCompare(a.last_at)).slice(0, CHATS);
+    show(all, found.total + more.total);
   };
 
   const findPlugin = async (mine: number, group: PluginGroup) => {
@@ -660,9 +730,19 @@ export function openSearch(first: Scope = "all"): void {
     put("file", paths.map((path) => fileRow("", tabId!, path, [])), paths.length, tr("search.recent_files"));
   };
 
+  const stopText = () => {
+    if (textSearch) bridge.request("ext.fs.search.stop", { root, search_id: textSearch }).catch(() => undefined);
+    textSearch = null;
+  };
+
   const findText = async (mine: number) => {
-    const found = (await bridge.request("ext.fs.search", { root, query: typed, limit: TEXT_LIMIT })) as unknown as { matches: { path: string; line: number; text: string }[] };
-    if (mine === seq) put("text", found.matches.map((match) => textRow(root!, tabId!, match, typed)));
+    const id = crypto.randomUUID();
+    textSearch = id;
+    const found = (await bridge.request("ext.fs.search", { root, query: typed, limit: TEXT_LIMIT, search_id: id })) as unknown as { matches: { path: string; line: number; text: string }[]; truncated?: boolean; stopped?: boolean };
+    if (textSearch === id) textSearch = null;
+    if (mine !== seq) return;
+    const unfinished = found.stopped ? tr("search.stopped_in_a_large_folder") : found.truncated ? tr("search.only_the_first_places", { count: found.matches.length }) : null;
+    put("text", found.matches.map((match) => textRow(root!, tabId!, match, typed)), undefined, undefined, unfinished);
   };
 
   const findRest = async (mine: number) => {
@@ -687,6 +767,7 @@ export function openSearch(first: Scope = "all"): void {
 
   const find = () => {
     const mine = ++seq;
+    stopText();
     timers.forEach(clearTimeout);
     timers = [];
     asking.abort();
@@ -703,7 +784,6 @@ export function openSearch(first: Scope = "all"): void {
     indexing = null;
     direct = null;
     rest = [];
-    previewing = previewing && scope === "text" && slow.length > 0;
     if (wants("place")) {
       if (scope === "all" && !typed) put("place", recentItems(places).map((item) => placeRow(item, [])), undefined, tr("search.recent_tabs"));
       else put("place", findItems(places, words, isPlaceScope(scope) ? scope : null).map((item) => placeRow(item, words)));
@@ -775,14 +855,91 @@ export function openSearch(first: Scope = "all"): void {
     return tr("search.nothing_to_show_here");
   };
 
+  const talkNodes = ({ lines, waiting }: PaneTalk, pane: PaneInfo | undefined): HTMLElement[] => {
+    const status = pane?.agent_limit ? "limit" : pane?.agent_status;
+    const told = status === "working" || status === "blocked" || status === "limit" ? STATUS_LABEL[status] : null;
+    return [
+      ...lines.filter(({ who, text }, at) => at < lines.length - 1 || who !== "tool" || text !== waiting).map(({ who, text }) => {
+        const body = h("div", { class: `chat-read-text${who === "claude" ? "" : " plain"}` });
+        if (who === "claude") body.innerHTML = renderMarkdown(text);
+        else body.textContent = text;
+        return h("div", { class: `chat-read-message ${who}` }, who === "tool" ? null : h("div", { class: "chat-read-who" }, who === "notice" ? tr("chat.sent_automatically") : whoOf({ who }, { agent: pane?.agent ?? undefined })), body);
+      }),
+      ...(told ? [h("div", { class: `search-screen-status ${status}` }, [told, waiting].filter(Boolean).join(" · "))] : []),
+    ];
+  };
+
+  const showPluginPane = (paneId: string, body: HTMLElement) => {
+    const { element } = rendererFor(paneId, "plugin");
+    if (element.closest("#panes")) {
+      body.replaceChildren(h("div", { class: "search-status" }, tr("search.this_pane_is_on_the_screen")));
+      return;
+    }
+    body.classList.add("plugin");
+    body.inert = true;
+    body.replaceChildren(element);
+    putBack = () => {
+      putBack = () => undefined;
+      if (body.contains(element)) document.getElementById("holder")!.appendChild(element);
+    };
+  };
+
+  const showScreen = async (item: Item, now: string) => {
+    const paneId = item.paneId!;
+    const kind = store.pane(paneId)?.kind;
+    const chat = kind === "agent";
+    const body = h("div", { class: `search-screen${chat ? " chat" : ""}` });
+    preview.replaceChildren(h("div", { class: "search-preview-head" }, h("span", { class: "search-title" }, item.title), h("span", { class: "search-detail" }, [item.workspaceLabel, item.detail || item.subtitle].filter(Boolean).join(" · "))), body);
+    if (kind === "plugin") return showPluginPane(paneId, body);
+    let drawn = "";
+    const draw = (read: string) => {
+      const pane = store.pane(paneId);
+      const next = `${read} ${chat ? `${pane?.agent_status} ${!!pane?.agent_limit}` : ""}`;
+      if (next === drawn) return;
+      const down = drawn === "" || preview.scrollTop + preview.clientHeight >= preview.scrollHeight - 4;
+      drawn = next;
+      const nodes = chat ? talkNodes(JSON.parse(read) as PaneTalk, pane) : read ? [h("div", {}, read)] : [];
+      body.replaceChildren(...(nodes.length > 0 ? nodes : [h("div", { class: "search-status" }, tr("search.nothing_on_the_screen"))]));
+      if (down) preview.scrollTop = preview.scrollHeight;
+    };
+    const known = screens.get(paneId);
+    if (known !== undefined) draw(known);
+    for (;;) {
+      const read = await (chat
+        ? bridge.request("ext.pane.talk", { pane_id: paneId, count: TALK_LINES }).then((found) => JSON.stringify({ lines: found.lines, waiting: found.waiting }))
+        : bridge.request("pane.read", { pane_id: paneId, source: "visible", format: "text" }).then((found) => (found as unknown as { read: { text: string } }).read.text.replace(/\s+$/, ""))
+      ).catch(() => null);
+      if (previewed !== now) return;
+      if (read === null) {
+        drawn = "";
+        body.replaceChildren(h("div", { class: "search-status" }, tr("search.this_pane_cant_be_previewed")));
+      } else {
+        draw(read);
+        screens.delete(paneId);
+        screens.set(paneId, read);
+        if (screens.size > SCREENS) screens.delete(screens.keys().next().value!);
+      }
+      await new Promise((resolve) => (screenTimer = setTimeout(resolve, SCREEN_MS)));
+      if (previewed !== now) return;
+    }
+  };
+
   const showPreview = async () => {
-    if (previewing && selected === null) return;
-    const spot = previewing ? rowOf(selected)?.file : undefined;
-    const now = spot ? `${spot.path}:${spot.line ?? ""}` : "";
+    if (previewOn && selected === null && finding.length > 0) return;
+    const row = previewOn ? rowOf(selected) : undefined;
+    const spot = row?.file;
+    const now = row ? (spot ? `${spot.path}:${spot.line ?? ""}` : row.key) : "";
     if (now === previewed) return;
     previewed = now;
-    if (!spot) {
+    clearTimeout(screenTimer);
+    putBack();
+    if (!row) {
       preview.replaceChildren();
+      return;
+    }
+    if (row.item?.paneId) return showScreen(row.item, now);
+    if (!spot) {
+      preview.replaceChildren(h("div", { class: "search-preview-head" }, row.title.cloneNode(true), row.note?.cloneNode(true)), ...(row.hits ?? []).map((hit) => hit.cloneNode(true)));
       return;
     }
     const lines = await previewLines(spot.path).catch((error: unknown) => errorText(error));
@@ -810,7 +967,9 @@ export function openSearch(first: Scope = "all"): void {
   };
 
   const schedulePreview = () => {
-    preview.hidden = !previewing;
+    panel.classList.toggle("previewing", previewOn);
+    panel.classList.toggle("bare", previewOn && !rowOf(selected)?.file && !rowOf(selected)?.item?.paneId);
+    preview.hidden = !previewOn;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => void showPreview(), PREVIEW_MS);
   };
@@ -829,8 +988,24 @@ export function openSearch(first: Scope = "all"): void {
     schedulePreview();
     const item = rowOf(selected)?.item;
     const hint = (key: string, label: string) => h("span", {}, h("kbd", {}, keySigns(key)), label);
-    patch(footer, [hint("Enter", tr("search.open_2")), hint("Tab", tr("search.type")), ...(item?.tabId ? [hint("⌃R", tr("search.rename_tab")), hint("⌦", tr("search.close_tab"))] : []), ...(item?.paneId ? [hint("⌃O", tr("search.preview"))] : [])]);
+    showPart();
+    patch(footer, [hint("Enter", tr("search.open_2")), hint("Tab", tr("search.type")), ...(item?.tabId ? [hint("⌃R", tr("search.rename_tab")), hint("⌦", tr("search.close_tab"))] : []), hint("⌃O", previewOn ? tr("search.hide_preview") : tr("search.show_preview"))]);
   };
+
+  const rowText = (nodes: (Node | string | null)[]) => nodes.map((node) => (typeof node === "string" ? node : node?.textContent)?.trim()).filter(Boolean).join(" · ");
+  const showPart = () =>
+    steadyPart("search", "", panel, () => ({
+      query: field.value(),
+      groups: sections.map((section) => ({ title: section.title, total: section.total, rows: shown(section).map((row) => ({ key: row.key, title: row.title.textContent?.trim() ?? "", detail: rowText(row.meta ?? []) })) })),
+      selected,
+      setQuery: (text) => {
+        field.element.value = text;
+        input();
+      },
+      select: (key) => select(key),
+      open: (key) => choose(key),
+      close: () => layer.close(),
+    }));
 
   const setScope = (next: Scope) => {
     scope = next;
@@ -841,7 +1016,6 @@ export function openSearch(first: Scope = "all"): void {
     if (!key) return;
     selected = key;
     moved = true;
-    previewing = !!rowOf(key)?.file;
     paint();
     const element = [...list.querySelectorAll<HTMLElement>(".search-row")].find((row) => row.dataset.key === key);
     if (key === keys()[0]) list.scrollTop = 0;
@@ -924,7 +1098,11 @@ export function openSearch(first: Scope = "all"): void {
     } else if (event.key === "Backspace" && field.value() === "" && scope !== "all") setScope("all");
     else if (event.metaKey && event.code === "KeyK") field.element.select();
     else if (ctrl && event.code === "KeyR" && item?.tabId) renameTab(item.tabId);
-    else if (ctrl && event.code === "KeyO" && item?.paneId) peekPane(item.paneId);
+    else if (ctrl && event.code === "KeyO") {
+      previewOn = !previewOn;
+      prefs.setItem(PREVIEW_KEY, previewOn ? "on" : "off");
+      paint();
+    }
     else if (event.key === "Delete" && item?.tabId && field.element.selectionStart === field.value().length) closeTabOf(item);
     else if (field.handleKey(event)) input();
     else return false;
@@ -953,18 +1131,25 @@ export function openSearch(first: Scope = "all"): void {
   });
 
   const unsubscribe = host().onSnapshot(refreshPlaces);
+  const unwatch = onPartsChanged((name) => name === "search" && showPart());
   const layer = pushLayer({
     element: panel,
     kind: "search",
     handleKey,
-    focus: () => field.element.focus(),
+    focus: () => focusPart("search", "") || field.element.focus(),
     onClose: () => {
+      endPart("search", "");
       timers.forEach(clearTimeout);
       clearTimeout(previewTimer);
+      clearTimeout(screenTimer);
+      putBack();
+      stopText();
+      previewed = "";
       previews.clear();
       asking.abort();
       seq += 1;
       unsubscribe();
+      unwatch();
       opened = null;
     },
   });

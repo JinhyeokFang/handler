@@ -148,7 +148,7 @@ try {
   check("agent.prompt works on a conversation pane", ["idle", "done"].includes(prompted.agent.agent_status) && /from the socket/.test(answers(await history(panes.gemini))));
   const read = await ask("pane.read", { pane_id: panes.gemini, source: "recent" });
   check("pane.read reads the conversation", /from the socket/.test(read.read.text));
-  const refused = await call("agent.ui.rewind", { pane_id: panes.codex, user_message_uuid: "x" });
+  const refused = await call("agent.ui.task_output", { pane_id: panes.codex, task_id: "x" });
   check("features it lacks are answered as unsupported", refused.error?.code === "unsupported", JSON.stringify(refused));
   const forked = await ask("agent.ui.fork", { pane_id: panes.codex, placement: "tab" });
   await idle(forked.pane.pane_id);

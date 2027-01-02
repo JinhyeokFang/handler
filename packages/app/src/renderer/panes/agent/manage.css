@@ -1,5 +1,5 @@
 .ag-manage .ag-dialog-desc {
-  margin-bottom: 8px;
+  margin-bottom: var(--hd-space-8);
 }
 
 .ag-manage-list {
@@ -12,7 +12,7 @@
 }
 
 .ag-manage-desc {
-  padding-left: 26px;
+  padding-left: var(--hd-space-26);
   overflow-wrap: anywhere;
 }
 
@@ -27,19 +27,19 @@
 .ag-manage-buttons {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin: 10px 0 4px;
+  gap: var(--hd-space-8);
+  margin: var(--hd-space-10) 0 var(--hd-space-4);
 }
 
 .ag-manage-button {
   font: inherit;
-  font-size: 13px;
-  padding: 3px 12px;
+  font-size: var(--hd-text-13);
+  padding: var(--hd-space-3) var(--hd-space-12);
   border-radius: var(--ag-radius);
-  border: 1px solid var(--ag-sep);
+  border: var(--hd-line-thin) solid var(--ag-sep);
   background: var(--ag-control);
   color: var(--ag-fg);
-  cursor: pointer;
+  cursor: var(--hd-cursor-pointer);
 }
 
 .ag-manage-button.primary {
@@ -50,7 +50,7 @@
 
 .ag-file-text {
   font-family: var(--ag-mono);
-  font-size: 13px;
+  font-size: var(--hd-text-13);
   min-height: 260px;
   height: 40vh;
   color: var(--ag-fg);
@@ -63,8 +63,8 @@
 }
 
 .ag-btw-question {
-  font-weight: 500;
-  margin-bottom: 8px;
+  font-weight: var(--hd-weight-medium);
+  margin-bottom: var(--hd-space-8);
   color: var(--ag-muted);
 }
 
@@ -77,9 +77,9 @@
 .ag-manage-slider-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 8px 0;
-  font-size: 12px;
+  gap: var(--hd-space-10);
+  margin: var(--hd-space-8) 0;
+  font-size: var(--hd-text-12);
   color: var(--ag-muted);
 }
 

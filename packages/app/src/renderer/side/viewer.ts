@@ -1130,7 +1130,14 @@ export function createViewer(ctx: PluginViewContext): FileViewer {
     return opened && viewMode !== "diff" ? opened.surface.scroller : content;
   };
 
+  let contentSearch: string | null = null;
+  const stopContentSearch = () => {
+    if (contentSearch) host.bridge.request("ext.fs.search.stop", { root, search_id: contentSearch }).catch(() => undefined);
+    contentSearch = null;
+  };
+
   const closeOverlay = () => {
+    stopContentSearch();
     overlay?.remove();
     overlay = null;
     shell.focus();
@@ -1268,7 +1275,13 @@ export function createViewer(ctx: PluginViewContext): FileViewer {
       tr("side.find_in_contents_2"),
       async (query) => {
         if (query.trim().length < 2) return [];
-        const result = await ext<{ matches: { path: string; line: number; text: string }[] }>(host, "ext.fs.search", { root, query, ignored: showIgnored });
+        stopContentSearch();
+        const id = crypto.randomUUID();
+        contentSearch = id;
+        const result = await ext<{ matches: { path: string; line: number; text: string }[]; truncated?: boolean; stopped?: boolean }>(host, "ext.fs.search", { root, query, ignored: showIgnored, search_id: id });
+        if (contentSearch === id) contentSearch = null;
+        if (result.stopped) flash(tr("search.stopped_in_a_large_folder"));
+        else if (result.truncated) flash(tr("search.only_the_first_places", { count: result.matches.length }));
         return result.matches.map((match) => ({ ...match, path: match.path.replaceAll("\\", "/") }));
       },
       (match) => [`${match.path}:${match.line}  ${match.text.trim()}`, ""],

@@ -27,7 +27,7 @@ export function paneSection(value: unknown): Checked<PluginManifestPaneAdditions
 export function setPaneAdditions(plugins: InstalledPluginInfo[]): void {
   const on = plugins.filter((plugin) => plugin.enabled);
   env = on.flatMap((plugin) => Object.entries(plugin.pane.env));
-  flags = new Map(on.flatMap((plugin) => Object.entries(plugin.pane.claude_flags)));
+  flags = new Map(plugins.flatMap((plugin) => Object.entries(plugin.pane.claude_flags)));
 }
 
 export function withPaneAdditions(given: Record<string, string>): Record<string, string> {

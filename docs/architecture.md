@@ -12,7 +12,8 @@ Handler 는 데몬 하나와 거기에 소켓으로 붙는 클라이언트(Elect
 | holder | `packages/daemon/src/holder/main.ts` | 칸의 셸과 claude 프로세스를 직접 띄우고 맡는다. 데몬이 새 판으로 바뀌거나 죽어도 칸의 프로그램이 끊기지 않게 한다 |
 | 창 | Electron | 클라이언트 소켓에 붙어 사이드바·탭 줄·칸을 그린다. 터미널 칸은 xterm.js(WebGL 렌더러)로 보인다 |
 | CLI | `packages/cli/dist/main.js`(`handler`) | API 소켓에 요청 한 줄을 보내고 응답을 출력한다 |
-| 터미널 화면 | `packages/tui`. `handler` 를 인자 없이 쳤는데 SSH 이거나 화면이 없거나 서버 묶음일 때, 또는 `handler --tui` | 창과 같은 클라이언트 소켓에 붙어 워크스페이스·탭·칸과 대화를 글자로 그린다. 창과 함께 붙을 수 있다 |
+| 터미널 화면 | `packages/tui`. `handler` 를 인자 없이 쳤는데 SSH 이거나 화면이 없거나 서버 묶음일 때, 또는 `handler --tui` | 창과 같은 클라이언트 소켓에 붙어 워크스페이스·탭·칸과 대화를 글자로 그린다. 창과 함께 붙을 수 있다. 저장한 컴퓨터도 창처럼 한 목록에 섞고, kitty 그래픽을 받는 단말기에는 그림을 그린다 |
+| 휴대폰 연결 | `packages/tui/src/phone`. `handler phone on` 이 만든 `herdr-core` 를 herdr 휴대폰 앱이 ssh 로 부를 때 | 표준 입출력으로 herdr-core 의 JSON-RPC 에 답한다. 클라이언트 소켓에 손님(`client.attach` 의 `guest`)으로 붙어 창의 수에 들지 않고, `pane.watch` 로 고른 칸의 화면만 받는다. 터미널이 아닌 칸은 터미널 화면의 `App` 을 칸 하나로 줄여 그린다. 메서드 표는 [phone.ko.md](phone.ko.md) |
 
 창이 새로 붙으면 데몬은 출력 기록을 다시 흘리지 않고 지금 화면을 보낸다. `@xterm/addon-serialize` 로 화면과 스크롤백을 이스케이프 문자열로 만들어 보내므로, 시퀀스 중간이 잘려 화면이 깨지는 일이 없다. `pane.read` 와 에이전트 상태 감지도 같은 화면을 읽는다.
 
@@ -167,10 +168,11 @@ scripts/    묶기, 설치, 시험. server/ 는 서버용 묶음에 들어가는
 
 ## 여러 컴퓨터를 한 창에
 
-`endpoints.json` 에 저장한 컴퓨터마다 앱의 메인 프로세스가 ssh 로 붙고, 창은 이 맥의 데몬과 상대 데몬의 워크스페이스를 한 목록으로 받는다. 화면 코드는 데몬이 하나인 것처럼 돈다. 코드는 `packages/app/src/main/joined/` 와 `main/far.ts`, 화면 쪽은 `renderer/origin.ts`, `far-panes.ts`, `far-bridge.ts`, `machine-group.ts` 다. 이 맥의 데몬에서 온 것으로 확인된 ID 에만 이 맥의 통로를 준다(`origin.ts` 의 `isHere`). 확인되지 않은 ID 의 요청은 5초까지 붙들었다가 거절한다.
+`endpoints.json` 에 저장한 컴퓨터마다 앱의 메인 프로세스(터미널 화면은 그 프로세스)가 ssh 로 붙고, 창은 이 맥의 데몬과 상대 데몬의 워크스페이스를 한 목록으로 받는다. 화면 코드는 데몬이 하나인 것처럼 돈다. 앱과 터미널 화면이 함께 쓰는 코드는 `packages/shared/src/joined/` 이고, 앱의 `main/far.ts` 와 터미널 화면의 `app.ts` 가 `joined/saved.ts` 의 `JoinedMachines` 를 하나씩 둔다. 앱의 화면 쪽은 `renderer/origin.ts`, `far-panes.ts`, `far-bridge.ts`, `machine-group.ts` 다. 이 맥의 데몬에서 온 것으로 확인된 ID 에만 이 맥의 통로를 준다(`origin.ts` 의 `isHere`). 확인되지 않은 ID 의 요청은 5초까지 붙들었다가 거절한다.
 
 | 파일 | 하는 일 |
 |---|---|
+| `joined/saved.ts` | 저장한 컴퓨터의 목록을 1초마다 다시 읽고, 연결마다의 상태를 알리고, 이 컴퓨터의 연결에 다른 컴퓨터를 합친다 |
 | `joined/link.ts` | 컴퓨터 하나와의 연결. 상대의 `handler` 나 `herdr` 를 찾고, 꺼져 있는 Handler 데몬을 띄우고, 상대의 소켓을 이 맥의 임시 소켓에 잇는다. ssh 연결은 포워딩을 모두 끄고 열고, 그 위에 `ssh -O forward` 로 Handler 의 소켓만 더한다. 그래서 사용자의 ssh 설정에 있는 `RemoteForward` 는 듣지 않는다. 끊기면 1초부터 2분까지 간격을 늘려 다시 붙는다. 따로 여는 터널의 로그인이 거절되면 이미 열린 ssh 연결을 함께 쓴다 |
 | `joined/connection.ts` | 창 하나가 쓰는 연결. 요청이 가리키는 컴퓨터로 보내고, 상태를 합치고, 상대가 낸 이벤트 가운데 칸과 워크스페이스에 관한 것만 창에 넘긴다 |
 | `joined/names.ts` | 이름표. ID 는 `<컴퓨터 8자리>~w1:p2`, 경로는 `/<컴퓨터 이름>:/home/me` 가 된다. 상대가 보낸 ID 에는 늘 이름표를 붙이므로 상대가 이 맥의 칸을 가리킬 수 없다 |
@@ -178,6 +180,23 @@ scripts/    묶기, 설치, 시험. server/ 는 서버용 묶음에 들어가는
 | `joined/herdr.ts` | 상대가 herdr 일 때 쓰는 연결. 워크스페이스, 탭, 칸, 상태는 herdr 의 API 소켓으로 읽고, 터미널 화면은 칸마다 `herdr terminal session control` 을 ssh 로 띄워 받는다. 에이전트는 터미널 화면으로 보이고, 파일 보기 패널은 쓸 수 없다 |
 | `joined/files.ts` | 상대의 파일 찾기와 읽기, 상태 줄 명령 실행, 끌어 놓은 파일 보내기. 모두 상대에서 ssh 로 실행한다 |
 
+터미널 화면은 보는 자리를 화면마다 따로 두므로 상대의 포커스를 옮기지 않고, 상대의 포커스가 바뀌어도 따라가지 않는다(`packages/tui/src/store.ts` 의 `leads`). 이름표가 붙은 ID 에는 늘 `focus: false` 로 보낸다.
+
+### 터미널 화면의 그림
+
+코드는 `packages/tui/src/pictures` 에 있다. 그림은 글자와 함께 `Grid` 에 자리로 적히고(`marks`), 그 위에 글자를 쓰면 그 칸의 표시가 지워진다. `Canvas` 가 남은 칸을 사각형으로 나눠 앞 화면과 다른 것만 단말기에 놓거나 지운다. 그래서 겹친 메뉴와 칸의 끝에서 저절로 잘린다.
+
+단말기가 그림을 받는지는 시작할 때 kitty 의 물음(`a=q`)으로 알아본다. tmux, screen, Terminal.app 에는 묻지 않는다. 그림 자료를 나눠 보내는 동안에는 그림 명령을 끼워 넣지 않는다. ssh 로 들어온 화면에서는 단말기의 답을 기다리며 조금씩 보낸다.
+
+칸에서 나온 그림 명령은 정한 글자만 골라 새로 쓴다. 단말기에게 파일을 열게 하는 `t`, `S`, `O` 는 넘기지 않는다. 대화의 그림 가운데 PNG 가 아닌 것은 앞 바이트로 JPEG, GIF, WebP 인지 보고 시스템의 프로그램으로 바꾼다(`convert.ts`). 바꿀 수 없으면 파일 이름만 보인다.
+
+- `handler --remote` 로 띄운 창(`HANDLER_REMOTE`)은 상대의 데몬만 쓴다. 상대의 데몬을 이 컴퓨터의 판으로 바꾸지 않고, 연결이 끊겨도 이 컴퓨터에 데몬을 띄우지 않는다(`launch.ts` 의 `usesFarDaemon`).
+- **윈도에서 연결하는 길**: 윈도의 OpenSSH 는 유닉스 소켓을 열지 못한다. 그래서 `ControlMaster` 도, 소켓으로 받는 `-L` 도 쓸 수 없다. 윈도에서는 `shared/src/ssh-relay.ts` 가 컴퓨터마다 ssh 를 하나만 띄우고, 상대에서 작은 perl 프로그램을 돌려 그 표준 입출력 하나로 명령과 소켓 연결을 모두 나른다. 프로그램은 ssh 로 보내고 상대에 파일을 남기지 않는다. 상대에 `sh` 와 `perl` 이 있어야 한다.
+  - 한 덩이는 종류 1바이트, 통로 번호 4바이트, 길이 4바이트, 내용이다. 보내는 쪽은 `r`(명령), `s`(소켓), `d`(내용), `e`(입력 끝), `k`(그만), 받는 쪽은 `o`(소켓 열림), `d`(출력), `x`(오류 출력), `c`(끝과 종료 코드), `f`(열지 못함)다. 큰 내용은 32KB 로 잘라 통로끼리 번갈아 보낸다.
+  - 어느 길을 쓸지는 `os.ssh.sharesOneConnection` 이 정한다. 맥과 리눅스에서 `HANDLER_SSH_RELAY=1` 을 주면 윈도의 길을 쓴다. `HANDLER_SSH_PROGRAM` 은 ssh 대신 부를 프로그램이다. 둘 다 시험용이다.
+  - 앱은 이쪽에 소켓을 만들지 않고 통로에 바로 붙는다. `handler --remote` 는 창이 다른 프로세스라서 `daemon/src/listen.ts` 로 본인만 여는 소켓(윈도에서는 이름 있는 파이프)을 만든다. 터미널에서 부르면 비밀번호와 새 키를 ssh 가 한 번 묻는다. 저장한 컴퓨터는 묻지 않고 키로만 들어간다.
+  - ssh 가 낸 오류는 `shared/src/ssh-problem.ts` 가 쉬운 글로 바꾸고 괄호에 원문을 붙인다.
+  - 시험은 `scripts/smoke-one-ssh.mjs`(창 없음), `scripts/e2e-one-ssh.mjs`(창. `--shared` 를 주면 맥의 길)다. 윈도에서는 `smoke-windows-more.mjs` 가 같은 `one-ssh.mjs` 를 돌린다. 진짜 ssh 로그인은 아직 확인하지 못했다.
 - 다른 컴퓨터의 워크스페이스를 보는 동안에는 이 맥의 데몬에서 초점이 바뀌어도(`handler tab focus` 등) 창이 따라가지 않는다. 일부러 그렇게 둔다. 따라가면 상대의 칸에 치던 글이 이 맥의 칸으로 들어간다. 창에서 이 맥의 워크스페이스를 고르면 다시 따라간다.
 - 이 맥에서 상대로만 잇는다. 상대에게는 이 맥으로 오는 통로가 없다. 상대가 알려 준 소켓 경로에 `$` 나 `%` 가 있으면 붙지 않는다. ssh 가 이 맥의 환경 변수로 바꿔 읽기 때문이다. ssh 에는 필요한 환경 변수만 넘기고, 사용자의 ssh 설정에 켜져 있어도 ssh 열쇠와 화면(X11)을 상대에 넘기지 않는다.
 - 상대의 칸을 그리는 코드는 `bridgeOf(칸)` 이 준 통로를 쓴다. 이 통로로 부른 명령과 파일은 상대의 것이다. 상대의 대화가 적은 경로를 눌러도 이 맥의 같은 경로가 열리지 않는다.
@@ -332,7 +351,7 @@ SessionState
 | `HANDLER_PANE_ID` | `w1:p2` |
 | `HANDLER_SOCKET_PATH` | `/Users/me/.config/handler/handler.sock` |
 | `HANDLER_BIN_PATH` | `handler` CLI 경로(CLI 로 데몬을 띄웠을 때만) |
-| `TERM`, `COLORTERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION` | `xterm-256color`, `truecolor`, `handler`, `0.1.0` |
+| `TERM`, `COLORTERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION` | `xterm-256color`, `truecolor`, `handler`, `0.2.0` |
 
 데몬은 물려받은 환경에서 `HANDLER_*`·`HERDR_*` 를 모두 지운 뒤 `HANDLER_*` 를 새로 넣는다. 켜진 플러그인의 `[pane.env]` 도 더한다(`plugins/pane-additions.ts`). `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` 등 자식 에이전트 표시 변수도 지운다.
 
@@ -426,14 +445,18 @@ Codex, Gemini 처럼 Claude 가 아닌 에이전트의 대화 칸은 `packages/d
 | 파일 | 하는 일 |
 |---|---|
 | `catalog.ts` | 에이전트 표. 실행 파일, 인자, 연결 종류, 로그인 명령, 설치 안내 주소를 한 줄에 적는다 |
-| `link.ts` | 연결이 지킬 약속. `acp-link.ts`(ACP), `codex-link.ts`(`codex app-server`), `pi-link.ts`(`pi --mode rpc`)가 지킨다 |
+| `packages/shared/src/agent-link.ts` | 연결이 지킬 약속. 플러그인도 이 타입으로 연결을 만든다. `acp-link.ts`(ACP), `codex-link.ts`(`codex app-server`), `pi-link.ts`(`pi --mode rpc`)가 지킨다 |
+| `acp-extras.ts` | ACP 에 없는 그 에이전트만의 확장(Grok, Amp, Antigravity, Qwen Code, Kiro) |
+| `agent-files.ts` | 에이전트마다 지시 파일과 설정 파일이 있는 자리 |
 | `talk-writer.ts` | 연결이 받은 것을 Claude 칸과 같은 메시지 모양으로 바꾼다. 그래서 창은 한 가지 모양만 그린다 |
 | `session.ts` | 대기 줄, 승인, 중단, 할 일, 이어 열기. 어느 연결이든 같다 |
 | `panes.ts` | 칸을 열고 닫고 저장한다. `host.ts` 가 이 칸들의 `agent.ui.*` 요청을 여기로 넘긴다 |
 
 ACP 를 지원하는 에이전트를 더하려면 `agents.ts` 에 이름을, `packages/shared/src/agent-names.ts` 에 화면 이름을, `catalog.ts` 에 한 줄을 더한다.
 
-에이전트마다 할 수 있는 일이 다르다. 연결이 `AgentUiState` 의 `features`, `modes`, `efforts` 로 알리고, 창은 없는 기능의 버튼을 그리지 않는다. 데몬은 못 하는 요청에 `unsupported` 로 답한다. 승인 카드에는 에이전트가 준 선택지(`AgentUiRequest.choices`)가 그대로 나온다. Codex 는 명령과 파일 수정마다 묻는 방식으로 연다. 답하는 중에 실행 방식을 바꾸면 그 답은 앞 방식으로 끝난다(`turn_mode`). 그 사이에 보낸 말은 하던 답에 붙이지 않고 다음 답으로 보낸다.
+에이전트마다 할 수 있는 일이 다르다. 기능 이름은 `packages/shared/src/agent-features.ts` 한 곳에 있다. 연결은 기능을 따로 선언하지 않는다. `AgentLink` 에 그 일을 하는 함수가 있으면 기능이 켜지고, `session.ts` 의 `features` 가 그것을 `AgentUiState.features` 로 낸다. Claude 칸도 같은 값을 낸다. 창과 터미널 화면은 어느 에이전트인지 묻지 않고 `agentCan(state, 기능)` 을 묻는다. 데몬은 `agent/desk.ts` 로 칸의 주인을 찾아 부르고, 그 칸에 없는 요청에는 `unsupported` 로 답한다.
+
+거절할 때 쓴 글은 에이전트가 일하는 중에 말을 읽을 수 있으면 먼저 넣고 거절한다. 읽을 수 없으면 거절한 뒤 대기 줄 맨 앞에 둔다. 답까지 멈추는 거절이면 언제나 대기 줄 맨 앞에 두고 멈춘 뒤에 보낸다. 대화에 남기지 않고 묻기(`/btw`, `/report`)는 대화를 복제해 묻고 복제한 것을 지운다. 이때 온 승인은 모두 거절한다. Codex 의 되돌리기는 그 메시지 앞까지만 담은 새 대화를 만들어 옮긴다. 파일은 되돌리지 않는다. 답하는 도중에 끼워 넣은 말과 압축은 에이전트가 세는 차례에 들지 않으므로 빼고 센다. 대화를 다시 열 때 말에 번호를 붙이지 않는 에이전트는 글 조각 하나를 말 하나로 본다. 에이전트의 `/` 명령은 글 맨 앞에 와야 하므로 지침과 메모를 붙이지 않고 그대로 보낸다. 워크스페이스 지침이 바뀌면 다음 말에 한 번 붙인다. 그림을 돌려주지 않는 에이전트가 있어 ACP 칸에 붙인 그림은 `<세션>/agent-pictures` 에 30일 둔다. 승인 카드에는 에이전트가 준 선택지(`AgentUiRequest.choices`)가 그대로 나온다. Codex 는 명령과 파일 수정마다 묻는 방식으로 연다. 답하는 중에 실행 방식을 바꾸면 그 답은 앞 방식으로 끝난다(`turn_mode`). 그 사이에 보낸 말은 하던 답에 붙이지 않고 다음 답으로 보낸다.
 
 승인 카드에는 명령과 인자, 실행 폴더, 고칠 파일과 내용이 모두 나온다. 아는 자리에 들지 않는 값은 받은 그대로 카드에 붙인다(`acp-tools.ts` 의 `rest`).
 
@@ -445,7 +468,9 @@ ACP 를 지원하는 에이전트를 더하려면 `agents.ts` 에 이름을, `pa
 
 실행 파일이 없으면 설치 안내를 보인다. 본체는 있고 연결 프로그램만 없는 에이전트(Amp, Letta Code)는 터미널 칸으로 연다. `handler agent start --kind <종류>` 는 herdr 처럼 터미널 칸에서 띄우고, `--view chat` 을 주면 대화 칸으로 연다. `--kind claude` 는 늘 대화 칸이다.
 
-시험은 `providers/fake/` 의 가짜 서버로 한다. `scripts/smoke-agent-kinds.mjs` 는 데몬까지, `scripts/e2e-agent-kinds.mjs` 는 창까지 본다.
+에이전트마다 되는 것의 표는 `scripts/fixtures/agents/parity.json` 에 있다. `scripts/smoke-agent-parity.mjs` 는 에이전트마다 가짜 서버를 띄워 표의 「됨」을 모두 해 보고, 표와 다르거나 오간 메시지가 공개 스키마와 다르면 실패한다. `docs/agents.md` 는 `node scripts/agent-table.mjs` 가 이 표에서 만든다.
+
+시험은 `providers/fake/` 의 가짜 서버로도 한다. `scripts/smoke-agent-kinds.mjs` 는 데몬까지, `scripts/e2e-agent-kinds.mjs` 는 창까지 본다.
 
 ### `agent.ui.*` 메서드와 이벤트
 
@@ -469,7 +494,7 @@ ACP 를 지원하는 에이전트를 더하려면 `agents.ts` 에 이름을, `pa
 | `agent.ui.remote_all` | enabled | `agent_remote_all` {changed, failed}. 떠 있는 Claude 칸을 하나씩 모두 켜거나 끈다 |
 | `agent.ui.commands` | pane_id | `agent_commands` {commands, models} |
 | `agent.ui.unqueue` | pane_id | `agent_unqueued` {texts, images}. 아직 모델이 읽지 않은 글과 그림을 되찾는다 |
-| `agent.ui.rewind` | pane_id, user_message_uuid, mode?(both·conversation·code), text?, typed? | ok. 기록 파일의 그 메시지 `parentUuid` 에서 `resumeSessionAt` 으로 다시 열고, `both` 면 `rewindFiles` 도 부르고, 그 글을 입력창으로 되돌린다. `text` 를 주면 입력창을 건드리지 않고 그 글을 원래 메시지의 그림과 함께 이어서 보낸다. 압축 전 메시지면 `forkSession` 으로 그 앞까지 새 세션에 복사해 연다 |
+| `agent.ui.rewind` | pane_id, user_message_uuid, mode?(both·conversation·code), text?, typed? | ok {draft?}. `draft` 는 Claude 가 아닌 칸에서 입력창에 돌려줄 글이다. 답하는 도중에 끼워 넣은 말이면 그 차례의 앞 말을 함께 담는다. 기록 파일의 그 메시지 `parentUuid` 에서 `resumeSessionAt` 으로 다시 열고, `both` 면 `rewindFiles` 도 부르고, 그 글을 입력창으로 되돌린다. `text` 를 주면 입력창을 건드리지 않고 그 글을 원래 메시지의 그림과 함께 이어서 보낸다. 압축 전 메시지면 `forkSession` 으로 그 앞까지 새 세션에 복사해 연다 |
 | `agent.ui.files` | pane_id, query, limit | `agent_files`(다운로드 폴더의 최근 파일은 `downloaded_at` 이 붙어 앞에 온다) |
 | `agent.ui.input_history` | pane_id, limit | `agent_input_history` |
 | `agent.ui.trust` | pane_id, accept | ok. 폴더 신뢰 전에는 세션을 열지 않는다(state.trust_required) |
@@ -507,7 +532,7 @@ agent 칸의 `PaneInfo` 에는 다음이 더 실리고, 바뀌면 `pane_updated`
 | `ext.fs.tree {root, ignored?}` | 폴더 파일 목록. git 저장소면 `git ls-files -co --exclude-standard` | 파일 뷰어, 문서 검토 |
 | `ext.fs.read {path, max_bytes?}` | 파일 내용(2MB, 바이너리 판정) | 파일 뷰어, 문서 검토 |
 | `ext.fs.write` | 파일 저장. 화면이 읽은 글과 디스크를 비교해 다르면 저장하지 않고 차이와 합친 글을 돌려준다(`ext/save.ts`) | 사이드의 폴더 |
-| `ext.fs.search {root, query}` | 내용 검색(smartcase, 2000줄까지) | 파일 뷰어 `s` |
+| `ext.fs.search {root, query, limit?, ignored?, timeout_ms?, search_id?}` | 내용 검색(smartcase, 2000줄까지). git 저장소는 `git grep`, 나머지는 `rg` 로 모든 하위 폴더를 찾는다. 줄 수를 넘으면 `truncated`, 60초 안에 끝나지 않으면 `stopped`, `ext.fs.search.stop {search_id}` 으로 멈추면 `cancelled` 다. 결과는 경로와 줄 순서다 | 검색 화면, 파일 뷰어 `s` |
 | `ext.fs.complete {prefix, cwd}` | 폴더 이름 완성 | 파일 뷰어 경로 입력 창 |
 | `ext.git.status {root, base: head\|merge-base}` | 파일별 M·A·D·? 와 기준(main·master·origin/main·origin/master 의 merge-base) | 파일 뷰어 |
 | `ext.git.diff`, `ext.git.workdiff`, `ext.git.worktrees` | 파일 diff, 커밋 안 한 변경 전체, worktree 목록 | 파일 뷰어, 사이드의 「변경」 |
@@ -515,8 +540,10 @@ agent 칸의 `PaneInfo` 에는 다음이 더 실리고, 바뀌면 `pane_updated`
 | `ext.agent.replies {pane_id\|path}` | 칸 세션의 최근 답(사람 질문 사이 assistant 글) | 사이드의 검토 화면 |
 | `ext.agent.flow {pane_id\|path}` | 본 에이전트·하위 에이전트(`<세션>/subagents/`)·도구 호출 | 플러그인 |
 | `ext.agent.sessions {cwd?, limit?}` | `~/.claude/projects` 의 최근 세션(파일 앞 128KB·뒤 256KB만 읽음) | 검색 |
-| `ext.conversation.search {query, session_id?, limit?, hits?}` | 대화 기록에서 찾기. 색인으로 찾고(`docs/internals.md` 「검색 색인」), 색인이 없거나 `session_id` 의 기록이 색인보다 새로우면 `rg` 로 찾는다 | 검색 화면 |
+| `ext.conversation.search {query, session_id?, limit?, hits?, kept?}` | 대화 기록에서 찾기. 색인으로 찾고(`docs/internals.md` 「검색 색인」), 색인이 없거나 `session_id` 의 기록이 색인보다 새로우면 `rg` 로 찾는다. 결과의 `agent` 가 대화를 한 에이전트, `opens` 가 이어 열 수 있는지다. `kept` 로 파일에 둔 대화(`files`)와 데이터베이스에 둔 대화(`databases`)를 따로 찾는다 | 검색 화면 |
+| `ext.conversation.read {path, session_id, at?, near?}` | 대화 하나의 메시지 400개. `near` 로 찾은 글을 주면 그 둘레를, 없으면 마지막을 준다 | 검색 화면 |
 | `ext.usage.claude {refresh?}` | 세션이 받은 한도 값과, 플러그인이 `registerUsageSource` 로 준 자료 가운데 나중 것 읽기 | 대시보드, 사용량 화면 |
+| `ext.pane.talk {pane_id, count?}` | 대화 칸의 마지막 말과 도구, 기다리는 승인 | 검색 화면의 미리보기 |
 | `ext.pane.ages {pane_ids}` | 칸 전경 프로세스 실행 시간 | 퍼지 이동 |
 
 칸 세션은 `PaneState.agentSession`(`kind: id|path`)으로 찾고, 없으면 칸 폴더의 가장 최근 대화 기록을 쓴다. 플러그인 칸 화면 인자(`params`)에 `cwd` 를 넣으면 데몬이 플러그인 폴더로 덮어쓰므로 다른 이름(`scope_cwd` 등)을 쓴다.

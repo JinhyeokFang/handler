@@ -1,7 +1,10 @@
+import { tr } from "@handler/shared/i18n";
 import type { PaneInfo } from "@handler/shared";
 import type { PluginTabState } from "@handler/shared/plugin-api";
 import type { HandlerBridge } from "../bridge.js";
 import { createPluginView, onPluginViewsChanged, pluginViewFactory, type PluginView, type PluginViewFactory } from "../plugin-host.js";
+import { showToast } from "../layers.js";
+import { store } from "../store.js";
 import { appFocused } from "../windows.js";
 import type { PaneRenderer } from "./registry.js";
 
@@ -22,6 +25,7 @@ export function createPluginPaneRenderer(paneId: string, bridge: HandlerBridge, 
   let visible = false;
   let used = false;
   let stale = false;
+  let warned = false;
   let timer = 0;
   let told: PluginTabState = { title: info?.plugin?.title ?? null, badge: info?.plugin?.badge ?? null };
   let known = [JSON.stringify(info?.plugin?.kept ?? null)];
@@ -37,9 +41,20 @@ export function createPluginPaneRenderer(paneId: string, bridge: HandlerBridge, 
     const kept = JSON.stringify(now.kept ?? null);
     if (used && kept !== known.at(-1)) params.kept = now.kept ?? null;
     if (Object.keys(params).length === 0) return;
+    const before = { told, known };
     told = { title: now.title, badge: now.badge };
     if ("kept" in params) known = [...known, kept].slice(-KNOWN);
-    bridge.request("plugin.pane.keep", { pane_id: paneId, ...params }).catch((error: unknown) => console.error(`plugin pane ${paneId}: keep`, error));
+    bridge.request("plugin.pane.keep", { pane_id: paneId, ...params }).then(
+      (answer) => {
+        const { fits } = answer as unknown as { fits: boolean };
+        if (!fits && !warned) showToast({ title: tr("plugins.the_tab_is_too_large_to_keep"), body: tr("plugins.what_was_kept_before_comes_back"), position: store.config.ui.toast.handler.position });
+        warned = !fits;
+      },
+      (error: unknown) => {
+        ({ told, known } = before);
+        console.error(`plugin pane ${paneId}: keep`, error);
+      },
+    );
   };
   const keepSoon = () => {
     if (!timer) timer = window.setTimeout(keep, KEEP_MS);

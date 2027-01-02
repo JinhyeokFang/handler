@@ -45,6 +45,7 @@ const TESTS = [
   node("e2e-terminal.mjs"),
   node("e2e-edit-menu-and-folds.mjs"),
   node("e2e-settings.mjs"),
+  node("e2e-themes.mjs"),
   node("e2e-onboarding.mjs"),
   node("e2e-team-settings.mjs"),
   node("e2e-dashboard.mjs"),
@@ -71,20 +72,29 @@ const TESTS = [
   node("e2e-side-panel.mjs"),
   node("e2e-clone-actions.mjs"),
   node("e2e-search-window.mjs"),
+  node("e2e-plugin-open.mjs", [], { WORLD_SECONDS: "10" }),
   node("e2e-plugin-places.mjs"),
   node("e2e-herdr-plugins.mjs"),
   node("smoke-herdr-plugins.mjs"),
   node("smoke-plugin-daemon.mjs"),
+  node("smoke-phone.mjs"),
+  node("smoke-one-ssh.mjs"),
+  node("e2e-one-ssh.mjs"),
+  node("e2e-one-ssh.mjs", ["--shared"]),
   node("smoke-plugin-late-errors.mjs"),
   node("e2e-folder-keys.mjs"),
   node("e2e-search-keys.mjs"),
+  node("e2e-search-preview.mjs"),
   node("e2e-diff-review.mjs"),
   node("e2e-usage-window.mjs"),
   node("e2e-terminal-images.mjs"),
   node("e2e-agent-list.mjs"),
   ...(SSHD ? [node("e2e-far.mjs"), node("e2e-far-claude.mjs")] : []),
   node("e2e-agent-kinds.mjs"),
+  node("e2e-agent-parity.mjs"),
+  node("e2e-first-agent.mjs"),
   node("smoke-agent-kinds.mjs"),
+  node("smoke-agent-parity.mjs"),
   node("smoke-daemon.mjs"),
   node("smoke-session.mjs"),
   node("smoke-daemon-restart.mjs"),
@@ -99,6 +109,10 @@ const TESTS = [
   node("smoke-agent-status.mjs"),
   node("smoke-agent-control.mjs"),
   node("e2e-tui.mjs"),
+  node("e2e-tui-tabs.mjs"),
+  node("e2e-tab-views.mjs"),
+  node("e2e-herdr-import.mjs"),
+  node("e2e-approval-attacks.mjs"),
   node("smoke-agent-typed-history.mjs"),
   node("smoke-agent-interrupt.mjs"),
   node("smoke-agent-rewind.mjs"),
@@ -117,11 +131,10 @@ const SKIP = new Map([
   ["compat-herdr.mjs", "needs herdr 0.9.5"],
   ...(SSHD ? [] : [["e2e-far.mjs", NEEDS_SSHD], ["e2e-far-claude.mjs", NEEDS_SSHD]]),
 ]);
-const HELPERS = new Set(["test-env.mjs", "far-machine.mjs", "claude-pane-env.mjs", "mock-anthropic.mjs", "make-long-session.mjs", "run-all.mjs", "smoke-app.mjs", "package-mac.mjs", "package-desktop.mjs", "signing.mjs", "make-signing-cert.mjs", "gen-agent-manifests.mjs"]);
+const HELPERS = new Set(["test-env.mjs", "far-machine.mjs", "one-ssh.mjs", "note-window.mjs", "claude-pane-env.mjs", "mock-anthropic.mjs", "make-long-session.mjs", "run-all.mjs", "smoke-app.mjs", "package-mac.mjs", "package-desktop.mjs", "signing.mjs", "make-signing-cert.mjs", "gen-agent-manifests.mjs"]);
 
 const STEP_LIMIT_MS = 20 * 60_000;
 const QUIET_LIMIT_MS = 3 * 60_000;
-const UNIT_TIMEOUT_MS = 120_000;
 const MAX_LANES = Number(option("lanes") ?? 5);
 const UNKNOWN_SECONDS = 60;
 const LOAD_LIMIT = cpus().length * 1.5;
@@ -130,7 +143,7 @@ const BEFORE = [
   { name: "check:rules", cmd: ["npm", "run", "-s", "check:rules"] },
   { name: "typecheck", cmd: ["npm", "run", "-s", "typecheck"] },
   { name: "build", cmd: ["npm", "run", "-s", "build"] },
-  { name: "unit tests", cmd: [process.execPath, "--import", "@handler/shared", "--test", `--test-timeout=${UNIT_TIMEOUT_MS}`, "packages/*/dist/**/*.test.js"], env: { HANDLER_UI_LANGUAGE: "ko" } },
+  { name: "unit tests", cmd: [process.execPath, join("scripts", "unit.mjs")] },
 ];
 const AFTER = [
   { name: "package", cmd: ["npm", "run", "-s", "package"] },

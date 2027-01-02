@@ -1,11 +1,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { addTalkPatterns, configDir, configSection, language, recordError, sessionDataDir, tr, translator, type EventEnvelope } from "@handler/shared";
 import type { Dispose } from "@handler/shared/plugin-api";
-import type { DaemonApi, DaemonMethod, DaemonMethodOptions, DaemonModule, DaemonTerminal } from "@handler/shared/plugin-daemon";
+import { NEVER_STOPPED, type Link } from "@handler/shared/intercept-chain";
+import { PluginServices } from "@handler/shared/plugin-services";
+import type { DaemonApi, DaemonPaneKind, DaemonMethod, DaemonMethodOptions, DaemonModule, DaemonTerminal } from "@handler/shared/plugin-daemon";
 import { talksFor } from "../agent/talks.js";
 import type { Daemon, EventAudience, MethodContext } from "../daemon.js";
 import { onOptions, options, userName } from "../options.js";
@@ -14,12 +16,18 @@ import { addTabRoles } from "../tab-roles.js";
 import { addTeamSetting } from "../team-settings.js";
 import { readTyped } from "../typed-command.js";
 import { fileInside } from "./extension.js";
+import { addProvider } from "../agent/providers/catalog.js";
+import { watchedFiles } from "./app-files.js";
+import { placeIn } from "./place.js";
+import { syntaxPlace } from "./syntax.js";
+import { schedule } from "./schedule.js";
+import { storageIn } from "./storage.js";
 import { inBackground } from "../background.js";
 import { pluginMessages } from "./locales.js";
 import { manifestAvailable } from "./registry.js";
 import { platformSupported } from "./manifest.js";
 import { usageReadings } from "../usage-readings.js";
-import { setClaudeProfiles } from "../agent/runtime/profiles.js";
+import { setAgentProfiles } from "../agent/runtime/profiles.js";
 import { setUsageSource } from "../ext/usage.js";
 import { ensurePluginUserDirs, pluginConfigDir, pluginStateDir } from "./paths.js";
 import { baseEnvironment } from "./runtime.js";
@@ -112,8 +120,11 @@ export class DaemonModules {
   private begin: () => void = () => undefined;
   private closed = false;
   private leaving = false;
+  private unsettled = 0;
   private plugins: InstalledPluginInfo[] = [];
   private readonly pluginListeners = new Set<() => void>();
+  private readonly agents: { owner: string; agent: string; name: string }[] = [];
+  private readonly services = new PluginServices((owner, error) => this.failed(owner, "service", error));
 
   constructor(
     private readonly daemon: Daemon,
@@ -126,13 +137,25 @@ export class DaemonModules {
     return this.settled();
   }
 
+  get settling(): boolean {
+    return this.unsettled > 0;
+  }
+
   private async settled(): Promise<void> {
     for (let waited: Promise<void> | null = null; waited !== this.queue; ) await (waited = this.queue);
   }
 
   expect(): void {
-    this.queue = new Promise((resolve) => (this.begin = resolve));
+    this.unsettled += 1;
+    this.queue = new Promise((resolve) => {
+      this.begin = () => {
+        this.unsettled -= 1;
+        this.begin = () => undefined;
+        resolve();
+      };
+    });
     process.on("uncaughtException", (error) => this.uncaught(error));
+    process.on("unhandledRejection", (reason) => this.rejected(reason));
   }
 
   problem(pluginId: string): string | null {
@@ -143,9 +166,17 @@ export class DaemonModules {
     if (this.stopped.delete(pluginId)) this.writeStopped();
   }
 
-  sync(plugins: InstalledPluginInfo[]): Promise<void> {
+  giveUp(): void {
     this.begin();
-    this.queue = this.queue.then(() => this.arrange(plugins)).catch((err: Error) => console.error(`daemon plugins: ${err.message}`));
+  }
+
+  sync(plugins: InstalledPluginInfo[]): Promise<void> {
+    this.unsettled += 1;
+    this.begin();
+    this.queue = this.queue
+      .then(() => this.arrange(plugins))
+      .catch((err: Error) => console.error(`daemon plugins: ${err.message}`))
+      .finally(() => (this.unsettled -= 1));
     return this.queue;
   }
 
@@ -199,7 +230,7 @@ export class DaemonModules {
     } catch (err) {
       this.failed(id, "activate", err);
       this.end(id);
-      this.problems.set(id, tr("plugins.daemon_code_failed", { error: (err as Error).message }));
+      this.problems.set(id, tr("plugins.daemon_code_failed", { error: [this.placeOf(id, err) ?? (await this.syntaxOf(plugin, err)), (err as Error).message].filter(Boolean).join(" · ") }));
     }
   }
 
@@ -226,8 +257,26 @@ export class DaemonModules {
     return once;
   }
 
+  agentsOf(id: string): { id: string; name: string }[] {
+    return this.agents.filter(({ owner }) => owner === id).map(({ agent, name }) => ({ id: agent, name }));
+  }
+
+  private async syntaxOf(plugin: InstalledPluginInfo, err: unknown): Promise<string | null> {
+    if (!(err instanceof SyntaxError)) return null;
+    const root = realpathSync(plugin.plugin_root);
+    const script = scriptPath(plugin);
+    const others = watchedFiles(root).filter((file) => /\.m?js$/.test(file)).map((file) => join(root, file));
+    return syntaxPlace(root, [script, ...others.filter((file) => file !== script)]);
+  }
+
+  private placeOf(id: string, err: unknown): string | null {
+    const root = this.plugins.find((plugin) => plugin.plugin_id === id)?.plugin_root;
+    return root ? placeIn(`${pathToFileURL(realpathSync(root)).href}/`, err) : null;
+  }
+
   private failed(id: string, what: string, err: unknown): void {
-    recordError(`plugin:${id} ${what}`, err, null);
+    const place = this.placeOf(id, err);
+    recordError(`plugin:${id} ${what}${place ? ` (${place})` : ""}`, err, null);
   }
 
   private guard(id: string, what: string, run: () => unknown): void {
@@ -288,6 +337,28 @@ export class DaemonModules {
       config: options,
       section: <T extends object>(name: string) => configSection(options(), name) as T,
       onConfig: (listener) => this.track(module, onOptions(() => this.guard(id, "onConfig", listener))),
+      storage: storageIn(pluginStateDir(id)),
+      intercept: (method, handler, given) => {
+        if (NEVER_STOPPED.test(method)) throw new Error(`${method} cannot be intercepted`);
+        return this.track(module, this.daemon.intercepts.add(id, method, handler as unknown as Link["run"], given?.order));
+      },
+      schedule: (name, when, run) => this.track(module, schedule(when, () => this.guard(id, `schedule ${name}`, run))),
+      registerAgent: ({ id: agent, name, command, args = [], login = null, install = "", protocol = "acp", env, files, connect }) => {
+        if (!/^[a-z][a-z0-9-]{0,39}$/.test(agent)) throw new Error("agent id must use lowercase letters, digits or hyphen");
+        const own = (part: string) => (part.startsWith("./") ? fileOf(part.slice(2)) : part);
+        const off = addProvider({ agent, name, link: protocol, command: own(command), args: args.map(own), login, install, env, files, connect });
+        const row = { owner: id, agent, name };
+        this.agents.push(row);
+        this.changed();
+        return this.track(module, () => {
+          this.agents.splice(this.agents.indexOf(row), 1);
+          off();
+        });
+      },
+      registerPaneKind: (entrypoint, kind) => this.track(module, this.followPanes(id, entrypoint, kind)),
+      provide: (service, version, value) => this.track(module, this.services.provide(id, service, version, value)),
+      use: <T>(service: string, version?: string) => this.services.use(service, version) as T | null,
+      onService: <T>(service: string, version: string, listener: (value: T | null) => void) => this.track(module, this.services.on(id, service, version, listener as (value: unknown) => void)),
       registerMethod: (name, handler, given = {}) => this.track(module, this.daemon.addMethod(name, this.methodOf(id, name, handler, given), given)),
       spawn: (file, args = [], given = {}) => {
         const command = [process.execPath, startable(file), ...args];
@@ -312,7 +383,7 @@ export class DaemonModules {
       panes: () => [...this.daemon.state.panes.values()].map((pane) => this.daemon.paneInfo(pane)),
       terminal: (paneId) => terminalOf(this.daemon, paneId),
       environment: () => baseEnvironment(),
-      request: async <T>(method: string, params: Record<string, unknown> = {}) => (await this.daemon.dispatch(method, params, { clientId: null })) as unknown as T,
+      request: async <T>(method: string, params: Record<string, unknown> = {}) => (await this.daemon.dispatch(method, params, { clientId: null, plugin: id })) as unknown as T,
       tables: (name) => this.plugins.filter((each) => each.enabled && manifestAvailable(each) && each.tables[name] !== undefined).map((each) => ({ pluginId: each.plugin_id, root: each.plugin_root, value: each.tables[name] })),
       onPluginsChanged: (listener) => {
         const run = () => this.guard(id, "onPluginsChanged", listener);
@@ -339,7 +410,8 @@ export class DaemonModules {
       },
       registerTalkPatterns: (patterns) => this.track(module, addTalkPatterns(patterns)),
       registerUsageSource: (source) => this.track(module, setUsageSource(source)),
-      registerClaudeProfiles: (profiles) => this.track(module, setClaudeProfiles(profiles)),
+      registerAgentProfiles: (agent, profiles) => this.track(module, setAgentProfiles(agent, profiles)),
+      registerClaudeProfiles: (profiles) => this.track(module, setAgentProfiles("claude", profiles)),
       usageOf: (profile) => usageReadings.of(profile),
       claudeSessions: () => this.daemon.agentPanes?.claudeSessions() ?? [],
       language: () => language(),
@@ -347,6 +419,37 @@ export class DaemonModules {
       userName: () => userName(),
       log: (message) => console.log(`plugin ${id}: ${message}`),
       onDispose: (run) => this.track(module, run),
+    };
+  }
+
+  private followPanes(id: string, entrypoint: string, kind: DaemonPaneKind): Dispose {
+    const open = new Map<string, Dispose>();
+    const look = () => {
+      const now = new Set<string>();
+      for (const pane of this.daemon.state.panes.values()) {
+        const info = this.daemon.paneInfo(pane);
+        if (info.plugin?.plugin_id !== id || info.plugin.entrypoint_id !== entrypoint) continue;
+        now.add(pane.id);
+        if (open.has(pane.id)) continue;
+        open.set(pane.id, () => undefined);
+        this.guard(id, `pane ${entrypoint}`, () => {
+          const closed = kind.opened(info);
+          if (typeof closed === "function") open.set(pane.id, closed);
+        });
+      }
+      for (const [paneId, closed] of [...open]) {
+        if (now.has(paneId)) continue;
+        open.delete(paneId);
+        this.guard(id, `pane ${entrypoint}`, closed);
+      }
+    };
+    const heard = (event: EventEnvelope) => /^(pane|tab|workspace|popup)_(created|closed|exited|opened)$/.test(event.event) && queueMicrotask(look);
+    this.daemon.on("event", heard);
+    queueMicrotask(look);
+    return () => {
+      this.daemon.off("event", heard);
+      for (const closed of open.values()) this.guard(id, `pane ${entrypoint}`, closed);
+      open.clear();
     };
   }
 
@@ -365,9 +468,19 @@ export class DaemonModules {
     };
   }
 
+  private ownerOf(stack: string): [string, string] | undefined {
+    return [...this.folders].find(([folder]) => stack.includes(folder));
+  }
+
+  private rejected(reason: unknown): void {
+    const owner = this.ownerOf(String((reason as Error)?.stack ?? reason));
+    if (owner) this.failed(owner[1], "unhandled", reason);
+    else this.daemon.noteFailure("unhandled", reason);
+  }
+
   private uncaught(error: Error): void {
     const stack = String(error?.stack ?? error);
-    const owner = [...this.folders].find(([folder]) => stack.includes(folder));
+    const owner = this.ownerOf(stack);
     if (owner) {
       this.failed(owner[1], "uncaught", error);
       return;

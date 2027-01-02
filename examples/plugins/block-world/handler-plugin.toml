@@ -1,0 +1,20 @@
+id = "example.block-world"
+name = "Block world"
+version = "1.0.0"
+description = "Walk around a world of blocks with a live terminal standing in it"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.2.0"
+
+[app]
+script = "app.js"
+style = "style.css"
+
+[[panes]]
+id = "world"
+title = "Block world"
+placement = "tab"
+
+[[actions]]
+id = "play"
+title = "Open Block world"
+key = "prefix+shift+b"

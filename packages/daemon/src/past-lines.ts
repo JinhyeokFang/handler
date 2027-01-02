@@ -135,6 +135,10 @@ export class PastLines {
     return [...past, this.following.serialize({ scrollback, ...plain })].join(BREAK) + added;
   }
 
+  latest(rows: number): string {
+    return this.serializer.serialize({ scrollback: Math.min(rows, this.screen.buffer.normal.baseY) });
+  }
+
   recent(): ScreenView {
     return { screen: this.screen, serializer: this.serializer };
   }

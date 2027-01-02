@@ -1,0 +1,15 @@
+id = "example.color-lab"
+name = "Color lab"
+version = "1.0.0"
+description = "Makes a ten-step palette from one color and checks its contrast"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.1.0"
+
+[app]
+script = "app.js"
+style = "style.css"
+
+[[actions]]
+id = "open"
+title = "Open Color lab"
+key = "prefix+shift+y"

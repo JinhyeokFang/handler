@@ -1,6 +1,6 @@
 {
   "name": "@handler/daemon",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -24,7 +24,7 @@
     "./search/store": "./dist/search/store.js"
   },
   "dependencies": {
-    "@handler/shared": "0.1.0",
+    "@handler/shared": "0.2.0",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
     "node-pty": "1.2.0-beta.19",

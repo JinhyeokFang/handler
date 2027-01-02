@@ -1,9 +1,10 @@
 import { tr } from "@handler/shared/i18n";
 import type { AgentUiImage } from "@handler/shared";
-import { NO_FEATURES, type AgentLink, type AskChoice, type LinkConfig, type LinkHost, type LinkStart, type TurnEnd } from "./link.js";
+import { rememberAside } from "./asides.js";
+import { type AgentLink, type AskChoice, type LinkConfig, type LinkHost, type LinkStart, type PromptSpot, type RewindSeat, type TurnEnd } from "./link.js";
 import { LineProcess } from "./line-process.js";
 import { hunksBetween, hunksOfDiff, wholeFile, type Hunk } from "./patch.js";
-import type { ResultPart } from "./talk-writer.js";
+import { withoutNotes, type ResultPart } from "./talk-writer.js";
 
 type Json = Record<string, any>;
 
@@ -43,6 +44,9 @@ export class PiLink implements AgentLink {
   private nextId = 0;
   private finish: ((end: TurnEnd) => void) | null = null;
   private failure: string | null = null;
+  private sessionId: string | null = null;
+  private sessionFile: string | null = null;
+  readonly takesRules = true;
 
   constructor(
     private readonly config: LinkConfig,
@@ -53,8 +57,8 @@ export class PiLink implements AgentLink {
     return this.process?.pid ?? null;
   }
 
-  async start({ resume, model, effort }: LinkStart): Promise<void> {
-    this.process = new LineProcess(this.config.command, [...this.config.args, ...(resume ? ["--session", resume] : [])], this.config, {
+  async start({ resume, model, effort, rules = null }: LinkStart): Promise<void> {
+    this.process = new LineProcess(this.config.command, [...this.config.args, ...(resume ? ["--session", resume] : []), ...(rules ? ["--append-system-prompt", rules] : [])], this.config, {
       line: (record) => this.receive(record),
       broken: (error) => this.host.broken(error),
       exit: (reason) => {
@@ -74,7 +78,8 @@ export class PiLink implements AgentLink {
       models: (models as Json[]).map((item) => ({ value: `${item.provider}/${item.id}`, displayName: String(item.name ?? item.id), description: String(item.provider), supportsEffort: item.reasoning === true, supportedEffortLevels: item.reasoning === true ? levels : [] })),
       commands: (commands as Json[]).map((item) => ({ name: String(item.name), description: String(item.description ?? ""), argumentHint: "" })),
       efforts: levels,
-      features: { ...NO_FEATURES, images: true, resume: true, compact: true },
+      images: true,
+      resumes: true,
     });
   }
 
@@ -117,6 +122,75 @@ export class PiLink implements AgentLink {
     this.host.update({ effort });
   }
 
+  readonly steersApart = true;
+
+  readonly rewind: RewindSeat = {
+    files: false,
+    to: async (spot) => {
+      await this.branch(spot);
+      await this.refresh();
+    },
+  };
+
+  async fork(): Promise<string> {
+    return await this.away(() => this.command("clone"));
+  }
+
+  async forkAt(_uuid: string, spot: PromptSpot | null): Promise<string | null> {
+    return await this.away(() => this.branch(spot));
+  }
+
+  async aside(question: string, withTalk: boolean): Promise<string> {
+    const args = [...this.config.args, "--no-tools", ...(withTalk && this.sessionId ? ["--fork", this.sessionId] : ["--no-session"])];
+    let answer = "";
+    let asking: LineProcess | null = null;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        asking = new LineProcess(this.config.command, args, this.config, {
+          line: (record: Json) => {
+            if (record.type === "response" && record.command === "get_state" && withTalk) rememberAside(String(record.data?.sessionId));
+            else if (record.type === "response" && !record.success) reject(new Error(String(record.error)));
+            else if (record.type === "message_end" && record.message?.role === "assistant") answer = spoken(record.message.content).text || answer;
+            else if (record.type === "extension_ui_request") asking!.write({ type: "extension_ui_response", id: record.id, cancelled: true });
+            else if (record.type === "agent_settled") resolve();
+          },
+          broken: reject,
+          exit: (reason) => reject(new Error(reason ?? "closed")),
+        });
+        asking.write({ id: "a1", type: "get_state" });
+        asking.write({ id: "a2", type: "prompt", message: question });
+      });
+      return answer.trim();
+    } finally {
+      (asking as LineProcess | null)?.close();
+    }
+  }
+
+  private async entryAt({ after, text }: PromptSpot): Promise<Json> {
+    const { messages = [] } = await this.command("get_fork_messages");
+    const said = (entry: Json) => withoutNotes(String(entry.text)).trim();
+    const near = (messages as Json[]).at(-1 - after);
+    if (near && (said(near) === text.trim() || text.startsWith("/"))) return near;
+    const [same, ...others] = (messages as Json[]).filter((entry) => said(entry) === text.trim());
+    if (!same || others.length > 0) throw new Error(tr("agent.no_such_message"));
+    return same;
+  }
+
+  private async branch(spot: PromptSpot | null): Promise<void> {
+    const entry = spot && (await this.entryAt(spot));
+    const { cancelled } = entry ? await this.command("fork", { entryId: entry.entryId }) : await this.command("clone");
+    if (cancelled) throw new Error(tr("agent.cant_be_duplicated", { agent: this.config.name }));
+  }
+
+  private async away(change: () => Promise<unknown>): Promise<string> {
+    if (this.finish) throw new Error(tr("agent.still_answering", { agent: this.config.name }));
+    const back = this.sessionFile;
+    await change();
+    const { sessionId } = await this.command("get_state");
+    await this.command("switch_session", { sessionPath: back });
+    return String(sessionId);
+  }
+
   close(): void {
     this.process?.close();
   }
@@ -155,6 +229,8 @@ export class PiLink implements AgentLink {
   private async refresh(): Promise<void> {
     const state = await this.command("get_state");
     const model = state.model ? `${state.model.provider}/${state.model.id}` : null;
+    this.sessionId = state.sessionId ?? null;
+    this.sessionFile = state.sessionFile ?? null;
     this.host.writer.usesModel(model);
     this.host.update({ sessionId: state.sessionId ?? null, title: state.sessionName ?? null, model, effort: state.thinkingLevel ?? null });
   }

@@ -238,7 +238,7 @@ async function recordsOf(path: string): Promise<UsageRecord[]> {
   return cache.records;
 }
 
-export interface ModelTotals {
+interface ModelTotals {
   model: string;
   messages: number;
   input: number;
@@ -247,12 +247,12 @@ export interface ModelTotals {
   cache_write: number;
 }
 
-export async function modelUsageBetween(startMs: number, endMs = Infinity): Promise<ModelTotals[]> {
+async function modelUsageSince(startMs: number): Promise<ModelTotals[]> {
   const seen = new Set<string>();
   const totals = new Map<string, ModelTotals>();
   for (const path of await transcriptFiles(startMs)) {
     for (const record of await recordsOf(path)) {
-      if (record.ts < startMs || record.ts >= endMs) continue;
+      if (record.ts < startMs) continue;
       const key = record.id ? `${record.id}` : "";
       if (key && seen.has(key)) continue;
       if (key) seen.add(key);
@@ -349,8 +349,8 @@ export async function claudeUsageDetails(params: Params) {
           context_size: context?.context_window_size ?? null,
         }
       : null,
-    models_session: await modelUsageBetween(sessionStart),
-    models_week: await modelUsageBetween(weekStart),
+    models_session: await modelUsageSince(sessionStart),
+    models_week: await modelUsageSince(weekStart),
     session_window_start_ms: sessionStart,
     week_window_start_ms: weekStart,
     usage_age_seconds: current.length > 0 ? ageOfWindows(current) : null,

@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configPath, loadConfig } from "./config.js";
+import { readEnv } from "./env.js";
+import { os } from "./os/index.js";
 
 const NONINTERACTIVE = ["BatchMode=yes", "NumberOfPasswordPrompts=0", "ConnectTimeout=15", "ConnectionAttempts=1"];
 const SEALED = ["-a", "-x", "-k", "-o", "PermitLocalCommand=no", "-o", "ClearAllForwardings=yes"];
+const ALONE = ["ControlMaster=no", "ControlPath=none"];
 const KEEPALIVE = ["ServerAliveInterval=15", "ServerAliveCountMax=4"];
 
 let managedConfig: string | null = null;
@@ -28,7 +31,7 @@ function managedConfigPath(): string {
   if (managedConfig) return managedConfig;
   const dir = mkdtempSync(join(tmpdir(), "handler-ssh-"));
   const path = join(dir, "config");
-  const includes = [join(homedir(), ".ssh", "config"), "/etc/ssh/ssh_config"].filter((file) => existsSync(file));
+  const includes = os.ssh.settings().filter((file) => existsSync(file));
   writeFileSync(path, managedSshConfigText(includes), { mode: 0o600 });
   process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
   managedConfig = path;
@@ -36,6 +39,29 @@ function managedConfigPath(): string {
 }
 
 export const REMOTE_PATH = "$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:/Applications/Handler.app/Contents/Resources/bin:$HOME/Applications/Handler.app/Contents/Resources/bin";
+
+export function sshProgram(): string {
+  return readEnv("SSH_PROGRAM") ?? "ssh";
+}
+
+export function sharesSshConnection(): boolean {
+  return os.ssh.sharesOneConnection && readEnv("SSH_RELAY") !== "1";
+}
+
+export function sshEnvironment(env: Record<string, string | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined && os.ssh.needs(entry[0])));
+}
+
+export interface SshTools {
+  readonly program: string;
+  readonly alone?: boolean;
+  args(target: string, options: { control?: string }): string[];
+  env(): Promise<Record<string, string>>;
+}
+
+export function sshTools(env: SshTools["env"]): SshTools {
+  return { program: sshProgram(), alone: !sharesSshConnection(), args: (target, options) => sshArgs(target, options), env };
+}
 
 export function sshFolder(): string {
   const uid = process.getuid?.() ?? 0;
@@ -58,11 +84,13 @@ export interface SshArgOptions {
 export function sshArgs(target: string, { interactive = false, control }: SshArgOptions = {}, manage: boolean = manageSshConfig()): string[] {
   const args = ["-C", ...SEALED];
   if (!interactive) args.push(...options(NONINTERACTIVE));
-  if (!interactive && !manage) args.push(...options(KEEPALIVE));
+  const shared = sharesSshConnection();
+  if (!manage && !(interactive && shared)) args.push(...options(KEEPALIVE));
   if (control) args.push("-S", control, ...options(["ControlMaster=yes", "ControlPersist=no"]));
+  if (!shared) args.push(...options(ALONE));
   if (!manage) return args;
   args.push("-F", managedConfigPath());
-  if (!control) args.push("-S", sshControlPath(target), ...options(["ControlMaster=auto", "ControlPersist=600"]));
+  if (!control && shared) args.push("-S", sshControlPath(target), ...options(["ControlMaster=auto", "ControlPersist=600"]));
   return args;
 }
 

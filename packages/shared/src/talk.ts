@@ -25,6 +25,8 @@ export interface TalkTool {
   topic(): string;
 }
 
+export type TalkAsk = Pick<TalkTool, "name" | "input" | "cwd" | "helper">;
+
 export interface TalkFacts {
   cwd: string;
   status: "starting" | "working" | "blocked" | "idle" | "exited";
@@ -78,6 +80,7 @@ export interface Talk {
 export interface TalkVisit {
   beforePrompt?(): TalkNoteMaker[];
   promptNote?(prompt: TalkPrompt): string | null;
+  refuseTool?(tool: TalkAsk): string | null | Promise<string | null>;
   toolNote?(tool: TalkTool): string | null | Promise<string | null>;
   opened?(messageIds: Set<string> | null): void;
   summarized?(boundary: string): void;

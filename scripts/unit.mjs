@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, globSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, globSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { delimiter, join, relative } from "node:path";
 import { noKeychain } from "./own-home.mjs";
@@ -11,7 +11,10 @@ const exact = (name) => `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
 const skipsIn = (file) => (typeof ONLY_ELSEWHERE[file] === "object" ? Object.entries(ONLY_ELSEWHERE[file]) : []);
 const asked = process.argv.slice(2);
 const patterns = asked.length > 0 ? asked : ["packages/*/dist/**/*.test.js"];
-const env = { ...process.env, HANDLER_UI_LANGUAGE: "ko", PATH: [noKeychain(tmpRoot), process.env.PATH].join(delimiter) };
+mkdirSync(tmpRoot, { recursive: true });
+const configDir = mkdtempSync(join(tmpRoot, "unit-config-"));
+process.on("exit", () => rmSync(configDir, { recursive: true, force: true, maxRetries: 5 }));
+const env = { ...process.env, HANDLER_CONFIG_DIR: configDir, HANDLER_UI_LANGUAGE: "ko", PATH: [noKeychain(tmpRoot), process.env.PATH].join(delimiter) };
 
 function runFile(file, log) {
   return new Promise((resolve) => {
@@ -53,4 +56,4 @@ async function runOnWindows() {
   return broken.length === 0 ? 0 : 1;
 }
 
-process.exit(process.platform === "win32" ? await runOnWindows() : (spawnSync(process.execPath, ["--import", "@handler/shared", "--test", ...patterns], { cwd: root, env, stdio: "inherit" }).status ?? 1));
+process.exit(process.platform === "win32" ? await runOnWindows() : (spawnSync(process.execPath, ["--import", "@handler/shared", "--test", "--test-timeout=120000", ...patterns], { cwd: root, env, stdio: "inherit" }).status ?? 1));

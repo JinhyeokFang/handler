@@ -20,11 +20,14 @@ import type {
 } from "@handler/shared";
 import type { HandlerBridge } from "../../bridge.js";
 import { registerPaneRenderer, type PaneRenderer } from "../registry.js";
-import { hasAppAction, host, onClaudeProfilesChanged, pluginClaudeProfiles, runAppAction } from "../../plugin-host.js";
+import { hasAppAction, host, onAgentProfilesChanged, pluginAgentProfiles, runAppAction } from "../../plugin-host.js";
 import { provideTalk } from "./pick.js";
 import { openFile } from "../../side/side.js";
 import { isModifierOnly, typedKey } from "../../keys.js";
 import { pickSessionFolder } from "../../folders.js";
+import { openLink } from "../../link-click.js";
+import { innerTarget, sealed, sealedPick, watchApproval } from "../../approval-box.js";
+import { passedText, passMessage } from "../../message-send.js";
 import { shortenHome } from "../../home.js";
 import { store } from "../../store.js";
 import { isFar, pathOf } from "../../far-panes.js";
@@ -40,6 +43,7 @@ import {
   listDialog,
   choiceDialog,
   permissionDialog,
+  planChoiceDialog,
   planDialog,
   questionDialog,
   rewindActionDialog,
@@ -71,11 +75,16 @@ import { createSelectionMenu } from "./selection-menu.js";
 import { createSentBar, isSent } from "./sent.js";
 import { RESUME_TEXT, type StopAction } from "./stops.js";
 import { editorModeOf, forgetClaudeSettings } from "./claude-settings.js";
-import { MODE_CYCLE, otherAgent, StatusArea } from "./status.js";
+import { modesOf, StatusArea } from "./status.js";
+import { agentCan, type AgentFeature } from "@handler/shared/agent-features";
 import { agentDisplayName } from "@handler/shared/agent-names";
+import { CLAUDE_EFFORTS } from "@handler/shared/claude-modes";
 import { stillTyping } from "@handler/shared/talk/typing";
-import { Transcript } from "./transcript.js";
-import { el, restoreFolds, TranscriptView, type ScrollAnchor } from "./view.js";
+import { Transcript, type Item } from "./transcript.js";
+import { el, restoreFolds, toolText, TranscriptView, type ScrollAnchor } from "./view.js";
+import { intercepted, intercepting, onInterceptsChanged } from "../../intercepts.js";
+import { focusPart, livePart, onPartsChanged, partReplaced, steadyPart } from "../../parts.js";
+import { onThemeFonts, playThemeSound } from "../../themes/index.js";
 
 const QUICK_PAINT_MS = 8;
 const LONGEST_REST_MS = 150;
@@ -109,7 +118,28 @@ const GUI_COMMANDS: SlashCommandInfo[] = [
   ...MANAGE_COMMANDS,
 ];
 
-const ANY_AGENT = new Set(["help", "exit", "quit", "tasks", "bashes", "open", "review", "changes", "todos", "todo", "copy", "export", "status", "focus", "color"]);
+const NEEDS: Record<string, AgentFeature> = {
+  resume: "sessions",
+  continue: "sessions",
+  branch: "fork",
+  fork: "fork",
+  clone: "fork",
+  plan: "plan",
+  rewind: "rewind",
+  checkpoint: "rewind",
+  report: "aside",
+  btw: "aside",
+  "remote-control": "remote",
+  rc: "remote",
+  "add-dir": "addFolder",
+  cd: "move",
+  plugin: "settings",
+  skills: "settings",
+  keybindings: "settings",
+  statusline: "statusLine",
+};
+const COMPACTS = /^\/(?:compact|compress)\s*$/;
+const OPENS_FILES = new Set(["config", "settings", "permissions", "allowed-tools", "memory", "hooks"]);
 
 function shellsOf(state: AgentUiState | null): string[] {
   return state?.background.flatMap(({ kind, name }) => (kind === "shell" ? [name] : [])) ?? [];
@@ -149,6 +179,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   let overlay: Dialog | null = null;
   let remoteOverlay: Dialog | null = null;
   let requestDialog: { id: string; dialog: Dialog } | null = null;
+  let accent: string | null = null;
   let trust: Dialog | null = null;
   let loaded = false;
   let loads = 0;
@@ -191,11 +222,13 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     const { uuid, tool_use_id, index, at } = laterAsk(url)!;
     return loadOnce(url, { uuid, tool_use_id, index, ...(at === undefined ? {} : { at }) });
   };
-  const other = () => otherAgent(state);
+  const profilesHere = () => pluginAgentProfiles(state?.agent ?? "claude");
+  const can = (feature: AgentFeature) => agentCan(state, feature);
+  const agentName = () => agentDisplayName(state?.agent ?? info?.agent);
   const cwdNow = () => state?.cwd ?? transcript.info.cwd ?? info?.cwd ?? null;
   const resumeLimit = (on: boolean) => void call(AGENT_UI_METHODS.limitResume, { on }).catch(showError);
   const afterStop = (action: StopAction) => {
-    if (action === "profile") return pluginClaudeProfiles()?.pick(paneId);
+    if (action === "profile") return profilesHere()?.pick(paneId);
     view.scrollToEnd();
     void call(AGENT_UI_METHODS.send, { text: RESUME_TEXT, images: [] }).catch((error: unknown) => {
       const stop = transcript.lastStop();
@@ -204,8 +237,18 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       showError(error);
     });
   };
+  const showText = (text: string) => String(intercepted("message.show", { paneId, text }, (value) => value.text) ?? text);
+  const dressMessage = (item: Item, node: HTMLElement) =>
+    livePart("chat.message", `${paneId} ${item.id}`, node, () => ({
+      paneId,
+      id: item.id,
+      kind: item.kind,
+      text: item.kind === "tool" ? toolText(item, cwdNow()) : item.kind === "incoming" ? item.body : "text" in item ? item.text : "",
+      tool: item.kind === "tool" ? item.name : null,
+      streaming: "streaming" in item && item.streaming === true,
+    }));
   const links = new FileLinks(bridge, cwdNow, () => view.element.querySelectorAll<HTMLElement>(".ag-md"));
-  const view: TranscriptView = new TranscriptView(transcript, () => ({ cwd: cwdNow(), links, expanded, focus: focusMode, working: busy(), loadImage, loadPicture, shellRuns, asking: (toolUseId) => asked.has(toolUseId), limit: state?.limit ?? null, resumeLimit, afterStop, edits: !other(), forks: !other() }));
+  const view: TranscriptView = new TranscriptView(transcript, dressMessage, () => ({ cwd: cwdNow(), links, show: intercepting("message.show") ? showText : undefined, expanded, focus: focusMode, working: busy(), loadImage, loadPicture, shellRuns, asking: (toolUseId) => asked.has(toolUseId), limit: state?.limit ?? null, resumeLimit, afterStop, edits: can("rewind"), skipsEdit: (text) => (state?.agent ?? "claude") !== "claude" && COMPACTS.test(text), forks: can("forkAt"), agent: agentName() }));
   const copyText = (text: string) => {
     bridge.writeClipboard(text);
     showToast(tr("chat.copied"));
@@ -216,7 +259,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   view.onEditClose = () => composer.focus();
   view.onEdit = async (uuid, text) => {
     try {
-      await call(AGENT_UI_METHODS.rewind, { user_message_uuid: uuid, mode: "conversation", text, typed: true });
+      await call(AGENT_UI_METHODS.rewind, { user_message_uuid: uuid, mode: "conversation", text: await passedText(paneId, text), typed: true });
     } catch (error) {
       showError(error);
       return false;
@@ -243,9 +286,9 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   window.addEventListener("mouseup", finishSelecting);
   const selectedText = (): string | null => {
     const selection = window.getSelection();
-    return selection && !selection.isCollapsed && element.contains(selection.anchorNode) ? selection.toString() : null;
+    return selection && !selection.isCollapsed && element.contains(selection.anchorNode) ? selection.toString() : (sealedPick(element)?.text ?? null);
   };
-  const selectionMenu = createSelectionMenu(element, selectedText, () => view.element.contains(window.getSelection()?.anchorNode ?? null), copyText, view.onReply);
+  const selectionMenu = createSelectionMenu(element, selectedText, () => view.element.contains(window.getSelection()?.anchorNode ?? null), copyText, view.onReply, undefined, () => sealedPick(element));
   const toBottom = el("button", "ag-to-bottom");
   toBottom.type = "button";
   toBottom.title = tr("chat.go_to_the_bottom");
@@ -301,13 +344,13 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     pickModel,
     pickEffort,
     reopen: () => {
-      if (state?.session_id || other()) void call(AGENT_UI_METHODS.resume, { session_id: state?.session_id ?? null }).then(() => loadHistory()).catch(showError);
+      if (state?.session_id || can("blankStart")) void call(AGENT_UI_METHODS.resume, { session_id: state?.session_id ?? null }).then(() => loadHistory()).catch(showError);
     },
     getSdk: async () => void (await bridge.request("claude_sdk.install")),
     openSdkTerms: () => void bridge.request("claude_sdk.status").then((status) => bridge.openExternal((status as unknown as ClaudeSdkStatus).terms)).catch(showError),
     review: () => openReview(),
     related: () => openNeighbors(),
-    pickProfile: () => pluginClaudeProfiles()?.pick(paneId),
+    pickProfile: () => profilesHere()?.pick(paneId),
     pickFolder: () => void pickSessionFolder(paneId),
     openTasks: () => openTasks(),
     openOutputs: () => openOutputs(),
@@ -316,18 +359,19 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
 
   const commands = (): SlashCommandInfo[] => {
     const names = new Set(sdkCommands.map((c) => c.name));
-    const own = other() ? [] : GUI_COMMANDS;
+    const own = can("settings") ? GUI_COMMANDS : [];
     return [...sdkCommands.map((command) => own.find(({ name }) => name === command.name) ?? command), ...GUI_COMMANDS.filter((c) => !names.has(c.name) && offers(c.name))];
   };
 
   const offers = (name: string): boolean => {
-    const agent = other();
-    if (!agent) return true;
-    if (name === "resume" || name === "continue") return !!agent.features?.sessions;
-    if (name === "fork" || name === "clone") return !!agent.features?.fork;
-    if (name === "model") return !!agent.model;
-    if (name === "effort") return !!agent.efforts?.length;
-    return ANY_AGENT.has(name) && !sdkCommands.some((command) => command.name === name);
+    if (can("settings")) return true;
+    const own = !sdkCommands.some((command) => command.name === name);
+    if (name === "model") return !!state?.model;
+    if (name === "effort") return !!state?.efforts?.length;
+    if (name === "mcp") return can("mcp") || (own && can("files"));
+    if (OPENS_FILES.has(name)) return own && can("files");
+    const needed = NEEDS[name];
+    return needed ? can(needed) : own;
   };
 
   const busy = () => state?.status === "working" || state?.status === "blocked";
@@ -360,7 +404,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     busy,
     interrupt: () => interrupt(),
     suggestion: () => transcript.suggestion,
-    placeholder: () => kindOf(store.workspace(store.pane(paneId)?.workspace_id))?.texts.message ?? tr("chat.tell_claude_what_to_do"),
+    placeholder: () => kindOf(store.workspace(store.pane(paneId)?.workspace_id))?.texts.message ?? tr("chat.tell_claude_what_to_do", { agent: agentName() }),
     sendQueuedNow: () => {
       view.scrollToEnd();
       void (async () => {
@@ -375,6 +419,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     },
     pickFiles: () => bridge.pickFiles(),
     readImage: (path) => bridge.readFileData(path),
+    takesImages: () => !state || state.status === "starting" || state.status === "exited" || can("images"),
+    refuseImages: () => showToast(tr("agent.no_images", { agent: agentName() })),
     savePaste: (text) => bridge.savePaste(paneId, text),
     addTodo: (text) => todos.add(text),
     snippets: () => snippets,
@@ -398,6 +444,32 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   view.onNearTop = () => void readUp();
   const sent = createSentBar(view, () => composer.focus(), { above: () => earlier.above, more: () => earlier.more, page: () => earlier.page(), all: () => readRest() });
   const find = createFind(view, element, () => composer.focus(), () => (earlier.more ? readRest() : null));
+  const showParts = () => {
+    if (disposed) return;
+    const now = state?.status ?? null;
+    steadyPart("chat.header", paneId, status.footer, () => ({ paneId, status: now }));
+    steadyPart("chat.activity", paneId, status.activity, () => ({ paneId, status: now }));
+    steadyPart("chat.approval", paneId, dialogArea, () => ({ paneId, title: requests[0]?.title ?? requests[0]?.tool_name ?? null }));
+    steadyPart("chat.input", paneId, composer.element, () => ({
+      paneId,
+      busy: busy(),
+      locked: !!(trust ?? requestDialog),
+      text: composer.value,
+      send: (text) => send(text, []),
+      write: (text) => composer.setText(text),
+      stop: () => interrupt(),
+    }));
+  };
+  composer.focusInstead = () => focusPart("chat.input", paneId);
+  const offParts = onPartsChanged((name) => {
+    if (name === "chat.message") view.redress();
+    else if (name.startsWith("chat.")) showParts();
+  });
+  const offShown = onInterceptsChanged((point) => {
+    if (point !== "message.show") return;
+    for (const item of transcript.items) if (item.kind === "text") transcript.refresh(item);
+    schedule();
+  });
   element.append(status.footer, sent.element, view.element, status.activity, todos.element, dialogArea, composer.queue, composer.element, toast, toBottom, lightbox.element);
   composer.acceptDrops(element);
   view.onRender = () => {
@@ -528,7 +600,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
 
   function openOutput({ kind, target }: Output): void {
     if (kind === "file") openLinked(target, null, false);
-    else bridge.openExternal(target);
+    else openLink(paneId, target);
   }
 
   function openOutputs(): void {
@@ -575,6 +647,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
         status.renderFooter();
       });
   }
+
+  const stopFonts = onThemeFonts(() => status.refit());
 
   function showRemote(): void {
     if (!state) return;
@@ -671,6 +745,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       sdkCommands = transcript.commandsChanged as SlashCommandInfo[];
       transcript.commandsChanged = null;
     }
+    showParts();
     paintCost = performance.now() - started;
   }
 
@@ -700,16 +775,18 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     if (request.kind === "dialog") return userDialog(request, respondRaw);
     const cwd = state?.cwd ?? transcript.info.cwd ?? null;
     if (request.tool_name === "AskUserQuestion") return questionDialog(request, respond);
+    const follow = (text: string) => void passMessage({ paneId, text }, (message) => call(AGENT_UI_METHODS.send, { text: message.text, images: message.images, typed: true })).catch(showError);
+    if (request.tool_name === "ExitPlanMode" && request.choices) return planChoiceDialog(request, respondRaw, () => composer.focus(), agentName());
     if (request.tool_name === "ExitPlanMode")
       return planDialog(request, respond, () => composer.focus(), (plan) => {
         void (async () => {
           await call(AGENT_UI_METHODS.setPermissionMode, { mode: "acceptEdits" });
           await call(AGENT_UI_METHODS.send, { text: "/clear", images: [], typed: true });
-          await call(AGENT_UI_METHODS.send, { text: `Implement the following plan:\n\n${plan}`, images: [] });
+          await passMessage({ paneId, text: `Implement the following plan:\n\n${plan}` }, (message) => call(AGENT_UI_METHODS.send, { text: message.text, images: message.images }));
         })().catch(showError);
       });
-    if (request.choices) return choiceDialog(request, cwd, respondRaw);
-    return permissionDialog(request, cwd, respond, (text) => void call(AGENT_UI_METHODS.send, { text, images: [], typed: true }).catch(showError));
+    if (request.choices?.length) return choiceDialog(request, cwd, respondRaw, follow, agentName());
+    return permissionDialog(request, cwd, respond, follow);
   }
 
   function syncAsked(): void {
@@ -724,13 +801,16 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     syncAsked();
     const activeRequest = requests[0] ?? null;
     if (requestDialog && requestDialog.id !== activeRequest?.id) requestDialog = null;
-    if (!requestDialog && activeRequest) requestDialog = { id: activeRequest.id, dialog: requestDialogFor(activeRequest) };
+    if (!requestDialog && activeRequest) requestDialog = { id: activeRequest.id, dialog: sealed(requestDialogFor(activeRequest), accent) };
     if (state?.trust_required && !trust) {
-      trust = trustDialog(state.cwd, (accept) => {
-        trust = null;
-        syncDialogs();
-        void call(AGENT_UI_METHODS.trust, { accept }).catch(showError);
-      });
+      trust = sealed(
+        trustDialog(state.cwd, (accept) => {
+          trust = null;
+          syncDialogs();
+          void call(AGENT_UI_METHODS.trust, { accept }).catch(showError);
+        }),
+        accent,
+      );
     } else if (!state?.trust_required) {
       trust = null;
     }
@@ -738,10 +818,12 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     const hadFocus = element.contains(document.activeElement);
     const shown = dialogArea.firstElementChild;
     composer.setLocked(!!(trust ?? requestDialog));
+    showParts();
     if (shown === (active?.element ?? null)) return;
     dialogArea.replaceChildren();
     if (active) {
       dialogArea.appendChild(active.element);
+      watchApproval(active.element);
       if (hadFocus || document.activeElement === document.body) active.focus();
       if (view.following) view.scrollToEnd();
     } else if (hadFocus && !composer.element.contains(document.activeElement)) {
@@ -989,7 +1071,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   const closeOverlay = () => openOverlay(null);
 
   function pickMode(): void {
-    const modes = other()?.modes ?? [];
+    const modes = modesOf(state).filter((mode) => !mode.hidden);
     if (modes.length === 0) return;
     openOverlay(
       listDialog(tr("chat.run_mode"), modes.map(({ id, name, description }) => ({ label: name, detail: description ?? "", value: id })), {
@@ -1004,10 +1086,10 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   }
 
   function cycleMode(): void {
-    if (other()) return pickMode();
-    const current = state?.permission_mode ?? "default";
-    const index = MODE_CYCLE.indexOf(current);
-    const next = MODE_CYCLE[(index + 1) % MODE_CYCLE.length]!;
+    const turns = modesOf(state).filter((mode) => !mode.skipped).map(({ id }) => id);
+    if (turns.length < 2) return pickMode();
+    const index = turns.indexOf(state?.permission_mode ?? "default");
+    const next = turns[(index + 1) % turns.length]!;
     if (state) state = { ...state, permission_mode: next };
     status.renderFooter();
     void call(AGENT_UI_METHODS.setPermissionMode, { mode: next }).catch(showError);
@@ -1019,12 +1101,12 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       .catch(showError);
   }
 
-  transcript.loginCommand = () => pluginClaudeProfiles()?.loginCommand?.(state?.profile ?? null) ?? "claude auth login";
+  transcript.loginCommand = () => profilesHere()?.loginCommand?.(state?.profile ?? null) ?? "claude auth login";
 
   async function loadProfiles(): Promise<void> {
-    status.setProfiles((await pluginClaudeProfiles()?.list().catch(() => [])) ?? []);
+    status.setProfiles((await profilesHere()?.list().catch(() => [])) ?? []);
   }
-  const offProfiles = onClaudeProfilesChanged(() => void loadProfiles());
+  const offProfiles = onAgentProfilesChanged(() => void loadProfiles());
   const offTalk = provideTalk(paneId, {
     pick: (title, rows, current, chosen) =>
       openOverlay(
@@ -1041,12 +1123,12 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     fail: showError,
   });
 
+  const choosesMode = (): boolean => modesOf(state).some((mode) => !mode.hidden);
+  const choosesModel = (): boolean => can("settings") || models.length > 0;
+
   function pickModel(): void {
-    if (other() && models.length === 0) {
-      void loadCommands().then(showModels);
-      return;
-    }
-    showModels();
+    if (choosesModel()) showModels();
+    else void loadCommands().then(() => choosesModel() && showModels());
   }
 
   function showModels(): void {
@@ -1072,7 +1154,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   }
 
   function pickEffort(): void {
-    const rows = (other()?.efforts ?? ["low", "medium", "high", "xhigh", "max"]).map((v) => ({ label: v, value: v }));
+    const rows = (state?.efforts ?? CLAUDE_EFFORTS).map((v) => ({ label: v, value: v }));
     openOverlay(
       listDialog(tr("chat.select_effort"), rows, {
         current: state?.effort ?? null,
@@ -1086,9 +1168,9 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   }
 
   function openRewind(): void {
-    if (other() || !transcript.userMessages.length) return;
+    if (!can("rewind") || !transcript.userMessages.length) return;
     openOverlay(
-      rewindDialog(transcript.userMessages.filter((message) => !message.text.startsWith("[Request interrupted by user")), (uuid, text) => {
+      rewindDialog(transcript.userMessages.filter((message) => !message.text.startsWith("[Request interrupted by user") && ((state?.agent ?? "claude") === "claude" || !COMPACTS.test(message.text))), (uuid, text) => {
         void (async () => {
           let canRestoreCode = true;
           try {
@@ -1101,8 +1183,10 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
             rewindActionDialog(text, canRestoreCode, (mode) => {
               closeOverlay();
               void call(AGENT_UI_METHODS.rewind, { user_message_uuid: uuid, mode })
-                .then(() => loadHistory())
-                .then(() => composer.setText(text))
+                .then(async (result) => {
+                  await loadHistory();
+                  composer.setText(String((result as { draft?: string }).draft ?? text));
+                })
                 .catch(showError);
             }, () => openRewind()),
           );
@@ -1228,13 +1312,13 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       [tr("settings.effort"), state?.effort ?? "default"],
       [tr("chat.permission_mode"), state?.permission_mode ?? "-"],
       [tr("chat.working_folder"), state?.cwd ?? "-"],
-      ...(other() ? [[tr("chat.agent"), agentDisplayName(state?.agent)] as [string, string]] : [["Claude Code", transcript.info.version ?? "-"] as [string, string]]),
-      ...(other() ? [] : ([[tr("chat.mcp_servers"), transcript.info.mcpServers.map((s) => `${s.name} (${s.status})`).join(", ") || "-"], [tr("chat.conversation_file"), state?.transcript_path ?? "-"]] as [string, string][])),
+      ...(can("settings") ? [["Claude Code", transcript.info.version ?? "-"] as [string, string]] : [[tr("chat.agent"), agentName()] as [string, string]]),
+      ...(!can("settings") ? [] : ([[tr("chat.mcp_servers"), transcript.info.mcpServers.map((s) => `${s.name} (${s.status})`).join(", ") || "-"], [tr("chat.conversation_file"), state?.transcript_path ?? "-"]] as [string, string][])),
       [tr("chat.cost"), `$${transcript.totals.costUsd.toFixed(4)}`],
     ];
     for (const [k, v] of rows) body.append(el("span", "ag-session-meta", k), el("span", undefined, v));
     openOverlay(infoDialog(tr("chat.status"), body, closeOverlay));
-    if (other()) return;
+    if (!can("settings")) return;
     void manager
       .accountRows()
       .then((extra) => {
@@ -1251,7 +1335,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     if (!offers(name)) return false;
     switch (name) {
       case "help":
-        openOverlay(infoDialog(tr("chat.keyboard_shortcuts"), helpBody(), closeOverlay));
+        openOverlay(infoDialog(tr("chat.keyboard_shortcuts"), helpBody(agentName(), can, { mode: choosesMode(), model: choosesModel() }), closeOverlay));
         return true;
       case "resume":
       case "continue":
@@ -1278,8 +1362,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
         else pickEffort();
         return true;
       case "plan":
-        void call(AGENT_UI_METHODS.setPermissionMode, { mode: "plan" })
-          .then(() => (args ? call(AGENT_UI_METHODS.send, { text: args, images: [], typed: true }) : undefined))
+        void call(AGENT_UI_METHODS.setPermissionMode, { mode: state?.plan_mode ?? "plan" })
+          .then(() => (args ? passMessage({ paneId, text: args }, (message) => call(AGENT_UI_METHODS.send, { text: message.text, images: message.images, typed: true })) : undefined))
           .catch(showError);
         return true;
       case "rewind":
@@ -1335,8 +1419,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
         showToast(focusMode ? tr("chat.brief_view_is_on") : tr("chat.brief_view_is_off"));
         return true;
       case "color":
-        if (!args || args === "default") element.style.removeProperty("--ag-accent");
-        else element.style.setProperty("--ag-accent", args);
+        accent = !args || args === "default" ? null : args;
+        element.style.setProperty("--ag-accent", accent);
         return true;
       default:
         return manager.run(name, args);
@@ -1346,6 +1430,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   function send(text: string, images: AgentUiImage[], priority?: "now" | "force"): void {
     if (!images.length && text.trim().startsWith("/") && runGuiCommand(text)) return;
     view.scrollToEnd();
+    if (store.config.ui.sound.enabled) playThemeSound("send");
     if (priority === "force" && busy() && !text.startsWith("!")) {
       void stopAndSend(text, images, true);
       return;
@@ -1354,7 +1439,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
   }
 
   function deliver(text: string, images: AgentUiImage[], typed: boolean, now: boolean): Promise<void> {
-    return call(AGENT_UI_METHODS.send, { text, images, typed, ...(now ? { priority: "now" } : {}) }).then(
+    return passMessage({ paneId, text, images, priority: now ? "now" : null }, (value) => call(AGENT_UI_METHODS.send, { text: value.text, images: value.images, typed, ...(value.priority ? { priority: value.priority } : {}) })).then(
       () => undefined,
       (error: Error) => {
         if (!composer.takeBack(text)) composer.keepUnsent(text, images, error.message);
@@ -1473,19 +1558,19 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       void call(AGENT_UI_METHODS.close).catch(showError);
       return true;
     }
-    if (event.key === "Tab" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+    if (event.key === "Tab" && event.shiftKey && !event.metaKey && !event.ctrlKey && choosesMode()) {
       cycleMode();
       return true;
     }
-    if (event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyP") {
+    if (event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyP" && choosesModel()) {
       pickModel();
       return true;
     }
-    if (!other() && event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyO") {
+    if (can("fast") && event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyO") {
       void call(AGENT_UI_METHODS.send, { text: "/fast", images: [], typed: true }).catch(showError);
       return true;
     }
-    if (!other() && event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyT") {
+    if (can("thinking") && event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyT") {
       thinkingOff = !thinkingOff;
       void call(AGENT_UI_METHODS.control, { op: "setMaxThinkingTokens", args: [thinkingOff ? 0 : null] })
         .then(() => showToast(thinkingOff ? tr("chat.thinking_is_off") : tr("chat.thinking_is_on")))
@@ -1541,7 +1626,9 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       closeViewer();
       return true;
     }
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || (event.target instanceof HTMLTextAreaElement && event.target === composer.textarea)) return false;
+    if ((event.target as HTMLElement).closest?.("[data-part-view]")) return false;
+    const typing = innerTarget(event.target);
+    if (typing instanceof HTMLInputElement || typing instanceof HTMLSelectElement || (typing instanceof HTMLTextAreaElement && typing === composer.textarea)) return false;
     const dialog = trust ?? requestDialog?.dialog ?? overlay;
     if (dialog && dialog !== overlay && stillTyping(typedAt)) {
       typedAt = Date.now();
@@ -1549,6 +1636,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     }
     if (dialog) return dialog.handleKey(event);
     if (handleSharedKey(event)) return true;
+    if (partReplaced("chat.input", paneId)) return false;
     if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1) {
       const typed = typedKey(event);
       if (composer.typeJamo(typed)) {
@@ -1617,7 +1705,9 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     const anchor = (event.target as HTMLElement).closest("a");
     if (anchor?.getAttribute("href")) {
       event.preventDefault();
-      bridge.openExternal(anchor.getAttribute("href")!);
+      const url = anchor.getAttribute("href")!;
+      if (event.metaKey || event.ctrlKey) bridge.openExternal(url);
+      else openLink(paneId, url);
       return;
     }
     const head = (event.target as HTMLElement).closest(".ag-tool-head");
@@ -1697,6 +1787,7 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
     },
     dispose() {
       disposed = true;
+      stopFonts();
       cancelAnimationFrame(frame);
       window.clearTimeout(resting);
       window.clearTimeout(toastTimer);
@@ -1708,6 +1799,8 @@ export function createAgentRenderer(paneId: string, bridge: HandlerBridge, info:
       links.dispose();
       unsubscribe();
       offKinds();
+      offParts();
+      offShown();
       offProfiles();
       offTalk();
       status.dispose();

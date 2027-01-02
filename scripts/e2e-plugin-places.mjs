@@ -12,11 +12,19 @@ writeFileSync(join(env.configDir, "config.toml"), '[ui]\nlanguage = "ko"\n\n[[ke
 writeFileSync(join(plugin, "handler-plugin.toml"), 'id = "test.places"\nname = "자리 시험"\nversion = "1.0.0"\nmin_handler_version = "0.1.0"\n\n[app]\nscript = "app.js"\n\n[[actions]]\nid = "notes"\ntitle = "메모 열기"\ncontexts = ["workspace"]\ncommand = ["true"]\n');
 writeFileSync(
   join(plugin, "app.js"),
-  `export function activate(api) {
+  `import { dashboardHead, patch } from "handler-plugin://local/app.js";
+
+export function activate(api) {
   const { h } = api.ui;
   const page = (id, text) => ({ element: h("div", { class: "places-" + id }, text), save: () => ({ id }) });
   api.registerScreen({ id: "notes", title: "메모", icon: "file", order: 20, menuBar: true, create: () => page("notes", "메모 화면") });
   api.registerScreen({ id: "days", title: "날짜", icon: "file", group: "notes", create: () => page("days", "날짜 화면") });
+  api.registerScreen({ id: "book", title: "기록", icon: "file", group: "dashboard", order: 60, create: () => {
+    const head = h("header", { class: "dash-header" });
+    let again = 0;
+    return { element: h("div", { class: "places-book" }, head, h("p", {}, "기록 화면")), render: () => patch(head, dashboardHead("test.places/book", () => void (head.dataset.again = String(++again)))), handleKey: (event) => event.key === "2" };
+  } });
+  api.registerScreen({ id: "leaf", title: "기록 한 장", icon: "file", group: "book", order: 61, create: () => page("leaf", "한 장") });
   api.registerAction("notes", () => api.ui.toggleScreen("notes"), { screen: true });
   api.registerAction("days", () => api.ui.toggleScreen("days"), { title: "날짜 화면", screen: true });
   let asked = 0;
@@ -36,6 +44,7 @@ writeFileSync(
   api.registerDashboardPage({ id: "days", title: "날마다", order: 10, create: ({ dashboard }) => { let count = 0; const element = h("div", { class: "dash-page places-page" }); return { element, opened: () => void (element.textContent = "연 횟수 " + ++count) }; } });
   api.registerDashboardPage({ id: "broken", title: "깨진 쪽", create: () => { throw new Error("error on purpose"); } });
   api.registerTaskSection({ id: "memo", create: ({ tabId }) => { let pane = null; return { follow: (id) => void (pane = id), nodes: () => [h("section", { class: "tk-section places-task", dataset: { key: "memo" } }, "메모 " + (pane ? "있음" : "없음"))] }; } });
+  api.registerWaiting({ id: "ask", list: () => (globalThis.placesAsk ? [{ key: "ask", paneId: null, workspaceId: null, title: "메모", text: "이대로 둘까요?", at: null }] : []) });
   api.setStatus(h("button", { class: "places-status", type: "button", onclick: () => api.ui.openDashboard("card") }, "메모 표시"));
 }
 `,
@@ -128,6 +137,44 @@ try {
   check("a page that fails while being made says so in place", await page.locator(".dash-plugin-page .plugin-view-missing").isVisible());
   await page.locator(".dash-tab", { hasText: "날마다" }).click();
   await page.locator(".places-page", { hasText: "연 횟수 2" }).waitFor();
+
+  const book = page.locator(".places-book");
+  const dashboardButton = page.locator('#sidebar .sidebar-dashboard[data-key="dashboard"]');
+  const seen = async () => (await page.locator(".dash-tab:visible").allTextContents()).join(" ");
+  const current = () => page.locator(".dash-tab.active:visible");
+  check("a screen in the dashboard group is a tab and not in the menu", tabs.indexOf("기록") > tabs.indexOf("보관함") && tabs.includes("기록 한 장") && !(await page.locator("#sidebar").innerText()).includes("기록"), tabs.join(" "));
+  await page.locator(".dash-tab:visible", { hasText: /^기록$/ }).click();
+  await book.waitFor();
+  check("its header has the same tabs and the dashboard button stays on", (await seen()) === tabs.join(" ") && (await current().textContent()) === "기록" && (await dashboardButton.evaluate((element) => element.classList.contains("active"))), await seen());
+  await current().click();
+  check("clicking the current tab again tells the screen", (await book.locator(".dash-header").getAttribute("data-again")) === "1");
+  await page.keyboard.press("2");
+  check("the screen takes its own keys first", await book.isVisible());
+  const settings = page.locator('#sidebar .sidebar-dashboard[data-key="settings"]');
+  await dashboardButton.click();
+  check("the dashboard button goes from another tab to the first one", !(await book.isVisible()) && (await current().textContent()) === tabs[0]);
+  await dashboardButton.click();
+  check("and closes the dashboard from the first tab", (await page.locator("body.screen-open").count()) === 0);
+  await dashboardButton.click();
+  await page.locator(".dash-tab:visible", { hasText: /^기록$/ }).click();
+  await settings.click();
+  await dashboardButton.click();
+  check("from another screen it opens the tab seen last", await book.isVisible());
+  await settings.click();
+  await page.evaluate(() => void (globalThis.placesAsk = true));
+  await dashboardButton.click();
+  check("but the first tab when something waits for an answer", (await current().textContent()) === tabs[0] && (await page.locator(".dash-needs", { hasText: "이대로 둘까요?" }).count()) === 1);
+  await page.evaluate(() => void (globalThis.placesAsk = false));
+  await page.keyboard.press(String(tabs.indexOf("기록") + 1));
+  await book.waitFor();
+  await page.keyboard.press("1");
+  await page.locator(".dash-side").waitFor();
+  check("number keys go to other tabs", !(await book.isVisible()));
+  await page.keyboard.press(String(tabs.indexOf("기록") + 1));
+  await book.waitFor();
+  await page.keyboard.press("ArrowLeft");
+  check("arrow keys go to the next tab", !(await book.isVisible()) && (await current().textContent()) === tabs[tabs.indexOf("기록") - 1]);
+  await page.locator(".dash-tab:visible", { hasText: "날마다" }).click();
 
   await requestOnce("plugin.disable", { plugin_id: "test.places" });
   await menuButton.waitFor({ state: "detached" });

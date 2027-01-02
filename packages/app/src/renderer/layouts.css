@@ -1,0 +1,27 @@
+.layout-frame {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.layout-frame > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+body.own-layout #app {
+  display: none;
+}
+
+body.own-layout.layout-screen #app {
+  position: fixed;
+  inset: var(--title-bar-h, 0px) 0 0;
+  z-index: 30;
+  display: flex;
+}
+
+body.own-layout.layout-screen #app > :not(:has(#main)):not(#main) {
+  display: none;
+}

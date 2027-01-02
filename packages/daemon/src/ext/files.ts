@@ -1,10 +1,13 @@
 import { tr } from "@handler/shared/i18n";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { createInterface } from "node:readline";
 import { os } from "@handler/shared";
+import { findClaudeExecutable } from "../agent/runtime/executable.js";
 import { moveToTrash } from "../linux/trash.js";
 import { moveToRecycleBin } from "../windows/trash.js";
 import { ApiFailure } from "../state.js";
@@ -18,6 +21,8 @@ const SETTLED_NS = 2_000_000_000n;
 const READ_LIMIT = 2 * 1024 * 1024;
 const SEARCH_LIMIT = 2000;
 const SEARCH_AT_ONCE = 32;
+const SEARCH_MS = 60_000;
+const FINDER_MS = 5000;
 const PLAIN_NAMES = ["-c", "core.quotepath=off"];
 
 export type GitBase = "head" | "merge-base";
@@ -215,6 +220,80 @@ async function grepRepo(root: string, query: string, caseSensitive: boolean, lim
   return out;
 }
 
+type Match = { path: string; line: number; text: string };
+
+const searching = new Map<string, AbortController>();
+
+const inOrder = (a: Match, b: Match) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line);
+
+async function searchByProgram(root: string, query: string, caseSensitive: boolean, includeIgnored: boolean, sorted: boolean, signal: AbortSignal, onMatch: (match: Match) => void): Promise<boolean> {
+  const claude = query.includes("\n") ? null : findClaudeExecutable();
+  const program = claude && realpathSync(claude);
+  if (!program || !(await actsAsFinder(program))) return false;
+  const args = ["--no-config", "--no-messages", "--no-ignore", "--hidden", "-g", "!.git", ...(includeIgnored ? [] : ["-g", "!node_modules"]), ...(sorted ? ["--sort", "path"] : []), "-n", "--null", "--no-heading", "--color", "never", "-F", caseSensitive ? "-s" : "-i", "-e", query, "--", "."];
+  const child = spawn(program, args, { cwd: root, argv0: "rg", stdio: ["ignore", "pipe", "ignore"], signal });
+  const ended = new Promise<number | null>((done) => {
+    child.once("error", () => done(null));
+    child.once("close", done);
+  });
+  const needle = caseSensitive ? query : query.toLowerCase();
+  let answered = false;
+  for await (const row of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
+    const cut = row.indexOf("\0");
+    const found = /^(\d+):/.exec(row.slice(cut + 1, cut + 20));
+    if (cut < 0 || !found) continue;
+    answered = true;
+    const text = row.slice(cut + 1 + found[0].length);
+    onMatch({ path: row.slice(0, cut).replaceAll(sep, "/").replace(/^\.\//, ""), line: Number(found[1]), text: clip(text, Math.max(0, (caseSensitive ? text : text.toLowerCase()).indexOf(needle))) });
+  }
+  const code = await ended;
+  return answered || signal.aborted || code === 0 || code === 1 || code === 2;
+}
+
+async function searchByReading(root: string, needle: string, caseSensitive: boolean, includeIgnored: boolean, signal: AbortSignal, onMatch: (match: Match) => void): Promise<void> {
+  let waiting: string[] = [];
+  const scan = async () => {
+    const files = waiting;
+    waiting = [];
+    for (const match of (await Promise.all(files.map((file) => scanFile(root, file, needle, caseSensitive)))).flat()) onMatch(match);
+  };
+  const left = [{ path: "", folder: true }];
+  for (let next = left.pop(); next !== undefined && !signal.aborted; next = left.pop()) {
+    const { path, folder } = next;
+    if (!folder) {
+      if (waiting.push(path) >= SEARCH_AT_ONCE) await scan();
+      continue;
+    }
+    const entries = await readdir(join(root, path), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? 1 : -1))) {
+      const skipped = entry.isDirectory() ? entry.name === ".git" || (!includeIgnored && entry.name === "node_modules") : !entry.isFile();
+      if (!skipped) left.push({ path: path ? `${path}/${entry.name}` : entry.name, folder: entry.isDirectory() });
+    }
+  }
+  if (!signal.aborted) await scan();
+}
+
+export async function fsSearchStop(params: Params) {
+  searching.get(str(params, "search_id"))?.abort();
+  return { type: "ok" };
+}
+
+const finders = new Map<string, Promise<boolean>>();
+
+function actsAsFinder(program: string): Promise<boolean> {
+  const known = finders.get(program);
+  if (known) return known;
+  const asked = new Promise<boolean>((done) => {
+    const child = spawn(program, ["--version"], { argv0: "rg", timeout: FINDER_MS, stdio: ["ignore", "pipe", "ignore"] });
+    let text = "";
+    child.stdout.on("data", (data: Buffer) => (text += data));
+    child.once("error", () => done(false));
+    child.once("close", () => done(text.startsWith("ripgrep")));
+  });
+  finders.set(program, asked);
+  return asked;
+}
+
 export async function fsSearch(params: Params) {
   const root = resolve(str(params, "root"));
   const query = str(params, "query");
@@ -222,18 +301,35 @@ export async function fsSearch(params: Params) {
   const caseSensitive = smartcase(query);
   const needle = caseSensitive ? query : query.toLowerCase();
   const limit = Math.min(optNum(params, "limit") ?? SEARCH_LIMIT, SEARCH_LIMIT);
-  if (!includeIgnored && !query.includes("\n") && (await gitRoot(root))) {
-    const matches = await grepRepo(root, query, caseSensitive, limit);
-    return { type: "ext_fs_search", root, query, matches, truncated: matches.length >= limit };
+  const id = optStr(params, "search_id");
+  const stopper = new AbortController();
+  if (id) searching.set(id, stopper);
+  try {
+    if (!includeIgnored && !query.includes("\n") && (await gitRoot(root))) {
+      const matches = await grepRepo(root, query, caseSensitive, limit);
+      return { type: "ext_fs_search", root, query, matches, truncated: matches.length >= limit, stopped: false, cancelled: false };
+    }
+    const time = AbortSignal.timeout(optNum(params, "timeout_ms") ?? SEARCH_MS);
+    const look = async (work: (signal: AbortSignal, onMatch: (match: Match) => void) => Promise<boolean | void>) => {
+      const matches: Match[] = [];
+      const full = new AbortController();
+      const done = await work(AbortSignal.any([stopper.signal, time, full.signal]), (match) => {
+        if (matches.length < limit) matches.push(match);
+        else full.abort();
+      });
+      return { matches, done, full: full.signal.aborted };
+    };
+    let found = await look((signal, onMatch) => searchByProgram(root, query, caseSensitive, includeIgnored, false, signal, onMatch));
+    if (found.done === false) found = await look((signal, onMatch) => searchByReading(root, needle, caseSensitive, includeIgnored, signal, onMatch));
+    else if (found.full) {
+      const first = await look((signal, onMatch) => searchByProgram(root, query, caseSensitive, includeIgnored, true, signal, onMatch));
+      if (first.full) found = first;
+    }
+    const cancelled = stopper.signal.aborted;
+    return { type: "ext_fs_search", root, query, matches: found.matches.sort(inOrder), truncated: found.full, stopped: !found.full && !cancelled && time.aborted, cancelled };
+  } finally {
+    if (id) searching.delete(id);
   }
-  const out: { path: string; line: number; text: string }[] = [];
-  const tree = await fsTree({ root, ignored: includeIgnored });
-  const files = [...tree.files, ...tree.ignored];
-  for (let at = 0; at < files.length && out.length < limit; at += SEARCH_AT_ONCE) {
-    const found = await Promise.all(files.slice(at, at + SEARCH_AT_ONCE).map((file) => scanFile(root, file, needle, caseSensitive)));
-    out.push(...found.flat().slice(0, limit - out.length));
-  }
-  return { type: "ext_fs_search", root, query, matches: out, truncated: out.length >= limit };
 }
 
 async function baseRef(repo: string): Promise<{ ref: string; label: string } | null> {

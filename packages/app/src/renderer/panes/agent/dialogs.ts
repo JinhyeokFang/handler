@@ -1,5 +1,7 @@
+import type { AgentFeature } from "@handler/shared/agent-features";
 import { keySigns } from "@handler/shared/os-text";
 import { tr } from "@handler/shared/i18n";
+import { innerTarget } from "../../approval-box.js";
 import { shortenHome } from "../../kit/call.js";
 import type { AgentUiRemote, AgentUiRequest } from "@handler/shared";
 import { changedFiles, requestShape } from "@handler/shared/talk/request";
@@ -76,7 +78,7 @@ function choiceList(choices: Choice[], initial: number, numbered: boolean): { el
   };
 }
 
-function questionFor(request: AgentUiRequest, cwd: string | null): string {
+function questionFor(request: AgentUiRequest, cwd: string | null, agent = "Claude"): string {
   const input = request.input;
   const file = changedFiles(requestShape(request).changes, cwd) || relativePath(String(input.file_path ?? ""), cwd);
   switch (request.tool_name) {
@@ -86,9 +88,9 @@ function questionFor(request: AgentUiRequest, cwd: string | null): string {
     case "Write":
       return tr("chat.create", { file });
     case "Read":
-      return tr("chat.let_claude_read", { file });
+      return tr("chat.let_claude_read", { agent, file });
     case "WebFetch":
-      return tr("chat.let_claude_read_this_url");
+      return tr("chat.let_claude_read_this_url", { agent });
     default:
       return tr("chat.run_this");
   }
@@ -111,8 +113,9 @@ function permissionPreview(request: AgentUiRequest, cwd: string | null): HTMLEle
     if (input.description) box.appendChild(el("div", "ag-tool-desc", String(input.description)));
     if (input.cwd) box.appendChild(el("div", "ag-tool-desc", tr("chat.folder_it_runs_in", { folder: shortenHome(String(input.cwd)) })));
   }
+  const asked = changes.length === 1 && ["Edit", "MultiEdit", "Write"].includes(name);
   for (const { path, hunks } of changes) {
-    if (kind === "changes") box.appendChild(el("div", "ag-dialog-call", relativePath(path, cwd)));
+    if (kind === "changes" && !asked) box.appendChild(el("div", "ag-dialog-call", relativePath(path, cwd)));
     box.appendChild(renderDiff(hunks.map((hunk) => ({ oldStart: 1, newStart: 1, ...hunk })), kind === "changes" || name !== "Write"));
   }
   if (kind === "look") box.appendChild(el("div", "ag-dialog-call", `${toolDisplayName(name)}(${look.map(({ value, path }) => (path ? relativePath(value, cwd) : value)).join(" · ")})`));
@@ -122,16 +125,18 @@ function permissionPreview(request: AgentUiRequest, cwd: string | null): HTMLEle
 
 export function permissionDialog(request: AgentUiRequest, cwd: string | null, respond: (result: PermissionResultLike) => void, followup: (text: string) => void = () => {}): Dialog {
   const element = el("div", "ag-dialog ag-permission");
+  const content = el("div", "ag-dialog-content");
+  element.appendChild(content);
   const title = request.title ?? `${request.display_name ?? toolDisplayName(request.tool_name)}`;
-  element.appendChild(el("div", "ag-dialog-title", title));
+  content.appendChild(el("div", "ag-dialog-title", title));
   const reason = request.decision_reason ? reasonText(request.decision_reason) : null;
-  if (reason) element.appendChild(el("div", "ag-dialog-reason", reason));
-  element.appendChild(permissionPreview(request, cwd));
+  if (reason) content.appendChild(el("div", "ag-dialog-reason", reason));
+  content.appendChild(permissionPreview(request, cwd));
   const path = String(request.input.file_path ?? request.input.notebook_path ?? request.input.path ?? "");
   const repeated = [request.input.description, path, shortenHome(path), relativePath(path, cwd)];
-  if (request.description && !repeated.includes(request.description)) element.appendChild(el("div", "ag-dialog-desc", request.description));
-  if (request.blocked_path && request.blocked_path !== path) element.appendChild(el("div", "ag-dialog-desc", tr("chat.path_that_needs_approval", { path: relativePath(request.blocked_path, cwd) })));
-  element.appendChild(el("div", "ag-dialog-question", questionFor(request, cwd)));
+  if (request.description && !repeated.includes(request.description)) content.appendChild(el("div", "ag-dialog-desc", request.description));
+  if (request.blocked_path && request.blocked_path !== path) content.appendChild(el("div", "ag-dialog-desc", tr("chat.path_that_needs_approval", { path: relativePath(request.blocked_path, cwd) })));
+  content.appendChild(el("div", "ag-dialog-question", questionFor(request, cwd)));
   const allow = () => respond({ behavior: "allow", updatedInput: request.input });
   const choices: Choice[] = [{ label: tr("chat.allow"), run: allow }];
   const always = request.no_always ? null : alwaysAllow(request.suggestions as Json[], cwd);
@@ -139,7 +144,7 @@ export function permissionDialog(request: AgentUiRequest, cwd: string | null, re
   if (always) choices.push({ label: always.label, hint: always.acceptsEdits ? "(shift+tab)" : undefined, run: allowAlways });
   const denyMessage = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
   const deny = () => respond({ behavior: "deny", message: denyMessage, interrupt: true });
-  choices.push({ label: tr("chat.deny_and_tell_claude_what_to"), hint: "(Esc)", run: deny });
+  choices.push({ label: tr("chat.deny_and_tell_claude_what_to", { agent: "Claude" }), hint: "(Esc)", run: deny });
   const list = choiceList(choices, request.default_to_no ? choices.length - 1 : 0, !request.default_to_no);
   element.appendChild(list.element);
   const note = el("input", "ag-other-input ag-note");
@@ -184,7 +189,7 @@ export function permissionDialog(request: AgentUiRequest, cwd: string | null, re
       }
       if (event.key === "Tab" && !event.shiftKey) {
         const isNo = list.current() === choices.length - 1;
-        note.placeholder = isNo ? tr("chat.tell_claude_what_to_do_instead") : tr("chat.anything_to_add_sent_after_this");
+        note.placeholder = isNo ? tr("chat.tell_claude_what_to_do_instead", { agent: "Claude" }) : tr("chat.anything_to_add_sent_after_this");
         note.hidden = false;
         note.focus();
         return true;
@@ -194,26 +199,72 @@ export function permissionDialog(request: AgentUiRequest, cwd: string | null, re
   };
 }
 
-export function choiceDialog(request: AgentUiRequest, cwd: string | null, respond: (result: Record<string, unknown>) => void): Dialog {
+export function planChoiceDialog(request: AgentUiRequest, respond: (result: Record<string, unknown>) => void, onKeepPlanning: () => void, agent: string): Dialog {
   const options = request.choices ?? [];
-  const element = el("div", "ag-dialog ag-permission");
+  const element = el("div", "ag-dialog ag-plan");
   element.tabIndex = -1;
-  element.appendChild(el("div", "ag-dialog-title", request.title ?? toolDisplayName(request.tool_name)));
-  const shows = Object.keys(request.input).length > 0;
-  if (shows) element.appendChild(permissionPreview(request, cwd));
-  if (request.description) element.appendChild(el("div", "ag-dialog-desc", request.description));
-  if (shows) element.appendChild(el("div", "ag-dialog-question", questionFor(request, cwd)));
+  const plan = el("div", "ag-plan-body ag-md");
+  plan.appendChild(safeMarkdown(String(request.input.plan ?? "")));
+  element.append(el("div", "ag-dialog-title", tr("chat.start_with_this_plan")), el("div", "ag-dialog-desc", tr("chat.claudes_plan", { agent })), plan, el("div", "ag-dialog-question", tr("chat.how_do_you_want_to_proceed")));
+  const refusal = options.findIndex(({ kind }) => kind === "deny" || kind === "stop");
   const answer = (index: number) => {
-    const { id, kind } = options[index]!;
-    respond({ behavior: kind === "deny" || kind === "stop" ? "deny" : "allow", choice: id });
+    respond({ behavior: index === refusal ? "deny" : "allow", choice: options[index]!.id });
+    if (index === refusal) onKeepPlanning();
   };
-  const refusal = options.findIndex(({ kind }) => kind === "deny");
   const list = choiceList(options.map(({ name }, index) => ({ label: name, hint: index === refusal ? "(Esc)" : undefined, run: () => answer(index) })), 0, true);
   element.appendChild(list.element);
   return {
     element,
     focus: () => element.focus(),
     handleKey(event) {
+      if (event.key !== "Escape" || refusal < 0) return list.handleKey(event);
+      answer(refusal);
+      return true;
+    },
+  };
+}
+
+export function choiceDialog(request: AgentUiRequest, cwd: string | null, respond: (result: Record<string, unknown>) => void, followup: (text: string) => void, agent: string): Dialog {
+  const options = request.choices ?? [];
+  const element = el("div", "ag-dialog ag-permission");
+  element.tabIndex = -1;
+  const content = el("div", "ag-dialog-content");
+  element.appendChild(content);
+  content.appendChild(el("div", "ag-dialog-title", request.title ?? toolDisplayName(request.tool_name)));
+  const shows = Object.keys(request.input).length > 0;
+  if (shows) content.appendChild(permissionPreview(request, cwd));
+  if (request.description) content.appendChild(el("div", "ag-dialog-desc", request.description));
+  if (shows) content.appendChild(el("div", "ag-dialog-question", questionFor(request, cwd, agent)));
+  const refuses = (index: number) => ["deny", "stop"].includes(options[index]!.kind);
+  const answer = (index: number, text = "") => {
+    respond({ behavior: refuses(index) ? "deny" : "allow", choice: options[index]!.id, ...(text && refuses(index) ? { message: text } : {}) });
+    if (text && !refuses(index)) followup(text);
+  };
+  const refusal = options.findIndex(({ kind }) => kind === "deny");
+  const list = choiceList(options.map(({ name }, index) => ({ label: name, hint: index === refusal ? "(Esc)" : undefined, run: () => answer(index) })), 0, true);
+  element.appendChild(list.element);
+  const note = el("input", "ag-other-input ag-note");
+  note.hidden = true;
+  note.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key !== "Enter" && event.key !== "Escape" && event.key !== "Tab") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Enter") return answer(list.current(), note.value.trim());
+    note.hidden = true;
+    element.focus();
+  });
+  if (refusal >= 0) element.append(note, el("div", "ag-hint", tr("chat.press_tab_to_add_a_note")));
+  return {
+    element,
+    focus: () => element.focus(),
+    handleKey(event) {
+      if (event.key === "Tab" && !event.shiftKey && refusal >= 0) {
+        note.placeholder = refuses(list.current()) ? tr("chat.tell_claude_what_to_do_instead", { agent }) : tr("chat.anything_to_add_sent_after_this");
+        note.hidden = false;
+        note.focus();
+        return true;
+      }
       if (event.key !== "Escape") return list.handleKey(event);
       if (refusal >= 0) answer(refusal);
       else respond({ behavior: "deny" });
@@ -466,7 +517,7 @@ export function planDialog(request: AgentUiRequest, respond: (result: Permission
   const element = el("div", "ag-dialog ag-plan");
   element.tabIndex = -1;
   element.appendChild(el("div", "ag-dialog-title", tr("chat.start_with_this_plan")));
-  element.appendChild(el("div", "ag-dialog-desc", tr("chat.claudes_plan")));
+  element.appendChild(el("div", "ag-dialog-desc", tr("chat.claudes_plan", { agent: "Claude" })));
   let planText = String(request.input.plan ?? "");
   const plan = el("div", "ag-plan-body ag-md");
   plan.appendChild(safeMarkdown(planText));
@@ -523,7 +574,7 @@ export function planDialog(request: AgentUiRequest, respond: (result: Permission
     element,
     focus: () => (editor.hidden ? element : editor).focus(),
     handleKey(event) {
-      if (event.target === editor) return false;
+      if (innerTarget(event.target) === editor) return false;
       if (event.ctrlKey && event.key.toLowerCase() === "g") {
         toggleEdit();
         return true;
@@ -550,8 +601,6 @@ export function rewindActionDialog(text: string, canRestoreCode: boolean, choose
   if (canRestoreCode) choices.push({ label: tr("chat.restore_code_and_conversation"), run: () => choose("both") });
   choices.push({ label: tr("chat.restore_conversation_only"), run: () => choose("conversation") });
   if (canRestoreCode) choices.push({ label: tr("chat.restore_code_only"), run: () => choose("code") });
-  choices.push({ label: tr("chat.summarize_from_here"), run: () => choose("summarize_from") });
-  choices.push({ label: tr("chat.summarize_up_to_here"), run: () => choose("summarize_up_to") });
   choices.push({ label: tr("chat.cancel"), run: back });
   const list = choiceList(choices, 0, true);
   element.appendChild(list.element);
@@ -756,7 +805,10 @@ export function remoteDialog(remote: AgentUiRemote, actions: { copy(url: string)
     row.appendChild(text);
     element.appendChild(row);
   }
+  const code = remote.status === "on" ? remote.code : null;
+  if (code) element.append(el("div", "ag-dialog-desc", tr("chat.enter_this_code_on_the_other_device")), el("div", "ag-remote-url", code));
   const choices: Choice[] = [];
+  if (code) choices.push({ label: tr("chat.copy_the_code"), run: () => actions.copy(code) });
   if (url) choices.push({ label: tr("chat.copy_url"), run: () => actions.copy(url) });
   if (remote.status === "lost" || remote.status === "failed") choices.push({ label: remote.status === "lost" ? tr("chat.reconnect") : tr("chat.turn_on_again"), run: () => actions.set(true) });
   choices.push({ label: remote.status === "failed" ? tr("chat.dont_turn_on") : tr("chat.turn_off"), run: () => actions.set(false) });
@@ -776,10 +828,10 @@ export function remoteDialog(remote: AgentUiRemote, actions: { copy(url: string)
   };
 }
 
-export function helpBody(): HTMLElement {
+export function helpBody(agent: string, can: (feature: AgentFeature) => boolean, chooses: { mode: boolean; model: boolean }): HTMLElement {
   const grid = el("div", "ag-help-grid");
   const rows: [string, string][] = [
-    ["Enter", tr("chat.send_if_claude_is_answering_it")],
+    ["Enter", can("steer") ? tr("chat.send_if_claude_is_answering_it", { agent }) : tr("chat.send_after_the_answer", { agent })],
     ["⌘Enter", tr("chat.stop_and_send_now")],
     ["⇧⌘Enter", tr("chat.add_to_to_dos")],
     ["⇧Enter · ⌥Enter · \\ Enter · ⌃J", tr("chat.new_line")],
@@ -787,22 +839,21 @@ export function helpBody(): HTMLElement {
     ["@", tr("chat.add_a_file")],
     ["!", tr("chat.bash_command")],
     ["Esc", tr("chat.stop_before_an_answer_appears_your")],
-    ["Esc Esc", tr("chat.rewind_empty_input_box_clear_input")],
-    ["⇧Tab", tr("chat.change_permission_mode")],
-    ["⌥P", tr("chat.change_model")],
-    ["⌥T", tr("chat.turn_thinking_on_or_off")],
+    ["Esc Esc", tr(can("rewind") ? "chat.rewind_empty_input_box_clear_input" : "chat.clear_input")],
+    ...(chooses.mode ? [["⇧Tab", tr("chat.change_permission_mode")] as [string, string]] : []),
+    ...(chooses.model ? [["⌥P", tr("chat.change_model")] as [string, string]] : []),
+    ...(can("thinking") ? [["⌥T", tr("chat.turn_thinking_on_or_off")] as [string, string]] : []),
     ["⌃O", tr("chat.expand_tool_output")],
     ["⌃T", tr("chat.show_or_hide_to_dos")],
     ["⌃R", tr("chat.search_sent_messages")],
     ["⌃S", tr("chat.stash_or_restore_your_draft")],
     ["↑ ↓", tr("chat.recall_a_sent_message_edit_a")],
-    ["Tab", tr("chat.use_the_suggested_message")],
-    ["⌃X ⌃K", tr("chat.stop_all_background_agents")],
+    ...(can("settings") ? ([["Tab", tr("chat.use_the_suggested_message")], ["⌃X ⌃K", tr("chat.stop_all_background_agents")]] as [string, string][]) : []),
     ["⌃C", tr("chat.stop_clear_input_press_twice_to")],
     ["⌃D", tr("chat.quit_empty_input_box")],
     ["⌥⌘↑ · ⌥⌘↓", tr("chat.go_to_the_previous_or_next")],
     ["⌘F", tr("chat.find_in_conversation")],
-    ["⌘V", tr("chat.paste_text_or_an_image")],
+    ["⌘V", tr(can("images") ? "chat.paste_text_or_an_image" : "chat.paste_text")],
     ["← →", tr("chat.previous_or_next_image_in_the")],
   ];
   for (const [keys, text] of rows) grid.append(el("kbd", "ag-key", keySigns(keys)), el("span", undefined, text));
@@ -813,15 +864,17 @@ export function elicitationDialog(request: AgentUiRequest, respond: (result: unk
   const payload = (request.payload ?? {}) as Json;
   const element = el("div", "ag-dialog ag-permission");
   element.tabIndex = -1;
-  element.appendChild(el("div", "ag-dialog-title", String(payload.title ?? payload.displayName ?? payload.serverName ?? request.title ?? tr("chat.mcp_server"))));
-  if (payload.message) element.appendChild(el("div", "ag-dialog-desc", String(payload.message)));
+  const content = el("div", "ag-dialog-content");
+  element.appendChild(content);
+  content.appendChild(el("div", "ag-dialog-title", String(payload.title ?? payload.displayName ?? payload.serverName ?? request.title ?? tr("chat.mcp_server"))));
+  if (payload.message) content.appendChild(el("div", "ag-dialog-desc", String(payload.message)));
   const values: Record<string, unknown> = {};
   const inputs: HTMLElement[] = [];
   if (payload.mode === "url" && payload.url) {
     const open = el("button", "ag-question-next", tr("chat.open_in_browser"));
     open.type = "button";
     open.addEventListener("click", () => openExternal(String(payload.url)));
-    element.append(el("pre", "ag-pre ag-dialog-command", String(payload.url)), open);
+    content.append(el("pre", "ag-pre ag-dialog-command", String(payload.url)), open);
   } else {
     const schema = (payload.requestedSchema ?? {}) as Json;
     const properties = (schema.properties ?? {}) as Record<string, Json>;
@@ -861,7 +914,7 @@ export function elicitationDialog(request: AgentUiRequest, respond: (result: unk
       }
       inputs.push(control);
       row.appendChild(control);
-      element.appendChild(row);
+      content.appendChild(row);
     }
   }
   const accept = () => respond({ action: "accept", content: payload.mode === "url" ? undefined : values });
@@ -881,7 +934,8 @@ export function elicitationDialog(request: AgentUiRequest, respond: (result: unk
     element,
     focus: () => (inputs[0] ?? element).focus(),
     handleKey(event) {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+      const typing = innerTarget(event.target);
+      if (typing instanceof HTMLInputElement || typing instanceof HTMLSelectElement) {
         if (event.key === "Enter") {
           accept();
           return true;
@@ -906,9 +960,11 @@ export function refusalDialog(request: AgentUiRequest, respond: (result: unknown
   const fallback = String(payload.fallbackModel ?? tr("chat.fallback_model"));
   const element = el("div", "ag-dialog ag-permission");
   element.tabIndex = -1;
+  const content = el("div", "ag-dialog-content");
+  element.appendChild(content);
   const line = `${String(payload.originalModel ?? "")} → ${fallback}${payload.apiRefusalCategory ? ` (${String(payload.apiRefusalCategory)})` : ""}`;
-  element.appendChild(el("div", "ag-dialog-title", String(request.title ?? request.display_name ?? line)));
-  if (request.title ?? request.display_name) element.appendChild(el("div", "ag-dialog-desc", line));
+  content.appendChild(el("div", "ag-dialog-title", String(request.title ?? request.display_name ?? line)));
+  if (request.title ?? request.display_name) content.appendChild(el("div", "ag-dialog-desc", line));
   const stop = () => respond({ behavior: "cancelled" });
   const list = choiceList(
     [
@@ -936,8 +992,10 @@ export function userDialog(request: AgentUiRequest, respond: (result: unknown) =
   const payload = (request.payload ?? {}) as Json;
   const element = el("div", "ag-dialog ag-permission");
   element.tabIndex = -1;
-  element.appendChild(el("div", "ag-dialog-title", String(payload.title ?? request.title ?? request.tool_name)));
-  for (const key of ["message", "description", "body", "text"]) if (typeof payload[key] === "string") element.appendChild(el("div", "ag-dialog-desc", payload[key]));
+  const content = el("div", "ag-dialog-content");
+  element.appendChild(content);
+  content.appendChild(el("div", "ag-dialog-title", String(payload.title ?? request.title ?? request.tool_name)));
+  for (const key of ["message", "description", "body", "text"]) if (typeof payload[key] === "string") content.appendChild(el("div", "ag-dialog-desc", payload[key]));
   const rawOptions: Json[] = Array.isArray(payload.options) ? payload.options : Array.isArray(payload.choices) ? payload.choices : [];
   const choices: Choice[] = rawOptions.length
     ? rawOptions.map((option) => {

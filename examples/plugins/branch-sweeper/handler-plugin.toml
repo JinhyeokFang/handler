@@ -1,0 +1,35 @@
+id = "example.branch-sweeper"
+name = "Branch sweeper"
+version = "1.0.0"
+description = "Finds git branches you no longer need and deletes them together"
+platforms = ["macos", "linux"]
+min_handler_version = "0.1.0"
+requires = ["python3", "git"]
+
+[app]
+script = "app.js"
+style = "style.css"
+
+[[methods]]
+id = "list"
+command = ["python3", "-I", "branches.py", "list"]
+
+[[methods]]
+id = "delete"
+command = ["python3", "-I", "branches.py", "delete"]
+
+[[methods]]
+id = "restore"
+command = ["python3", "-I", "branches.py", "restore"]
+
+[[actions]]
+id = "open"
+title = "Clean up git branches"
+key = "prefix+d"
+
+[[panes]]
+id = "sweep"
+title = "Clean up git branches"
+placement = "popup"
+width = "78%"
+height = "70%"

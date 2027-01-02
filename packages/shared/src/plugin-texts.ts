@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { readEnv } from "./env.js";
 import type { Messages } from "./i18n.js";
 import { configDir } from "./paths.js";
+import { isLockedText } from "./theme-file.js";
 
 export const TEXTS_FOLDER = "app-locales";
 const MANIFEST = "handler-plugin.toml";
@@ -22,9 +23,13 @@ export function bundledPluginsDir(from = import.meta.dirname): string | null {
   return null;
 }
 
+function unlocked(messages: Messages): Messages {
+  return Object.fromEntries(Object.entries(messages).filter(([key]) => !isLockedText(key)));
+}
+
 function textsIn(path: string): Messages {
   const found = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(found).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  return Object.fromEntries(Object.entries(found).filter((entry): entry is [string, string] => typeof entry[1] === "string" && !isLockedText(entry[0])));
 }
 
 export function textsOf(pluginRoots: string[]): PluginTexts {
@@ -47,7 +52,7 @@ export function textsOf(pluginRoots: string[]): PluginTexts {
 export function pluginTexts(language: string): Messages {
   try {
     const path = pluginTextsPath();
-    if (existsSync(path)) return (JSON.parse(readFileSync(path, "utf8")) as PluginTexts)[language] ?? {};
+    if (existsSync(path)) return unlocked((JSON.parse(readFileSync(path, "utf8")) as PluginTexts)[language] ?? {});
     const folder = bundledPluginsDir();
     return folder ? (textsOf(readdirSync(folder).sort().map((name) => join(folder, name)))[language] ?? {}) : {};
   } catch {

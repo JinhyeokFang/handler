@@ -1,0 +1,28 @@
+id = "example.snake"
+name = "Snake"
+version = "1.0.0"
+description = "The classic game in a popup terminal, also over ssh"
+platforms = ["macos", "linux"]
+min_handler_version = "0.1.0"
+requires = ["python3"]
+
+[[panes]]
+id = "game"
+title = "Snake"
+placement = "popup"
+width = 46
+height = 21
+command = ["python3", "-I", "snake.py"]
+
+[[actions]]
+id = "play"
+title = "Play Snake"
+key = "prefix+shift+s"
+command = ["handler", "plugin", "pane", "open", "--plugin", "example.snake", "--entrypoint", "game"]
+
+[[settings]]
+key = "speed"
+title = "Speed"
+type = "select"
+default = "normal"
+options = ["slow", "normal", "fast"]

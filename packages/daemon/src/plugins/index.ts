@@ -20,6 +20,7 @@ import { PluginRuntime, requireProgram } from "./runtime.js";
 import { rustRegex } from "./rust-regex.js";
 import { pluginSettings, savePluginSetting } from "./settings.js";
 import { missingTools } from "./tools.js";
+import { WindowActions } from "./window-actions.js";
 import type { InstalledPluginInfo, PluginActionInfo, PluginInvocationContext, PluginManifestAction, PluginManifestPane, PluginSourceInfo } from "./types.js";
 
 const PLACEMENTS: PluginPanePlacement[] = ["overlay", "popup", "split", "tab", "zoomed"];
@@ -29,6 +30,7 @@ interface PluginHost {
   popups: PopupManager;
   folders: PluginFolders;
   modules: DaemonModules;
+  windowActions: WindowActions;
 }
 
 const hosts = new WeakMap<Daemon, PluginHost>();
@@ -151,10 +153,14 @@ function findAction(runtime: PluginRuntime, pluginId: string | null, actionId: s
   return matches[0]!;
 }
 
-function invokeAction(host: PluginHost, plugin: InstalledPluginInfo, action: PluginManifestAction, context: PluginInvocationContext) {
+function requireRunnable(plugin: InstalledPluginInfo, action: PluginManifestAction): void {
   if (!plugin.enabled) throw new ApiFailure("plugin_disabled", `plugin ${plugin.plugin_id} is disabled`);
   requireTools(plugin);
   requirePlatform(action.platforms, plugin, `action '${plugin.plugin_id}.${action.id}'`);
+}
+
+function invokeAction(host: PluginHost, plugin: InstalledPluginInfo, action: PluginManifestAction, context: PluginInvocationContext) {
+  requireRunnable(plugin, action);
   if (action.command.length === 0) throw new ApiFailure("plugin_action_needs_app", `action '${plugin.plugin_id}.${action.id}' runs only in the Handler window`);
   return host.runtime.start({ plugin, command: action.command, context, actionId: action.id });
 }
@@ -215,12 +221,13 @@ async function openTerminalPane(daemon: Daemon, host: PluginHost, plugin: Instal
   const given = launchEnv(params);
   const focus = params.focus === true || placement === "zoomed" || placement === "overlay";
   const cwd = optStr(params, "cwd") ?? plugin.plugin_root;
+  const folder = optStr(params, "folder");
   const argv = [programIn(plugin.plugin_root, pane.command[0]!), ...pane.command.slice(1)];
   const info: PluginPaneInfo = { plugin_id: plugin.plugin_id, entrypoint_id: pane.id, placement };
   const snapshot = daemon.snapshot();
   const environment = (context: PluginInvocationContext) => {
     ensurePluginUserDirs(plugin.plugin_id);
-    const env = host.runtime.paneEnvironment(plugin, pane.id, cwd, given, context);
+    const env = host.runtime.paneEnvironment(plugin, pane.id, cwd, given, folder ? { ...context, workspace_cwd: folder } : context);
     requireProgram(argv[0]!, env);
     return env;
   };
@@ -314,7 +321,7 @@ async function openPluginPane(daemon: Daemon, host: PluginHost, params: Params):
   const snapshot = daemon.snapshot();
   const anchor = targetParam ?? snapshot.focused_pane_id;
   const context = (anchor ? contextForPane(snapshot, anchor, "plugin-pane") : null) ?? currentContext(snapshot, "plugin-pane");
-  const cwd = optStr(params, "cwd") ?? plugin.plugin_root;
+  const cwd = optStr(params, "cwd") ?? optStr(params, "folder") ?? plugin.plugin_root;
   const info: PluginPaneInfo = {
     plugin_id: plugin.plugin_id,
     entrypoint_id: manifestPane.id,
@@ -411,6 +418,7 @@ function pluginsChanged(daemon: Daemon, host: PluginHost): void {
     plugins = [...host.runtime.installed().values()];
   } catch (err) {
     console.error(`plugin registry: ${(err as Error).message}`);
+    host.modules.giveUp();
     return;
   }
   host.folders.watch(plugins);
@@ -438,7 +446,7 @@ export function registerPluginMethods(daemon: Daemon): void {
     binPath: daemon.options.binPath,
     snapshot: () => daemon.snapshot(),
   });
-  const host: PluginHost = { runtime, popups: new PopupManager(daemon), folders: new PluginFolders(() => pluginsChanged(daemon, host)), modules: new DaemonModules(daemon, () => daemon.publish("plugins_changed", {})) };
+  const host: PluginHost = { runtime, popups: new PopupManager(daemon), folders: new PluginFolders(() => pluginsChanged(daemon, host)), modules: new DaemonModules(daemon, () => daemon.publish("plugins_changed", {})), windowActions: new WindowActions(daemon, runtime) };
   daemon.pluginCode = host.modules;
   hosts.set(daemon, host);
   const spokenAndKeys = () => JSON.stringify([language(), options().plugins.keys]);
@@ -511,10 +519,15 @@ export function registerPluginMethods(daemon: Daemon): void {
     "plugin.enable": (params) => setEnabled(daemon, host, pluginIdParam(params), true),
     "plugin.disable": (params) => setEnabled(daemon, host, pluginIdParam(params), false),
 
+    "plugin.safe_mode": (params) => {
+      daemon.intercepts.paused = params.on === true;
+      return { type: "plugin_safe_mode", on: daemon.intercepts.paused };
+    },
+
     "plugin.app.list": () => {
       runtime.invalidate();
       const usable = [...runtime.installed().values()].filter((p) => p.enabled && manifestAvailable(p) && platformSupported(null, p.platforms));
-      return { type: "plugin_app_list", plugins: appEntries(usable, aliasTable(runtime.installed())).map((entry) => ({ ...entry, problem: host.modules.problem(entry.plugin_id) })) };
+      return { type: "plugin_app_list", plugins: appEntries(usable, aliasTable(runtime.installed())).map((entry) => ({ ...entry, problem: host.modules.problem(entry.plugin_id), agents: host.modules.agentsOf(entry.plugin_id) })) };
     },
 
     "plugin.settings.get": (params) => {
@@ -546,7 +559,7 @@ export function registerPluginMethods(daemon: Daemon): void {
       return { type: "plugin_action_list", actions };
     },
 
-    "plugin.action.invoke": (params, { clientId, requestId }) => {
+    "plugin.action.invoke": async (params, { clientId, requestId }) => {
       runtime.invalidate();
       const { plugin, action } = findAction(runtime, optionalPluginId(params), str(params, "action_id"));
       const provided = params.context && typeof params.context === "object" ? (params.context as Partial<PluginInvocationContext>) : null;
@@ -554,8 +567,17 @@ export function registerPluginMethods(daemon: Daemon): void {
       const snapshot = daemon.snapshot();
       const base = (clientId !== null && provided?.focused_pane_id ? contextForPane(snapshot, provided.focused_pane_id, correlation) : null) ?? currentContext(snapshot, correlation);
       const context = mergeContext(base, provided);
-      const log = invokeAction(host, plugin, action, context);
+      const inWindow = action.command.length === 0 && clientId === null && daemon.attachedClients > 0;
+      if (inWindow) requireRunnable(plugin, action);
+      const log = inWindow ? await host.windowActions.start(plugin, action, context) : invokeAction(host, plugin, action, context);
       return { type: "plugin_action_invoked", action: actionInfo(plugin, action), context: withoutNulls(context), log };
+    },
+
+    "client.action_report": (params, { clientId }) => {
+      const status = str(params, "status");
+      if (clientId === null || (status !== "running" && status !== "succeeded" && status !== "failed")) throw new ApiFailure("invalid_request", "invalid action report");
+      host.windowActions.report({ logId: str(params, "log_id"), status, error: optStr(params, "error") });
+      return { type: "ok" };
     },
 
     "plugin.log.list": (params) => {
@@ -589,14 +611,12 @@ export function registerPluginMethods(daemon: Daemon): void {
       const now = { ...before };
       if ("title" in params) now.title = optStr(params, "title")?.trim().slice(0, KEPT_TITLE) || undefined;
       if ("badge" in params) now.badge = badgeOf(params.badge);
-      if ("kept" in params) {
-        if (JSON.stringify(params.kept)?.length > KEPT_BYTES) throw new ApiFailure("invalid_params", `kept is over ${KEPT_BYTES} characters`);
-        now.kept = params.kept ?? undefined;
-      }
+      const fits = !("kept" in params) || JSON.stringify(params.kept).length <= KEPT_BYTES;
+      if ("kept" in params && fits) now.kept = params.kept ?? undefined;
       pane.plugin = now;
       if (now.title !== before.title || JSON.stringify(now.badge) !== JSON.stringify(before.badge)) daemon.publish("pane_updated", { pane: daemon.paneInfo(pane) });
       daemon.scheduleSave();
-      return { type: "ok" };
+      return { type: "plugin_pane_kept", fits };
     },
 
     "plugin.pane.call": (params) => callPane(daemon, host, params),
@@ -708,7 +728,11 @@ export function preparePlugins(): void {
   } catch (err) {
     console.error(`bundled plugins: ${(err as Error).message}`);
   }
-  useAdditions([...loadRegistry().values()]);
+  try {
+    useAdditions([...loadRegistry().values()]);
+  } catch (err) {
+    console.error(`plugin registry: ${(err as Error).message}`);
+  }
 }
 
 export function startPlugins(daemon: Daemon): void {

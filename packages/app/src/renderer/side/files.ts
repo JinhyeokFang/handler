@@ -166,7 +166,7 @@ export function createFiles(ctx: PluginViewContext, tabId: string): FilesView {
     toolbar.hidden = footer.hidden = items.length === 0;
     if (items.length === 0) {
       bar.textContent = "";
-      body.replaceChildren(el("div", "pl-empty", tr("side.no_files_here_yet_open_one")));
+      body.replaceChildren(el("div", "view-empty", tr("side.no_files_here_yet_open_one")));
       return;
     }
     const item = items[index]!;

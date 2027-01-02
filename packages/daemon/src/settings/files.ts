@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { configDir, os, type AgentUiMemoryFile, type ClaudeDoc, type ClaudeDocGroup, type ClaudeSettingsFile, type ClaudeSettingsScope } from "@handler/shared";
+import { configDir, homePath, os, type AgentUiMemoryFile, type ClaudeDoc, type ClaudeDocGroup, type ClaudeSettingsFile, type ClaudeSettingsScope } from "@handler/shared";
 import { folderTrusted } from "../agent/runtime/trust.js";
+import { options } from "../options.js";
 import { frontmatter } from "./frontmatter.js";
 import { agentsFiles, foldersAbove, importedFiles, isExcluded, markdownUnder, nestedInstructions, repositoryRoot } from "./instructions.js";
 
@@ -194,6 +195,8 @@ export async function listNestedDocs(cwd: string): Promise<{ docs: ClaudeDoc[]; 
   return { docs: files.map(({ scope, ...file }) => ({ ...file, group: scope, description: null })), partial };
 }
 
+const ruleFolders = (): string[] => options().folders.rules.map((folder) => resolve(homePath(folder)));
+
 export async function listDocs(cwd: string): Promise<ClaudeDoc[]> {
   const docs: ClaudeDoc[] = [];
   const add = async (group: ClaudeDocGroup, path: string, file: Pick<ClaudeDoc, "writable" | "imported_by" | "excluded"> = { writable: true, imported_by: null, excluded: false }) => {
@@ -202,6 +205,9 @@ export async function listDocs(cwd: string): Promise<ClaudeDoc[]> {
     docs.push({ group, path, exists: existsSync(path), writable: file.writable, description: text === null ? null : (frontmatter(text).description ?? null), imported_by: file.imported_by, excluded: file.excluded });
   };
   for (const file of await memoryFiles(cwd)) await add(file.scope, file.path, file);
+  for (const folder of ruleFolders()) {
+    for (const path of await markdownUnder(folder)) if (!docs.some((doc) => doc.path === path)) await add("folders", path, { writable: await endsInMarkdown(path), imported_by: null, excluded: false });
+  }
   const roots = cwd === homedir() ? [claudeDir()] : [claudeDir(), join(cwd, ".claude")];
   for (const root of roots) {
     for (const path of await markdownIn(join(root, "agents"))) await add("agents", path);
@@ -221,7 +227,7 @@ export async function isEditable(path: string, cwd: string): Promise<boolean> {
   if (path === keybindingsPath() || path === join(configDir(), "snippets.json")) return true;
   if (basename(path) === ".md" || !(await endsInMarkdown(path))) return false;
   if ((await memoryFiles(cwd)).some((file) => file.writable && file.path === path)) return true;
-  if (within(await autoMemoryDir(cwd), path)) return true;
+  if ([await autoMemoryDir(cwd), ...ruleFolders()].some((folder) => within(folder, path))) return true;
   if ([claudeDir(), join(cwd, ".claude")].some((root) => EDITABLE_DIRS.some((dir) => within(join(root, dir), path)))) return true;
   return (await nestedFiles(cwd)).files.some((file) => file.writable && file.path === path);
 }

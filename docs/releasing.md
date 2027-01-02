@@ -4,7 +4,7 @@ For maintainers. A release has files for macOS, Windows, and Linux, a server bun
 
 ## 1. Prepare
 
-1. Set the new version in `package.json` and run `npm install --package-lock-only`.
+1. Set the new version in `package.json`, in every `packages/*/package.json` (also where they name each other), and in `HANDLER_VERSION` in `packages/shared/src/protocol.ts`. Then run `npm install --package-lock-only`. `npm run check:rules` fails if `HANDLER_VERSION` and `package.json` have different versions.
 2. In `CHANGELOG.md`, move what is under “Unreleased” to a heading with the version and the date.
 3. Read `scripts/installers/release-notes.md`. It becomes the text of the release, with `{version}` filled in.
 4. Merge this into `main` and wait for CI.

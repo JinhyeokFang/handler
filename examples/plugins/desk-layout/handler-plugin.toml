@@ -1,0 +1,10 @@
+id = "example.desk-layout"
+name = "Desk layout"
+version = "1.0.0"
+description = "One pane in the middle of a desk, with the others floating around it as live miniatures"
+platforms = ["macos", "linux", "windows"]
+min_handler_version = "0.2.0"
+
+[app]
+script = "app.js"
+style = "style.css"

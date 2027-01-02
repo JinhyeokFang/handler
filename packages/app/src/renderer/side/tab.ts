@@ -70,7 +70,14 @@ export function takeTab(snapshot: SessionSnapshot | null, paneId: string): (Take
 
 export function pickBase(snapshot: SessionSnapshot | null, tabId: string): string {
   const pane = snapshot?.panes.find((each) => each.tab_id === tabId && sourceOf(each));
-  return workTab(snapshot, pane?.workspace_id, sourceOf(pane), tabId) ?? tabId;
+  if (!pane && workPane(snapshot, tabId)) return tabId;
+  const workspaceId = snapshot?.tabs.find((each) => each.tab_id === tabId)?.workspace_id;
+  return workTab(snapshot, workspaceId, sourceOf(pane), tabId) ?? tabId;
+}
+
+export function folderFor(snapshot: SessionSnapshot | null, workspaceId: string | null | undefined): string | null {
+  const active = snapshot?.workspaces.find((each) => each.workspace_id === workspaceId)?.active_tab_id;
+  return active ? workFolder(snapshot, pickBase(snapshot, active)) : null;
 }
 
 export interface OpenTab {

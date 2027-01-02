@@ -56,6 +56,10 @@ export async function writeReport(session: AgentPaneSession, name: string, signa
   }
   const text = extractReport(result || answer);
   if (!text) throw new Error(tr("agent.claude_answered_with_an_empty_report"));
+  return await saveReport(name, text);
+}
+
+export async function saveReport(name: string, text: string): Promise<{ path: string; text: string }> {
   const dir = join(sessionDataDir(), "agent-reports");
   await mkdir(dir, { recursive: true });
   const path = join(dir, reportFileName(name));

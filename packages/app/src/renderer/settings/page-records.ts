@@ -26,6 +26,7 @@ const REASON: Record<string, string> = {
   starter_hears: tr("settings.the_session_that_started_this_one"),
   helpers_working: tr("settings.sessions_started_by_this_one_are"),
   decision_told: tr("settings.you_were_already_notified_about_the"),
+  dismissed: tr("settings.you_dismissed_this_question"),
   nothing_new: tr("settings.nothing_new_was_said_since_the"),
   no_foreground_client: tr("settings.no_handler_window_was_open"),
   rate_limited: tr("settings.it_was_too_soon_after_the"),

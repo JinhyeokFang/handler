@@ -1,0 +1,13 @@
+{
+  "manifest.name": "블록 세상",
+  "manifest.description": "진짜 터미널이 서 있는 블록 세상을 걸어 다닙니다",
+  "manifest.panes.world.title": "블록 세상",
+  "manifest.actions.play.title": "블록 세상 열기",
+  "title": "블록 세상",
+  "start": "누르면 둘러볼 수 있습니다",
+  "keys": "WASD 걷기 · Space 뛰기 · 마우스나 화살표로 보기 · 왼쪽 단추나 F 로 부수기 · 오른쪽 단추나 G 로 놓기 · 1~6 블록 고르기",
+  "type": "E: 이 터미널에 글자 치기",
+  "typing": "터미널에 치는 중 · Esc: 세상으로 돌아가기",
+  "no_terminal": "열린 터미널이 없습니다. E를 누르면 하나 엽니다.",
+  "no_webgl": "이 컴퓨터에서는 3D를 그릴 수 없습니다."
+}
