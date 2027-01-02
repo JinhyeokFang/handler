@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko" data-theme="handler">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handler: 화면도 기능도 직접 짜는 터미널</title>
+<meta name="description" content="칸을 마음대로 나누고, 없는 기능은 플러그인으로 붙이는 터미널 앱. 코딩 에이전트도 같은 창에서 씁니다. macOS, Windows, Linux.">
+<meta property="og:title" content="Handler">
+<meta property="og:description" content="화면도 기능도 직접 짜는 터미널">
+<meta property="og:image" content="https://jinhyeokfang.github.io/handler/og.png">
+<meta property="og:url" content="https://jinhyeokfang.github.io/handler/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffc23d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Jua&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" data-en="Skip to content">본문으로 건너뛰기</a>
+<div class="scene" aria-hidden="true"><i class="clouds"></i><i class="kid"></i></div>
+
+<header class="top wrap">
+  <a class="brand" href="#main"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 6v28M31 6v28M9 21q11-6 22 0" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>Handler</a>
+  <nav>
+    <a href="#change" data-en="Plugins">플러그인</a>
+    <a href="#download" data-en="Download">내려받기</a>
+    <a href="https://github.com/jinhyeokfang/handler">GitHub</a>
+    <button type="button" id="lang" lang="en">English</button>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero wrap">
+    <h1 data-en="A terminal you put together yourself">화면도 기능도 직접&nbsp;짜는 터미널</h1>
+    <div class="intro">
+      <p data-en="Keep terminals and coding agents in one window, and split it any way you like. If a feature is missing, add it with a plugin.">터미널과 코딩 에이전트를 한 창에 띄우고 칸을 원하는 대로 나눕니다. 없는 기능은 플러그인으로 붙이면 됩니다.</p>
+      <p class="actions">
+        <a class="button main" id="get" href="#download" data-en="Download Handler">Handler 내려받기</a>
+        <span class="fine" data-en="Free and open source, for macOS, Windows, and Linux">무료 오픈 소스. macOS, Windows, Linux</span>
+      </p>
+    </div>
+
+    <div class="stage">
+      <fieldset class="themes">
+        <legend data-en="Put this window together">이 창을 직접 짜 보세요</legend>
+        <label><input type="checkbox" name="add" value="split" checked><span data-en="Split pane">칸 나누기</span></label>
+        <label><input type="checkbox" name="add" value="todo" checked><span data-en="TODO list">TODO 목록</span></label>
+        <label><input type="checkbox" name="add" value="timer"><span data-en="Focus timer">집중 타이머</span></label>
+        <label><input type="checkbox" name="add" value="tests"><span data-en="Tests on save">저장하면 시험</span></label>
+        <label><input type="checkbox" name="add" value="sweep"><span data-en="Branch cleanup">브랜치 정리</span></label>
+        <label><input type="checkbox" name="add" value="desk"><span data-en="Desk layout">책상 배치</span></label>
+      </fieldset>
+      <div class="mock" id="mock" data-on="split todo" role="img" aria-label="">
+        <div class="m-side">
+          <p class="m-search" data-en="Search">검색</p>
+          <p class="m-item" data-en="Dashboard">대시보드</p>
+          <p class="m-item" data-en="Settings">설정</p>
+          <p class="m-label" data-en="Workspaces">워크스페이스</p>
+          <div class="m-team"><b>orbit</b><span>main</span><span class="on-tests bad" data-en="✕ Tests fail: 1 of 3 failed">✕ 시험 실패: 1 of 3 failed</span></div>
+          <p class="m-foot on-tests bad" data-en="✕ Tests fail in orbit">✕ 시험 실패: orbit</p>
+        </div>
+        <div class="m-bar"><b>1</b><span>+</span><span class="m-timer on-timer"><i></i><span data-en="Focus">집중</span> <time id="clock">25:00</time></span></div>
+        <div class="m-panes">
+          <div class="m-pane m-main"><p><span class="y">5aac897</span> <span class="y">(</span><span class="g">try-webgl</span><span class="y">)</span> Try drawing with WebGL</p><p><span class="y">97f50f2</span> <span class="y">(</span><span class="c">HEAD -&gt;</span> <span class="g">main</span><span class="y">)</span> Make planet labels easier to read</p><p><span class="y">e0a9fc3</span> <span class="y">(</span><span class="g">fix-leap-years</span><span class="y">)</span> Count leap years in the orbit</p><p><span class="y">b24b274</span> <span class="y">(</span><span class="g">moon-phases</span><span class="y">)</span> Show the phase of the moon</p><p><span class="y">6e86b61</span> Draw the inner planets</p><p><span class="c">orbit</span> $ <i class="caret"></i></p></div>
+          <div class="m-pane m-second on-split"><p><span class="c">orbit</span> $ npm test</p><p>&nbsp;</p><p>✓ Mercury starts at zero</p><p>✓ Venus is back where it started</p><p><span class="r">✗ Earth is halfway after half a year</span></p><p>&nbsp;</p><p>1 of 3 failed</p><p><span class="c">orbit</span> $</p></div>
+          <div class="m-pane m-todo on-todo"><p class="m-tags"><b data-en="All 4">모두 4</b><span>FIXME 1</span><span>TODO 3</span></p><p class="m-file">src/draw.js</p><p><b class="r">FIXME</b>labels overlap when two planets line up</p><p class="m-file">src/planets.js</p><p><b class="u">TODO</b>add Jupiter and its four large moons</p><p class="m-file">src/stars.js</p><p><b class="u">TODO</b>read star positions from the catalog</p><p><b class="u">TODO</b>fade stars near the horizon</p></div>
+        </div>
+        <div class="m-popup on-sweep"><p class="m-title" data-en="Clean up git branches">git 브랜치 정리</p><p><i class="tick"></i>moon-phases<span class="ok" data-en="Merged">합쳐짐</span></p><p><i class="tick"></i>fix-leap-years<span class="ok" data-en="Merged">합쳐짐</span></p><p><i class="tick off"></i>try-webgl<span class="warn" data-en="Not merged">안 합쳐짐</span></p><p class="m-do"><b data-en="Delete 2 branches">브랜치 2개 지우기</b></p></div>
+      </div>
+      <p class="fine" data-en="A model of the app, drawn for this page. Apart from splitting panes, each piece is a plugin you can install from the repository. Supported systems vary by plugin. The desk layout needs 0.2.0.">이 페이지용으로 그린 앱 모형입니다. 칸 나누기 말고는 모두 저장소에서 받아 설치할 수 있는 플러그인이고, 지원하는 운영체제는 플러그인마다 다릅니다. 책상 배치는 0.2.0부터 됩니다.</p>
+    </div>
+  </section>
+
+  <div class="sheet">
+    <section class="wrap does" id="change">
+      <h2 data-en="Add to any part of it, or replace it">어디에든 붙이고, 통째로 바꿉니다</h2>
+      <dl>
+        <div>
+          <dt data-en="Add screens">화면을 더합니다</dt>
+          <dd data-en="Put your own things in the side panel, tabs, popups, dashboard, search, menus, and settings.">사이드, 탭, 팝업, 대시보드, 검색, 메뉴, 설정에 내 것을 넣습니다.</dd>
+        </div>
+        <div>
+          <dt data-en="Rearrange the window">창을 다시 배치합니다</dt>
+          <dd data-en="Wrap or replace anything from the sidebar down to a single message. A window with no sidebar and no tabs is fine too.">사이드바부터 대화 글 하나까지 감싸거나 바꿉니다. 사이드바도 탭도 없는 창을 만들어도 됩니다.</dd>
+        </div>
+        <div>
+          <dt data-en="Step in when things happen">동작에 끼어듭니다</dt>
+          <dd data-en="Change or stop what happens when a key is pressed, a pane opens, a message is sent, or a notification arrives.">키를 누를 때, 칸을 열 때, 글을 보낼 때, 알림이 올 때 내용을 바꾸거나 막습니다.</dd>
+        </div>
+        <div>
+          <dt data-en="Work without a window">창 없이도 일합니다</dt>
+          <dd data-en="Add your own &lt;code&gt;handler&lt;/code&gt; commands, and keep working in the background after the window closes."><code>handler</code> 명령을 새로 만들고, 창을 닫은 뒤에도 뒤에서 계속 돌게 합니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="wrap change">
+      <h2 data-en="Made without touching Handler">Handler를 고치지 않고 만든 것들</h2>
+      <p class="lead" data-en="All of these are plugins. Read the source in the repository, and copy one to start your own.">모두 플러그인입니다. 소스가 저장소에 있으니 하나를 베껴서 시작해도 됩니다.</p>
+
+      <figure class="big">
+        <a href="https://github.com/jinhyeokfang/handler/tree/main/examples/plugins/block-world"><img class="window" data-shot="block-world" src="img/block-world-ko.webp" width="1600" height="1000" loading="lazy" alt="블록으로 된 3D 세상 안에 터미널이 서 있는 화면" data-en-alt="A terminal standing inside a 3D world made of blocks"></a>
+        <figcaption><b data-en="A 3D world in a pane">칸 안의 3D 세상</b> <span data-en="Walk around, break and place blocks. The terminal standing there is live, so you can type in it.">걸어 다니며 블록을 부수고 쌓습니다. 안에 서 있는 터미널은 진짜라서 글자도 칠 수 있습니다.</span></figcaption>
+      </figure>
+      <div class="pair">
+        <figure>
+          <a href="https://github.com/jinhyeokfang/handler/tree/main/examples/plugins/desk-layout"><img class="window" data-shot="desk-layout" src="img/desk-layout-ko.webp" width="1600" height="1000" loading="lazy" alt="책상 위에 칸들이 흩어져 놓인 화면" data-en-alt="Panes scattered on a wooden desk"></a>
+          <figcaption><b data-en="A desk instead of tabs">탭 대신 책상</b> <span data-en="One pane in the middle, the others small and live around it.">가운데에 칸 하나를 두고, 나머지는 작게 줄여 둘레에 놓습니다.</span></figcaption>
+        </figure>
+        <figure>
+          <a href="https://github.com/jinhyeokfang/handler/tree/main/examples/plugins/slides"><img class="window" data-shot="slides" src="img/slides-ko.webp" width="1600" height="1000" loading="lazy" alt="탭에서 발표 자료를 넘기는 화면" data-en-alt="A slide deck open in a tab"></a>
+          <figcaption><b data-en="Slides in a tab">탭에서 하는 발표</b> <span data-en="Run &lt;code&gt;handler slides talk.md&lt;/code&gt; to present a Markdown file.">터미널에 <code>handler slides talk.md</code>를 치면 마크다운 파일로 발표합니다.</span></figcaption>
+        </figure>
+      </div>
+
+      <div class="start">
+        <div>
+          <h3 data-en="Start your own">내 플러그인 시작하기</h3>
+          <p data-en="Write screens in JavaScript and CSS, and commands in any language. There is nothing to compile: save a file and Handler loads it again in about half a second.">화면은 JavaScript와 CSS로, 명령은 아무 언어로나 씁니다. 컴파일할 것이 없어서 파일을 저장하면 0.5초쯤 뒤에 바뀐 모습이 보입니다.</p>
+          <p><a href="https://github.com/jinhyeokfang/handler/blob/main/docs/plugin-guide.ko.md" data-en="Read the plugin guide" data-en-href="https://github.com/jinhyeokfang/handler/blob/main/docs/plugin-guide.md">플러그인 가이드 읽기</a></p>
+        </div>
+        <pre tabindex="0"><code>handler plugin new my.idea ~/my-idea
+handler plugin link ~/my-idea</code></pre>
+      </div>
+    </section>
+
+    <section class="wrap does">
+      <h2 data-en="Made for work that runs long">오래 도는 일을 맡겨도 됩니다</h2>
+      <dl>
+        <div>
+          <dt data-en="Close the window and it keeps going">창을 닫아도 계속 돕니다</dt>
+          <dd data-en="A background daemon runs the programs in your panes. Quit the app or update it, and your work carries on.">칸 안의 프로그램은 뒤에서 도는 데몬이 맡습니다. 앱을 끄거나 새 버전으로 바꿔도 하던 일이 이어집니다.</dd>
+        </div>
+        <div>
+          <dt data-en="See which agents are waiting">기다리는 에이전트를 알려 줍니다</dt>
+          <dd data-en="Conversations that need an answer or an approval show up in the dashboard, the sidebar, and notifications.">답이나 승인을 기다리는 대화가 대시보드와 사이드바, 알림에 나타납니다.</dd>
+        </div>
+        <div>
+          <dt data-en="Scripts can drive it too">스크립트로도 다룹니다</dt>
+          <dd data-en="The &lt;code&gt;handler&lt;/code&gt; command and a socket API do what the app does.">앱에서 하는 일은 <code>handler</code> 명령과 소켓 API로도 됩니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="wrap agents">
+      <h2 data-en="Bring the agent you already use">에이전트는 쓰던 것을 그대로 씁니다</h2>
+      <p class="names" translate="no">Codex, Gemini, Claude Code, OpenCode, Cursor, Copilot, Qwen Code, Kimi Code, Kiro, Droid, Devin, Grok, Antigravity, Cline, Kilo Code, Qoder, Hermes, OMP, MastraCode, Maki, Muse Code, Pi, Amp, Letta Code</p>
+      <p class="lead" data-en="Install and sign in to each one yourself. So far only Claude Code has been tested with the real program; the others were tested with fake servers that follow their published protocols. &lt;a href=&quot;https://github.com/jinhyeokfang/handler/blob/main/docs/agents.md&quot;&gt;See what each one can do&lt;/a&gt;.">에이전트는 따로 설치하고 로그인해 둡니다. 아직 실제 프로그램으로 시험한 것은 Claude Code뿐이고, 나머지는 공개된 규약에 맞춘 가짜 서버로 시험했습니다. <a href="https://github.com/jinhyeokfang/handler/blob/main/docs/agents.ko.md">에이전트마다 되는 기능 보기</a></p>
+    </section>
+
+    <section class="wrap look">
+      <div>
+        <h2 data-en="The look changes too">겉모습도 바뀝니다</h2>
+        <p class="lead" data-en="A theme is one file with colors, fonts, backgrounds, and sounds. Pick one and this page changes with it. Themes need 0.2.0.">테마는 색, 글꼴, 배경, 소리를 적은 파일 하나입니다. 골라 보면 이 페이지도 같이 바뀝니다. 테마는 0.2.0부터 됩니다.</p>
+        <fieldset class="themes">
+          <legend class="hide" data-en="Theme">테마</legend>
+          <label><input type="radio" name="theme" value="handler" checked><span data-en="Default">기본</span></label>
+          <label><input type="radio" name="theme" value="pixel"><span data-en="Pixel quest">픽셀 퀘스트</span></label>
+          <label><input type="radio" name="theme" value="paper"><span data-en="Paper">종이</span></label>
+          <label><input type="radio" name="theme" value="sea"><span data-en="Deep sea">깊은 바다</span></label>
+        </fieldset>
+      </div>
+      <img id="shot" class="window" src="img/todo-comments-ko.webp" width="1600" height="1000" loading="lazy" alt="">
+    </section>
+  </div>
+
+  <section class="wrap download" id="download">
+    <h2 data-en="Download">내려받기</h2>
+    <p class="lead" data-en="The current release is 0.1.0. Rearranging the window, stepping in on actions, themes, and the 3D world need 0.2.0, which isn’t released yet. To use them now, &lt;a href=&quot;https://github.com/jinhyeokfang/handler#build-from-source&quot;&gt;build from source&lt;/a&gt;.">지금 받을 수 있는 버전은 0.1.0입니다. 창을 다시 배치하는 것, 동작에 끼어드는 것, 테마와 3D 세상은 아직 출시되지 않은 0.2.0부터 됩니다. 먼저 써 보려면 <a href="https://github.com/jinhyeokfang/handler/blob/main/README.ko.md#소스에서-만들기">소스에서 직접 빌드</a>하세요.</p>
+    <table>
+      <tbody>
+        <tr data-os="mac"><th scope="row">macOS</th><td><a data-file="mac-arm64.dmg">Apple Silicon</a></td><td><a data-file="mac-x64.dmg">Intel</a></td></tr>
+        <tr data-os="windows"><th scope="row">Windows</th><td><a data-file="windows-x64.exe">x64</a></td><td><a data-file="windows-arm64.exe">Arm</a></td></tr>
+        <tr data-os="linux"><th scope="row">Linux AppImage</th><td><a data-file="linux-x64.AppImage">x64</a></td><td><a data-file="linux-arm64.AppImage">Arm</a></td></tr>
+        <tr data-os="linux"><th scope="row">Debian, Ubuntu</th><td><a data-file="linux-x64.deb">x64</a></td><td><a data-file="linux-arm64.deb">Arm</a></td></tr>
+      </tbody>
+    </table>
+    <div class="notes">
+      <p data-en="The files aren’t signed by Apple or Microsoft, so your system warns you the first time. Check the file against &lt;a href=&quot;https://github.com/jinhyeokfang/handler/releases/download/v0.1.0/SHA256SUMS&quot;&gt;SHA256SUMS&lt;/a&gt;, then follow &lt;a href=&quot;https://github.com/jinhyeokfang/handler#install&quot;&gt;how to open it&lt;/a&gt;.">Apple이나 Microsoft 인증서로 서명하지 않아 처음 열 때 경고가 나옵니다. <a href="https://github.com/jinhyeokfang/handler/releases/download/v0.1.0/SHA256SUMS">SHA256SUMS</a>와 파일을 맞춰 본 뒤 <a href="https://github.com/jinhyeokfang/handler/blob/main/README.ko.md#설치하기">여는 방법</a>을 따라 하세요.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p data-en="Handler is a separate project based on &lt;a href=&quot;https://github.com/herdrdev/herdr&quot;&gt;herdr&lt;/a&gt; 0.9.5. The herdr team doesn’t make or endorse it.">Handler는 <a href="https://github.com/herdrdev/herdr">herdr</a> 0.9.5를 바탕으로 만든 별개의 프로젝트입니다. herdr 팀이 만들거나 보증하지 않습니다.</p>
+  <p><a href="https://github.com/jinhyeokfang/handler/blob/main/LICENSE">Apache-2.0</a></p>
+</footer>
+</body>
+</html>
