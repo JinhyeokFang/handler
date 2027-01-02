@@ -41,6 +41,6 @@ test("⇧Tab goes through four modes of Claude and never through the ones that s
 test("every other agent has its files, and a folder given by its variable is used", () => {
   for (const { agent } of PROVIDERS) assert.equal(agent in AGENT_FILES, agent !== "claude", agent);
   const files = AGENT_FILES.codex!;
-  assert.deepEqual(instructionFiles(files, "/work", { CODEX_HOME: "/other" }).map(({ path }) => path), ["/other/AGENTS.md", "/work/AGENTS.md"]);
+  assert.deepEqual(instructionFiles(files, "/work", { CODEX_HOME: "/other" }).map(({ path }) => path), [join("/other", "AGENTS.md"), join("/work", "AGENTS.md")]);
   assert.ok(configFiles(files, "/work", {}).every(({ path }) => path.includes(".codex")));
 });

@@ -10,7 +10,7 @@ import { loadPluginManifest } from "./manifest.js";
 import { writeRegistry } from "./registry.js";
 import type { PluginInvocationContext } from "./types.js";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "handler-pane-folder-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "handler-pane-folder-")));
 process.env.HANDLER_CONFIG_DIR = join(base, "config");
 
 const [root, team, other] = ["plugin", "team", "other"].map((name) => {
